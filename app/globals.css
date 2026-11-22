@@ -234,10 +234,35 @@ body {
   padding: .8rem;
 }
 
+.chat-welcome {
+  width: min(100%, 38rem);
+  margin-inline: auto;
+  padding: clamp(.35rem, 2vw, 1.4rem) 0;
+  line-height: 1.55;
+}
+
+.chat-welcome h2 { margin: 0; font-size: 1.3rem; }
+.chat-welcome p { margin: .4rem 0 .8rem; }
+.chat-welcome-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .55rem;
+  margin: 1rem 0 0;
+}
+.chat-welcome-features > div {
+  padding: .65rem .75rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  background: var(--color-bg-sidebar);
+}
+.chat-welcome-features dt { font-weight: 700; }
+.chat-welcome-features dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+
 .chat-message {
-  max-width: min(100%, 48rem);
+  width: fit-content;
+  max-width: min(90%, 48rem);
   padding: .65rem .8rem;
-  margin: 0 auto .5rem;
+  margin: 0 0 .5rem;
   background: var(--color-bg-sidebar);
   border: 1px solid var(--color-border-default);
   border-radius: 6px;
@@ -245,7 +270,10 @@ body {
   overflow-wrap: anywhere;
 }
 
-.chat-message[data-role="user"] { background: var(--color-bg-header); }
+.chat-message[data-role="user"] {
+  margin-inline-start: auto;
+  background: var(--color-bg-header);
+}
 .chat-message > strong { display: block; margin-bottom: .35rem; }
 .chat-message pre { overflow: auto; padding: .6rem; background: var(--color-bg-main); }
 
@@ -276,6 +304,7 @@ body {
 }
 
 .workspace-titlebar form,
+.workspace-profile,
 .workspace-submit {
   display: flex;
   align-items: center;
@@ -311,7 +340,37 @@ body {
 .workspace-titlebar input { width: 8rem; min-width: 0; }
 .workspace-titlebar .workspace-title { font-weight: 700; border-color: transparent; background: transparent; }
 .workspace-submit { margin-left: auto; }
+.workspace-profile a,
 .workspace-submit a { text-decoration: none; }
+.workspace-profile button:first-child {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-titlebar .solved-ac-login,
+.chat-workspace .solved-ac-login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: .35rem .7rem;
+  border: 1px solid var(--color-button-solved-ac-bg, #36784d);
+  border-radius: 4px;
+  color: var(--color-button-solved-ac-text, #ffffff);
+  background-color: var(--color-button-solved-ac-bg, #36784d);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.chat-welcome .solved-ac-login { min-height: 2.5rem; padding-inline: 1rem; }
+.solved-ac-login[href]:hover { text-decoration: underline; }
+.solved-ac-login:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
 .workspace-notices textarea { width: min(100%, 36rem); min-height: 4rem; }
 
 .workspace-file-button,

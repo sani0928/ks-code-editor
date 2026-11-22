@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, Fragment } from "react";
+import { useState, useEffect, useEffectEvent, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
 import FileExplorer from "../components/Sidebar/FileExplorer";
 import EditorGroup from "../components/Editor/EditorGroup";
@@ -17,7 +17,6 @@ import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunn
 import {
   saveProblemNumber,
   loadProblemNumber,
-  saveUserId,
   loadUserId,
   saveEditorGroups,
   loadEditorGroups,
@@ -29,14 +28,21 @@ import {
   loadLastKnownTheme,
   saveProblemInfo,
   loadProblemInfo,
-  saveProfileInfo,
   loadProfileInfo,
-  migrateChatbotMessages,
+  clearLegacyProfile,
 } from "../lib/storage";
 import { skeletonCodes, themeTemplates } from "../constants/skeletonCode";
 
+const profileFilename = "profile.html";
+const loginErrors = {
+  cancelled: "solved.ac 로그인을 취소했습니다.",
+  invalid: "로그인 요청이 만료되었거나 일치하지 않습니다. 다시 로그인해 주세요.",
+  failed: "solved.ac 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+};
+
 function problemFilename(problem) {
-  return `${(problem.title || `문제 ${problem.problemId}`).replace(/[<>:"/\\|?*]/g, "_").trim()}.html`;
+  const filename = problem.filename || `${(problem.title || `문제 ${problem.problemId}`).replace(/[<>:"/\\|?*]/g, "_").trim()}.html`;
+  return filename === profileFilename ? `문제 ${problem.problemId}.html` : filename;
 }
 
 async function fetchWorkspaceData(endpoint, params) {
@@ -83,9 +89,14 @@ export default function Home() {
   const [isLoadingProblem, setIsLoadingProblem] = useState(false);
   const [problemHtmlViewMode, setProblemHtmlViewMode] = useState(true);
   const [profileHtmlViewMode, setProfileHtmlViewMode] = useState(true);
-  const [userId, setUserId] = useState("");
-  const [currentUserId, setCurrentUserId] = useState("");
+  const [account, setAccount] = useState(undefined);
+  const [loginAvailable, setLoginAvailable] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
+  const profileRequest = useRef(null);
+  const restoredProfileAccount = useRef(undefined);
+  const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
   const [isMobile, setIsMobile] = useState(false);
   const styleCss = files['style.css'];
   const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
@@ -125,7 +136,6 @@ export default function Home() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedProblemNumber = loadProblemNumber();
-      migrateChatbotMessages(savedProblemNumber);
       if (savedProblemNumber) {
         // 서버와 동일한 초기 화면을 그린 뒤 브라우저 저장소를 복원합니다.
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -134,16 +144,6 @@ export default function Home() {
         const savedProblem = loadProblemInfo();
         if (String(savedProblem?.problemId) === savedProblemNumber) {
           setProblemInfo(savedProblem);
-        }
-      }
-
-      const savedUserId = loadUserId();
-      if (savedUserId) {
-        setUserId(savedUserId);
-        setCurrentUserId(savedUserId);
-        const savedProfile = loadProfileInfo();
-        if (savedProfile?.handle?.toLowerCase() === savedUserId.toLowerCase()) {
-          setProfileInfo(savedProfile);
         }
       }
 
@@ -158,6 +158,47 @@ export default function Home() {
       }
     }
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadSession() {
+      const url = new URL(window.location.href);
+      const result = url.searchParams.get("auth");
+      try {
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
+        const response = await fetch("/api/auth/session", { signal });
+        if (!response.ok) throw new Error();
+        const { user, loginAvailable } = await response.json();
+        if (controller.signal.aborted) return;
+        setLoginAvailable(loginAvailable);
+        setAccount(user);
+        if (Object.hasOwn(loginErrors, result)) setLoginError(loginErrors[result]);
+        if (result === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
+      } catch {
+        if (controller.signal.aborted) return;
+        setAccount(null);
+        setLoginError("로그인 상태를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.");
+      }
+      if (result !== null) {
+        url.searchParams.delete("auth");
+        window.history.replaceState(null, "", url);
+      }
+    }
+    loadSession();
+    return () => {
+      controller.abort();
+      profileRequest.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!account) return;
+    const expiration = window.setTimeout(() => {
+      setAccount(null);
+      setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+    }, Math.max(0, Date.parse(account.expiresAt) - Date.now()));
+    return () => window.clearTimeout(expiration);
+  }, [account]);
 
   // 파일 다운로드 함수
   const handleDownloadFile = useCallback((filename, content) => {
@@ -715,10 +756,12 @@ export default function Home() {
     setExecution({ status: "cancelled" });
   };
 
-  function installPreview({ filename, html, previousFilename, initialInput, open }) {
+  function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open }) {
+    const replacedFiles = new Set([previousFilename, placeholderFilename].filter(name => name && name !== filename));
+    const rename = name => replacedFiles.has(name) ? filename : name;
     setFiles(previous => {
       const next = { ...previous, [filename]: html };
-      if (previousFilename && previousFilename !== filename) delete next[previousFilename];
+      for (const name of replacedFiles) delete next[name];
       if (initialInput !== undefined && next["input.txt"] === skeletonCodes["input.txt"]) {
         next["input.txt"] = initialInput;
       }
@@ -726,9 +769,7 @@ export default function Home() {
     });
 
     const updateTabs = (tabs, add) => {
-      const mapped = previousFilename && previousFilename !== filename
-        ? tabs.map(tab => tab === previousFilename ? filename : tab)
-        : tabs;
+      const mapped = tabs.map(rename);
       return [...new Set(add ? [...mapped, filename] : mapped)];
     };
     setOpenTabs(tabs => updateTabs(tabs, open));
@@ -737,10 +778,10 @@ export default function Home() {
       return {
         ...group,
         tabs: updateTabs(group.tabs, activate),
-        activeTab: activate || group.activeTab === previousFilename ? filename : group.activeTab,
+        activeTab: activate ? filename : rename(group.activeTab),
       };
     }));
-    setCurrentFile(file => open || file === previousFilename ? filename : file);
+    setCurrentFile(file => open ? filename : rename(file));
   }
 
   async function loadProblem(id, open) {
@@ -753,6 +794,7 @@ export default function Home() {
       const record = { ...data, filename, previewHtml: problemHtml };
       installPreview({
         filename, html: problemHtml, previousFilename, open,
+        placeholderFilename: files["problem.html"] === "" ? "problem.html" : undefined,
         initialInput: open && id !== currentProblemNumber ? data.sampleInputs?.[0] : undefined,
       });
       setCurrentProblemNumber(id);
@@ -767,58 +809,119 @@ export default function Home() {
     }
   }
 
-  async function loadProfile(handle, open) {
+  async function loadProfile(open) {
+    if (profileRequest.current) return;
+    const controller = new AbortController();
+    profileRequest.current = controller;
     setIsLoadingProfile(true);
     setProfileLoadError("");
     try {
-      const { profileInfo: data, profileHtml } = await fetchWorkspaceData("crawl-userprofile", { handle });
-      const filename = `${data.handle.replace(/[<>:"/\\|?*]/g, "_")}.html`;
-      const previousFilename = profileInfo?.filename || (currentUserId && `${currentUserId}.html`) || "profile.html";
-      const record = { ...data, filename, previewHtml: profileHtml };
-      installPreview({ filename, html: profileHtml, previousFilename, open });
-      setCurrentUserId(data.handle);
-      setUserId(data.handle);
-      setProfileInfo(record);
-      saveUserId(data.handle);
-      saveProfileInfo(record);
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
+      const response = await fetch("/api/crawl-userprofile", { signal });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (response.status === 401) {
+        setAccount(null);
+        setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+        return;
+      }
+      if (!response.ok || !data.success) throw new Error(data.error || "프로필을 불러오지 못했습니다.");
+      installPreview({ filename: profileFilename, html: data.profileHtml, open });
+      setProfileInfo(data.profileInfo);
+      if (open && isMobile) setMobileView("code");
     } catch (error) {
-      setProfileLoadError(error.name === "TimeoutError" ? "solved.ac 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);
+      if (!controller.signal.aborted) {
+        setProfileLoadError(error.name === "TimeoutError" ? "solved.ac 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);
+      }
     } finally {
-      setIsLoadingProfile(false);
+      if (profileRequest.current === controller) {
+        profileRequest.current = null;
+        setIsLoadingProfile(false);
+      }
     }
   }
 
-  useEffect(() => {
-    if (!isInitialized || restoredWorkspace.current) return;
+  const restoreWorkspace = useEffectEvent(() => {
+    if (restoredWorkspace.current) return;
     restoredWorkspace.current = true;
+    const cachedProblemFilename = problemInfo?.previewHtml && problemFilename(problemInfo);
+    const savedUserId = loadUserId();
+    const oldProfileFilename = loadProfileInfo()?.filename || (savedUserId && `${savedUserId}.html`);
+    if (oldProfileFilename && oldProfileFilename !== profileFilename
+      && oldProfileFilename !== (problemInfo?.filename || cachedProblemFilename)) {
+      installPreview({ filename: profileFilename, html: "", previousFilename: oldProfileFilename, open: false });
+    }
+    clearLegacyProfile();
     if (currentProblemNumber) {
-      if (problemInfo?.previewHtml) {
-        const filename = problemInfo.filename || problemFilename(problemInfo);
-        setFiles(previous => ({ ...previous, [filename]: problemInfo.previewHtml }));
+      if (cachedProblemFilename) {
+        installPreview({
+          filename: cachedProblemFilename,
+          html: problemInfo.previewHtml,
+          previousFilename: problemInfo.filename,
+          placeholderFilename: "problem.html",
+          open: false,
+        });
+        if (problemInfo.filename === profileFilename) {
+          setProblemInfo({ ...problemInfo, filename: cachedProblemFilename });
+          saveProblemInfo({ ...problemInfo, filename: cachedProblemFilename });
+          setFiles(previous => ({ ...previous, [profileFilename]: "" }));
+        }
       } else {
         // 복원 요청은 초기화 완료 후 한 번만 시작합니다.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         loadProblem(currentProblemNumber, false);
       }
     }
-    if (currentUserId) {
-      if (profileInfo?.previewHtml) {
-        const filename = profileInfo.filename || `${currentUserId}.html`;
-        setFiles(previous => ({ ...previous, [filename]: profileInfo.previewHtml }));
-      } else {
-        loadProfile(currentUserId, false);
-      }
+  });
+
+  useEffect(() => {
+    // 파일과 탭의 브라우저 저장소 복원을 초기화 이후 한 번만 적용합니다.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isInitialized) restoreWorkspace();
+  }, [isInitialized]);
+
+  const syncProfile = useEffectEvent(user => {
+    if (user) {
+      loadProfile(false);
+    } else {
+      profileRequest.current?.abort();
+      setProfileInfo(null);
+      setProfileLoadError("");
+      setExampleHint(null);
+      setFiles(previous => ({ ...previous, [profileFilename]: "" }));
     }
   });
+
+  useEffect(() => {
+    if (!isInitialized || account === undefined || restoredProfileAccount.current === account) return;
+    restoredProfileAccount.current = account;
+    syncProfile(account);
+  }, [account, isInitialized]);
 
   const handleLoadProblem = () => {
     const id = problemNumber.trim();
     if (id && !isLoadingProblem) return loadProblem(id, true);
   };
   const handleLoadProfile = () => {
-    const handle = userId.trim();
-    if (handle && !isLoadingProfile) return loadProfile(handle, true);
+    if (!account || isLoadingProfile) return;
+    if (profileInfo?.tierNumber == null) return loadProfile(true);
+    handleOpenFile(profileFilename);
+    if (isMobile) setMobileView("code");
   };
+
+  async function handleLogout() {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    setLoginError("");
+    try {
+      const response = await fetch("/api/auth/session", { method: "DELETE", signal: AbortSignal.timeout(12000) });
+      if (!response.ok) throw new Error();
+      setAccount(null);
+    } catch {
+      setLoginError("로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   const handleCopyCode = async () => {
     const filename = isCodeFile(activeFile) ? activeFile : lastCodeFile.current;
@@ -838,7 +941,7 @@ export default function Home() {
   };
 
   function prepareExampleHint(example) {
-    if (String(problemInfo?.problemId) !== example.problemId) return;
+    if (!chatAvailable || String(problemInfo?.problemId) !== example.problemId) return;
     setExampleHint(example);
     handleOpenFile("옜다정답.ai");
     setMobileView("code");
@@ -863,7 +966,7 @@ export default function Home() {
   };
 
   const handleTabDoubleClick = (filename) => {
-    if (filename && filename.endsWith(".html") && currentUserId && filename === (profileInfo?.filename || `${currentUserId}.html`)) {
+    if (filename === profileFilename) {
       setProfileHtmlViewMode(!profileHtmlViewMode);
     } else if (filename && filename.endsWith(".html")) {
       setProblemHtmlViewMode(!problemHtmlViewMode);
@@ -918,15 +1021,18 @@ export default function Home() {
         codeAvailable={Object.entries(files).some(([file, content]) => isCodeFile(file) && content.trim())}
         isLoadingProblem={isLoadingProblem}
         currentProblemNumber={currentProblemNumber}
-        userId={userId}
-        onUserIdChange={setUserId}
+        account={account}
+        loginAvailable={loginAvailable}
+        onLogout={handleLogout}
+        isLoggingOut={isLoggingOut}
         onLoadProfile={handleLoadProfile}
         isLoadingProfile={isLoadingProfile}
       />
-      {(problemLoadError || profileLoadError) && (
+      {(problemLoadError || profileLoadError || loginError) && (
         <div className="workspace-notices" role="status">
           {problemLoadError && <p>{problemLoadError}</p>}
           {profileLoadError && <p>{profileLoadError}</p>}
+          {loginError && <p>{loginError}</p>}
         </div>
       )}
 
@@ -1032,10 +1138,14 @@ export default function Home() {
             {editorGroups.map((group, groupIndex) => (
               <Fragment key={group.id}>
                 <EditorGroup
-                  currentUserId={currentUserId}
+                  account={account}
+                  loginAvailable={loginAvailable}
+                  profileFilename={profileFilename}
+                  isLoadingProfile={isLoadingProfile}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
                   profileInfo={profileInfo}
+                  chatAvailable={chatAvailable}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
                   currentThemeMode={themeMode}
@@ -1097,7 +1207,7 @@ export default function Home() {
               onStopCode={handleStopCode}
               samples={problemInfo?.sampleInputs}
               onApplySample={sample => updateFile("input.txt", sample)}
-              onAskHint={String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
+              onAskHint={chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
             />
           </div>
         </div>

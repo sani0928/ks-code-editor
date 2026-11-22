@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { ChatOpenAI } from '@langchain/openai';
+import pg from 'pg';
+import { POST as chat } from '../app/api/chatbot/route.js';
 import { readChatStream } from '../lib/chatStream.js';
 
 function stream(events) {
@@ -27,4 +31,68 @@ test('decodes Korean deltas across byte and event boundaries', async () => {
 test('reports stream errors and unfinished answers', async () => {
   await assert.rejects(readChatStream(stream('data: {"type":"error","message":"서버 오류"}\n\n'), () => {}), /서버 오류/);
   await assert.rejects(readChatStream(stream('data: {"type":"delta","text":"일부"}\n\n'), () => {}), /연결이 끊겼습니다/);
+});
+
+test('chat requires an active member session and personalizes using the stored tier', async (t) => {
+  const environment = {
+    OPENAI_API_KEY: 'fixture-openai', OPENAI_CHAT_MODEL: '',
+    SOLVED_AC_CLIENT_ID: 'fixture-id', SOLVED_AC_CLIENT_SECRET: 'fixture-secret',
+    SOLVED_AC_REDIRECT_URI: 'http://localhost:3000/api/auth/solved-ac/callback',
+    DATABASE_URL: 'postgres://localhost/fixture',
+  };
+  for (const [name, value] of Object.entries(environment)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+
+  let tier = null;
+  let active = true;
+  const session = Buffer.alloc(32, 1).toString('base64url');
+  const validHash = createHash('sha256').update(session).digest('hex');
+  t.mock.method(pg.Pool.prototype, 'query', async (sql, [hash]) => {
+    assert.match(sql, /s\.expires_at > now\(\)/);
+    return { rows: active && hash === validHash ? [{ handle: 'fixture_user', tier }] : [] };
+  });
+  const prompts = [];
+  const modelRequests = [];
+  t.mock.method(ChatOpenAI.prototype, 'stream', async function* (messages) {
+    prompts.push(messages[0].content);
+    modelRequests.push(this.invocationParams());
+    yield { content: '힌트' };
+  });
+  const ask = token => chat(new Request('http://localhost:3000/api/chatbot', {
+    method: 'POST',
+    headers: token ? { cookie: `ksc-session=${token}` } : {},
+    body: JSON.stringify({ messages: [{ role: 'user', content: '힌트를 주세요.' }], profile: { tier: 'Master' } }),
+  }));
+
+  assert.equal((await ask()).status, 401);
+  assert.equal((await ask(Buffer.alloc(32, 2).toString('base64url'))).status, 401);
+  assert.equal((await ask(session)).status, 403);
+  tier = 13;
+  assert.equal((await ask(session)).status, 503);
+  assert.equal(prompts.length, 0);
+
+  process.env.OPENAI_CHAT_MODEL = 'gpt-6-luna';
+  assert.equal(await readChatStream(await ask(session), () => {}), '힌트');
+  assert.match(prompts[0], /Gold III/);
+  assert.doesNotMatch(prompts[0], /Master/);
+  assert.equal(modelRequests[0].model, 'gpt-6-luna');
+  assert.equal(modelRequests[0].max_completion_tokens, 1400);
+  assert.equal(modelRequests[0].reasoning_effort, 'low');
+  assert.equal(modelRequests[0].max_tokens, undefined);
+  active = false;
+  assert.equal((await ask(session)).status, 401);
+
+  active = true;
+  tier = 0;
+  process.env.OPENAI_CHAT_MODEL = 'gpt-4o-mini';
+  assert.equal(await readChatStream(await ask(session), () => {}), '힌트');
+  assert.match(prompts[1], /기초 개념/);
+  assert.equal(modelRequests[1].model, 'gpt-4o-mini');
+  assert.equal(modelRequests[1].max_tokens, 1400);
 });

@@ -1,27 +1,32 @@
-import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils';
-import { fetchSolvedAc } from '../../../lib/solvedAc';
+import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils.js';
+import { fetchSolvedAc } from '../../../lib/solvedAc.js';
+import { getSessionUser, privateHeaders, updateMemberTier } from '../../../lib/memberAuth.js';
 
-export async function POST(request) {
+export async function GET(request) {
+  let member;
   try {
-    const payload = await request.json().catch(() => null);
-    const handle = typeof payload?.handle === 'string' ? payload.handle.trim() : '';
-    if (!handle || handle.length > 64 || handle === '.' || handle === '..') {
-      return Response.json({ error: '올바른 solved.ac 아이디를 입력하세요.' }, { status: 400 });
-    }
-
-    const response = await fetchSolvedAc(`users/${encodeURIComponent(handle)}?lang=ko`, request.signal);
+    member = await getSessionUser(request);
+  } catch {
+    return Response.json({ error: '로그인 상태를 확인하지 못했습니다.' }, { status: 503, headers: privateHeaders });
+  }
+  if (!member) {
+    return Response.json({ error: 'solved.ac로 로그인해 주세요.' }, { status: 401, headers: privateHeaders });
+  }
+  try {
+    const response = await fetchSolvedAc(`users/${encodeURIComponent(member.handle)}?lang=ko`, request.signal);
     if (!response) {
-      return Response.json({ error: '서버에 solved.ac 앱 인증이 설정되지 않았습니다. 프로필 없이도 문제와 힌트를 이용할 수 있습니다.' }, { status: 503 });
+      return Response.json({ error: '프로필을 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.' }, { status: 503, headers: privateHeaders });
     }
     if (!response.ok) {
       const notFound = response.status === 404;
       return Response.json({
         error: notFound ? 'solved.ac 프로필을 찾지 못했습니다.' : 'solved.ac 프로필 조회에 실패했습니다.',
-      }, { status: notFound ? 404 : 502 });
+      }, { status: notFound ? 404 : 502, headers: privateHeaders });
     }
     const userData = await response.json();
-    if (typeof userData.handle !== 'string' || !userData.handle) {
-      return Response.json({ error: 'solved.ac 프로필 응답 형식이 올바르지 않습니다.' }, { status: 502 });
+    if (String(userData?.id) !== member.solved_ac_id
+      || typeof userData?.handle !== 'string' || userData.handle.toLowerCase() !== member.handle.toLowerCase()) {
+      return Response.json({ error: 'solved.ac 프로필을 확인하지 못했습니다. 다시 로그인해 주세요.' }, { status: 502, headers: privateHeaders });
     }
 
     // 날짜 포맷팅
@@ -37,15 +42,18 @@ export async function POST(request) {
 
     // 숫자 포맷팅
     function formatNumber(num) {
-      if (num === null || num === undefined) return '-';
+      if (!Number.isFinite(num)) return '-';
       return num.toLocaleString('ko-KR');
     }
 
-    const tier = Number.isInteger(userData.tier) ? convertTierLevel(userData.tier) : null;
+    const level = userData.tier === null ? 0 : userData.tier;
+    const tierNumber = Number.isInteger(level) && level >= 0 && level <= 31 ? level : null;
+    if (tierNumber !== member.tier) await updateMemberTier(member, tierNumber);
+    const tier = convertTierLevel(tierNumber);
     const tierColor = getTierColor(tier);
 
     // profile.html 내용 생성
-    let profileHtml = `<!DOCTYPE html>
+    const profileHtml = `<!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
@@ -147,7 +155,7 @@ export async function POST(request) {
 <body>
   <h1 style="color: ${tierColor};"><a href="https://solved.ac/profile/${encodeURIComponent(userData.handle)}" target="_blank" rel="noopener noreferrer">${escapeHtml(userData.handle)}</a></h1>
   ${tier ? `<div class="tier" style="background-color: ${tierColor};">${escapeHtml(tier)}</div>` : ''}
-  <div class="bio">${userData.bio && userData.bio.trim() ? escapeHtml(userData.bio) : '자기소개가 없습니다.'}</div>
+  <div class="bio">${typeof userData.bio === 'string' && userData.bio.trim() ? escapeHtml(userData.bio) : '자기소개가 없습니다.'}</div>
   
   <div class="profile-info">
     <div class="info-item">
@@ -160,7 +168,7 @@ export async function POST(request) {
     </div>
     <div class="info-item">
       <div class="info-label">Class</div>
-      <div class="info-value">${userData.class !== null && userData.class !== undefined ? userData.class : '-'}</div>
+      <div class="info-value">${formatNumber(userData.class)}</div>
     </div>
     <div class="info-item">
       <div class="info-label">해결한 문제 수</div>
@@ -208,20 +216,21 @@ export async function POST(request) {
         solvedCount: userData.solvedCount,
         maxStreak: userData.maxStreak,
         class: userData.class,
-        tier: tier,
+        tier,
+        tierNumber,
         rating: userData.rating,
         ratingByProblemsSum: userData.ratingByProblemsSum,
         ratingByClass: userData.ratingByClass,
         ratingBySolvedCount: userData.ratingBySolvedCount,
         ratingByVoteCount: userData.ratingByVoteCount
       }
-    });
+    }, { headers: privateHeaders });
 
   } catch (error) {
-    console.error('User profile crawling error:', error);
+    console.error('Solved.ac profile lookup failed', error.name);
     return Response.json(
       { error: 'solved.ac에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' },
-      { status: 502 }
+      { status: 502, headers: privateHeaders }
     );
   }
 }

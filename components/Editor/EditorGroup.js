@@ -7,6 +7,7 @@ import EditorTabs, { editorTabId } from './EditorTabs';
 import ProblemViewer from '../viewers/ProblemViewer';
 import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
+import ChatbotWelcome from '../viewers/ChatbotWelcome';
 import { getLanguageFromFile } from '../../lib/fileManager';
 
 const ItemTypes = {
@@ -32,9 +33,13 @@ export default function EditorGroup({
   isActive,
   problemHtmlViewMode,
   profileHtmlViewMode,
-  currentUserId,
+  account,
+  loginAvailable,
+  profileFilename,
+  isLoadingProfile,
   problemInfo,
   profileInfo,
+  chatAvailable,
   exampleHint,
   onExampleAttached,
   currentProblemNumber,
@@ -137,7 +142,7 @@ export default function EditorGroup({
 
   const activeFile = group.activeTab;
   const language = activeFile ? getLanguageFromFile(activeFile) : 'plaintext';
-  const isProfileHtml = currentUserId && activeFile === (profileInfo?.filename || `${currentUserId}.html`);
+  const isProfileHtml = activeFile === profileFilename && Boolean(profileInfo && account);
   const isChatbot = activeFile === '옜다정답.ai';
   const isProblemHtml = activeFile && 
     !isProfileHtml &&
@@ -274,7 +279,7 @@ export default function EditorGroup({
           group.tabs.map((filename) => {
             const isActive = activeFile === filename;
             const fileLanguage = getLanguageFromFile(filename);
-            const fileIsProfileHtml = currentUserId && filename === (profileInfo?.filename || `${currentUserId}.html`);
+            const fileIsProfileHtml = filename === profileFilename;
             const fileIsChatbot = filename === '옜다정답.ai';
             const fileIsProblemHtml = filename && 
               !fileIsProfileHtml &&
@@ -299,16 +304,39 @@ export default function EditorGroup({
             if (fileIsChatbot) {
               return (
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
-                  <ChatbotViewer key={problemInfo?.problemId || "general"} problem={problemInfo} profile={profileInfo} exampleHint={exampleHint} onExampleAttached={onExampleAttached} />
+                  {chatAvailable ? (
+                    <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id} problem={problemInfo} profile={profileInfo} exampleHint={exampleHint} onExampleAttached={onExampleAttached} />
+                  ) : (
+                    <section className="chat-workspace" aria-label="옜다정답 AI">
+                      <header><strong>옜다정답 AI</strong></header>
+                      {account === null ? (
+                        <ChatbotWelcome loginAvailable={loginAvailable} />
+                      ) : (
+                        <div className="chat-history">
+                          <p>{account === undefined || isLoadingProfile ? '프로필을 확인하고 있습니다.'
+                            : '상단의 계정 버튼에서 solved.ac 프로필을 불러와 주세요.'}</p>
+                        </div>
+                      )}
+                    </section>
+                  )}
                 </div>
               );
             } else if (fileIsProfileHtml) {
+              if (!account || !profileInfo) {
+                return (
+                  <div key={`${group.id}-${filename}`} {...panelProps}>
+                    <div className="chat-history"><p>{account === undefined || isLoadingProfile ? '프로필을 불러오는 중입니다.'
+                      : account ? '상단의 계정 버튼에서 프로필을 다시 불러와 주세요.'
+                        : 'solved.ac로 로그인하면 내 프로필이 여기에 표시됩니다.'}</p></div>
+                  </div>
+                );
+              }
               return profileHtmlViewMode ? (
                 <div key={`${group.id}-${filename}-profile`} {...panelProps}>
                   <ProfileViewer 
                     html={files[filename] || ''} 
                     css={files['style.css'] || ''}
-                    userId={currentUserId}
+                    userId={account.handle}
                     themeMode={currentThemeMode}
                   />
                 </div>

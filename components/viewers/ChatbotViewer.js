@@ -26,20 +26,33 @@ function recentMessages(messages) {
   return selected;
 }
 
+function formatReply(text) {
+  return text.split(/(`[^`\r\n]+`|(?<![\\*])\*\*(?=\S)(?:`[^`\r\n]+`|[^`*\r\n]|\*(?!\*))+(?<=\S)\*\*(?!\*))/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    if (part.startsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>;
+
+    const emphasis = part.slice(2, -2).split(/(`[^`\r\n]+`)/);
+    return <strong key={index}>{emphasis.map((piece, position) => (
+      position % 2 === 0 ? piece : <code key={position}>{piece.slice(1, -1)}</code>
+    ))}</strong>;
+  });
+}
+
 function Message({ content, role }) {
   return (
     <article className="chat-message" data-role={role}>
       <strong>{role === 'user' ? '나' : '옜다정답 AI'}</strong>
-      {content.split(/(\x60\x60\x60[\s\S]*?\x60\x60\x60)/).map((part, index) => {
-        if (!part.startsWith('\x60\x60\x60')) return <div key={index}>{part}</div>;
-        const code = part.replace(/^\x60\x60\x60[^\n]*\n?/, '').slice(0, -3);
+      {content.split(/(```[^\r\n]*\r?\n[\s\S]*?(?:```|$))/).map((part, index) => {
+        if (!part) return null;
+        if (index % 2 === 0) return <div key={index}>{role === 'assistant' ? formatReply(part) : part}</div>;
+        const code = part.replace(/^```[^\r\n]*\r?\n/, '').replace(/```$/, '');
         return <pre key={index}><code>{code}</code></pre>;
       })}
     </article>
   );
 }
 
-export default function ChatbotViewer({ problem, profile, exampleHint, onExampleAttached }) {
+export default function ChatbotViewer({ memberId, problem, profile, exampleHint, onExampleAttached }) {
   const problemId = String(problem?.problemId || 'general');
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState('');
@@ -55,7 +68,7 @@ export default function ChatbotViewer({ problem, profile, exampleHint, onExample
   const lastMessage = useRef(null);
 
   useEffect(() => {
-    const saved = loadChatbotMessages(problemId);
+    const saved = loadChatbotMessages(memberId, problemId);
     // 브라우저 저장소에서 선택한 문제의 대화를 복원합니다.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMessages(Array.isArray(saved) ? recentMessages(saved) : []);
@@ -63,7 +76,7 @@ export default function ChatbotViewer({ problem, profile, exampleHint, onExample
     if (languages.includes(settings?.language)) setLanguage(settings.language);
     if (typeof settings?.hideAnswer === 'boolean') setHideAnswer(settings.hideAnswer);
     return () => controllerRef.current?.abort();
-  }, [problemId]);
+  }, [memberId, problemId]);
 
   useEffect(() => {
     if (!exampleHint || exampleHint.problemId !== problemId) return;
@@ -95,7 +108,7 @@ export default function ChatbotViewer({ problem, profile, exampleHint, onExample
     setStatus('새 대화를 시작했습니다.');
     setAttachedExample(null);
     setIncludeCode(false);
-    saveChatbotMessages(problemId, []);
+    saveChatbotMessages(memberId, problemId, []);
   }
 
   async function send(event) {
@@ -120,7 +133,6 @@ export default function ChatbotViewer({ problem, profile, exampleHint, onExample
             id: problemId, title: problem.title, tier: problem.tier,
             description: problem.problemText ?? '', input: problem.inputText ?? '', output: problem.outputText ?? '',
           } : undefined,
-          profile: profile ? { tier: profile.tier } : undefined,
           language,
           purpose,
           hideAnswer,
@@ -137,7 +149,7 @@ export default function ChatbotViewer({ problem, profile, exampleHint, onExample
       if (controller.signal.aborted) return;
       const updated = recentMessages([...history, userMessage, { role: 'assistant', content: answer }]);
       setMessages(updated);
-      saveChatbotMessages(problemId, updated);
+      saveChatbotMessages(memberId, problemId, updated);
       setQuestion('');
       setAttachedExample(null);
       setIncludeCode(false);

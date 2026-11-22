@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import SolvedAcLogin from './SolvedAcLogin';
 
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
-  currentProblemNumber, userId, onUserIdChange, onLoadProfile, isLoadingProfile,
+  currentProblemNumber, account, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
   onCopyCode, codeAvailable,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -35,13 +36,21 @@ export default function TitleBar({
           {isLoadingProblem ? '불러오는 중…' : '문제 가져오기'}
         </button>
       </form>
-      <form className="workspace-profile" onSubmit={event => { event.preventDefault(); onLoadProfile(); }}>
-        <input aria-label="solved.ac 아이디" type="text" placeholder="유저 아이디"
-          value={userId} onChange={event => onUserIdChange(event.target.value)} maxLength={64} />
-        <button type="submit" disabled={isLoadingProfile || !userId.trim()}>
-          {isLoadingProfile ? '갱신 중…' : '프로필 갱신'}
-        </button>
-      </form>
+      <div className="workspace-profile">
+        {account ? (
+          <>
+            <button type="button" onClick={onLoadProfile} disabled={isLoadingProfile || isLoggingOut}
+              aria-label={`${account.handle} 프로필 열기`} title={account.handle}>
+              {isLoadingProfile ? '프로필 불러오는 중…' : `@${account.handle}`}
+            </button>
+            <button type="button" onClick={onLogout} disabled={isLoggingOut}>
+              {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
+            </button>
+          </>
+        ) : (
+          <SolvedAcLogin available={loginAvailable} pending={account === undefined} />
+        )}
+      </div>
       <div className="workspace-submit">
         <button type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { createInitialFiles } from '../lib/fileManager';
+import { addMissingLoginButtonColors } from '../lib/theme';
 import { 
   saveFiles,
   loadTheme,
@@ -27,7 +28,7 @@ export function useFiles() {
       const savedFiles = loadFiles();
       const initialFiles = createInitialFiles();
       const savedTheme = loadTheme();
-      if (savedTheme) initialFiles["style.css"] = savedTheme;
+      if (savedTheme) initialFiles["style.css"] = addMissingLoginButtonColors(savedTheme);
       
       // 저장소는 첫 클라이언트 렌더 이후에 읽습니다.
       // eslint-disable-next-line react-hooks/set-state-in-effect
