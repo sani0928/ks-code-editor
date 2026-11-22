@@ -2,6 +2,12 @@
  * 언어별 스켈레톤 코드 정의
  */
 
+// solved.ac 로그인 버튼의 테마별 기본 색상
+export const solvedAcLoginColors = {
+  dark: { 'color-button-solved-ac-bg': '#36784d', 'color-button-solved-ac-text': '#ffffff' },
+  light: { 'color-button-solved-ac-bg': '#17CE3A', 'color-button-solved-ac-text': '#102015' },
+};
+
 /**
  * 테마 템플릿 정의 (Dark, Light)
  */
@@ -66,6 +72,8 @@ export const themeTemplates = {
    ============================================
    - --color-button-primary-bg: 주요 버튼 배경색
    - --color-button-secondary-bg: 보조 버튼 배경색
+   - --color-button-solved-ac-bg: solved.ac 로그인 버튼 배경색
+   - --color-button-solved-ac-text: solved.ac 로그인 버튼 글자색
    
    ============================================
    파일 탐색기 색상
@@ -137,6 +145,8 @@ export const themeTemplates = {
          ============================================ */
       --color-button-primary-bg: #007acc;
       --color-button-secondary-bg: #2d8474;
+      --color-button-solved-ac-bg: ${solvedAcLoginColors.dark['color-button-solved-ac-bg']};
+      --color-button-solved-ac-text: ${solvedAcLoginColors.dark['color-button-solved-ac-text']};
       
       /* ============================================
          파일 탐색기 색상
@@ -216,6 +226,8 @@ export const themeTemplates = {
    ============================================
    - --color-button-primary-bg: 주요 버튼 배경색
    - --color-button-secondary-bg: 보조 버튼 배경색
+   - --color-button-solved-ac-bg: solved.ac 로그인 버튼 배경색
+   - --color-button-solved-ac-text: solved.ac 로그인 버튼 글자색
    
    ============================================
    📁 파일 탐색기 색상
@@ -287,6 +299,8 @@ export const themeTemplates = {
          ============================================ */
       --color-button-primary-bg: #007acc;
       --color-button-secondary-bg: #2d8474;
+      --color-button-solved-ac-bg: ${solvedAcLoginColors.light['color-button-solved-ac-bg']};
+      --color-button-solved-ac-text: ${solvedAcLoginColors.light['color-button-solved-ac-text']};
       
       /* ============================================
          파일 탐색기 색상
@@ -364,7 +378,7 @@ console.log(a + b);`,
 KS Code Editor는 백준(https://www.acmicpc.net) 문제를 편리하게 풀 수 있도록 도와주는 웹 기반 코드 에디터입니다.
 
 ## 주의사항
-- 프로필 갱신은 solved.ac와 연동된 유저 아이디만 가능합니다.
+- solved.ac로 로그인하면 내 프로필과 맞춤형 챗봇을 이용할 수 있습니다.
 - 전체화면을 권장합니다. (중앙 상단의 타이틀 혹은 F11 키 누르면 전체화면 가능)
 
 ## 키보드 단축키
@@ -417,7 +431,7 @@ KS Code Editor는 백준(https://www.acmicpc.net) 문제를 편리하게 풀 수
 
 ### 그 외
 - **README.md**: KS Code Editor 설명서
-- **profile.html**: 갱신한 유저 프로필
+- **profile.html**: 로그인한 solved.ac 계정의 프로필
 - **problem.html**: 가져온 백준 문제
 - **input.txt**: 코드 실행 시 넣을 입력 값이 저장된 txt 파일
 - **style.css**: 세부적인 커스텀 테마 색상 설정

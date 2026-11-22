@@ -1,4 +1,6 @@
 import { ChatOpenAI } from '@langchain/openai';
+import { getSessionUser } from '../../../lib/memberAuth.js';
+import { convertTierLevel } from '../../../lib/utils.js';
 
 const purposes = {
   understand: '문제가 요구하는 조건, 입력, 출력과 작은 예제를 설명하세요.',
@@ -13,8 +15,8 @@ function limit(value, length) {
   return typeof value === 'string' ? value.slice(0, length) : undefined;
 }
 
-function makeMessages(payload) {
-  const { messages, problem, profile, sample, language, purpose, hideAnswer } = payload;
+function makeMessages(payload, profileTier) {
+  const { messages, problem, sample, language, purpose, hideAnswer } = payload;
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 21) return null;
   if (!messages.every(message => message && ['user', 'assistant'].includes(message.role)
     && typeof message.content === 'string' && message.content.trim() && message.content.length <= 12000)) return null;
@@ -26,6 +28,9 @@ function makeMessages(payload) {
   const task = Object.hasOwn(purposes, purpose) ? purposes[purpose] : purposes.hint;
   const instructions = [
     '당신은 백준 풀이를 돕는 한국어 튜터 옜다정답 AI입니다. 질문에 필요한 부분부터 간결하게 설명하세요.',
+    profileTier === 'Unrated'
+      ? '아직 티어가 없는 프로필입니다. 기초 개념을 짧게 설명하고 이해를 확인하면서 진행하세요.'
+      : `사용자의 solved.ac 티어는 ${profileTier}입니다. 용어와 설명 단계를 이 수준에 맞추세요.`,
     task,
     hintOnly
       ? '힌트 모드입니다. 제출 가능한 정답 코드와 완성된 풀이를 쓰지 마세요. 관찰할 조건이나 작은 예제, 다음 단계의 질문을 주세요.'
@@ -39,7 +44,6 @@ function makeMessages(payload) {
       id: limit(problem.id, 16), title: limit(problem.title, 250), tier: limit(problem.tier, 40),
       description: limit(problem.description, 5500), input: limit(problem.input, 1500), output: limit(problem.output, 1500),
     } : undefined,
-    profileTier: limit(profile?.tier, 40),
     sample: sample ? {
       input: limit(sample.input, 1500), expected: limit(sample.expected, 1500), actual: limit(sample.actual, 1500),
       code: limit(sample.code, 4000), filename: limit(sample.filename, 150),
@@ -57,24 +61,43 @@ export async function POST(request) {
   if (Number(request.headers.get('content-length')) > 48000) {
     return Response.json({ error: '챗봇 요청이 너무 큽니다.' }, { status: 413 });
   }
+  let member;
+  try {
+    member = await getSessionUser(request);
+  } catch {
+    return Response.json({ error: '로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 503 });
+  }
+  if (!member) {
+    return Response.json({ error: '챗봇을 이용하려면 solved.ac로 로그인해 주세요.' }, { status: 401 });
+  }
+  if (member.tier == null) {
+    return Response.json({ error: '프로필을 불러온 뒤 챗봇을 이용해 주세요.' }, { status: 403 });
+  }
+
   let messages;
   try {
     const body = await request.text();
     if (body.length > 48000) return Response.json({ error: '챗봇 요청이 너무 큽니다.' }, { status: 413 });
-    messages = makeMessages(JSON.parse(body));
+    const payload = JSON.parse(body);
+    messages = makeMessages(payload, convertTierLevel(member.tier) ?? 'Unrated');
   } catch {
     return Response.json({ error: '챗봇 요청 형식이 올바르지 않습니다.' }, { status: 400 });
   }
   if (!messages) return Response.json({ error: '질문 길이와 대화 내용을 확인해 주세요.' }, { status: 400 });
 
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return Response.json({ error: '이 서버에 챗봇 연결이 설정되지 않았습니다.' }, { status: 503 });
+  const modelName = process.env.OPENAI_CHAT_MODEL?.trim();
+  if (!apiKey || !modelName) return Response.json({ error: '이 서버에 챗봇 연결이 설정되지 않았습니다.' }, { status: 503 });
   if (inFlight >= 8) return Response.json({ error: '답변 요청이 많습니다. 잠시 후 다시 시도해 주세요.' }, { status: 429 });
 
+  const completionLimit = 1400;
   const model = new ChatOpenAI({
     apiKey,
-    model: process.env.OPENAI_CHAT_MODEL || 'gpt-4o-mini',
-    maxTokens: 1400,
+    model: modelName,
+    // 현재 SDK는 Luna에 maxTokens를 주면 구형 max_tokens를 전송합니다.
+    ...(modelName === 'gpt-6-luna'
+      ? { modelKwargs: { max_completion_tokens: completionLimit, reasoning_effort: 'low' } }
+      : { maxTokens: completionLimit }),
     maxRetries: 0,
     streaming: true,
   });
