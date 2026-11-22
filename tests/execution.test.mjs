@@ -6,21 +6,25 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
   const originalFetch = globalThis.fetch;
   const originalUrl = process.env.PISTON_EXECUTE_URL;
   const originalToken = process.env.PISTON_API_TOKEN;
+  const originalOnlineCompilerKey = process.env.ONLINECOMPILER_API_KEY;
   t.after(() => {
     globalThis.fetch = originalFetch;
     if (originalUrl === undefined) delete process.env.PISTON_EXECUTE_URL;
     else process.env.PISTON_EXECUTE_URL = originalUrl;
     if (originalToken === undefined) delete process.env.PISTON_API_TOKEN;
     else process.env.PISTON_API_TOKEN = originalToken;
+    if (originalOnlineCompilerKey === undefined) delete process.env.ONLINECOMPILER_API_KEY;
+    else process.env.ONLINECOMPILER_API_KEY = originalOnlineCompilerKey;
   });
 
-  const execute = () => POST(new Request('http://localhost/api/execute-code', {
+  const execute = (language = 'cpp', code = 'int main() {}') => POST(new Request('http://localhost/api/execute-code', {
     method: 'POST',
-    body: JSON.stringify({ language: 'cpp', code: 'int main() {}', inputText: 'A\n\nB' }),
+    body: JSON.stringify({ language, code, inputText: 'A\n\nB' }),
   }));
 
   delete process.env.PISTON_EXECUTE_URL;
   delete process.env.PISTON_API_TOKEN;
+  delete process.env.ONLINECOMPILER_API_KEY;
   assert.equal((await execute()).status, 503);
   process.env.PISTON_EXECUTE_URL = 'https://runner.example/execute';
   const cases = [
@@ -40,6 +44,36 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
     assert.equal(response.status, 200);
     assert.deepEqual(pick(await response.json()), { status: expectedStatus, exitCode });
   }
+
+  await t.test('OnlineCompiler runs all remote languages with its own key and keeps error output', async () => {
+    process.env.ONLINECOMPILER_API_KEY = 'onlinecompiler-test-key';
+    process.env.PISTON_API_TOKEN = 'piston-test-key';
+    const languages = { javascript: 'main.js', c: 'main.c', cpp: 'main.cpp', java: 'Main.java' };
+    for (const [language, filename] of Object.entries(languages)) {
+      const code = language === 'javascript' ? 'require("fs").readFileSync("/dev/stdin")' : 'source';
+      globalThis.fetch = async (url, options) => {
+        assert.equal(url, 'https://api.onlinecompiler.io/api/v2/piston/execute');
+        assert.equal(options.headers.Authorization, 'onlinecompiler-test-key');
+        const body = JSON.parse(options.body);
+        assert.equal(body.language, language);
+        assert.equal(body.version, '*');
+        assert.equal(body.stdin, 'A\n\nB');
+        const content = language === 'javascript' ? "require('fs').readFileSync(0)" : code;
+        assert.deepEqual(body.files, [{ name: filename, content }]);
+        return Response.json({ version: '25', run: { code: 0, stdout: 'A\n\nB' } });
+      };
+      const response = await execute(language, code);
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.status, 'success');
+      assert.equal(result.stdout, 'A\n\nB');
+    }
+
+    globalThis.fetch = async () => Response.json({ run: { status: 'RE', code: 1, stderr: 'compiler diagnostic' } });
+    const failure = await (await execute()).json();
+    assert.equal(failure.status, 'runtime_error');
+    assert.equal(failure.stderr, 'compiler diagnostic');
+  });
 });
 
 function pick({ status, exitCode }) {

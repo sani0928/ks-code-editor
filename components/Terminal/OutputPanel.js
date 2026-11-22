@@ -91,6 +91,7 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
           )}
           {copyStatus && <p role="status">{copyStatus}</p>}
           {!result && !runPhase && <p>실행 입력은 input.txt에서 읽습니다.</p>}
+          <small>원격 실행 시 코드와 입력이 외부 실행 서비스로 전송됩니다.</small>
           {result?.message && <p>{result.message}</p>}
           {result?.version && <small>런타임 {result.version}</small>}
           {result?.exitCode != null && <small>종료 코드 {result.exitCode}</small>}

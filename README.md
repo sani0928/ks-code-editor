@@ -71,11 +71,14 @@ npm ci
 | `OPENAI_API_KEY` | 옜다정답 AI 요청에 사용 |
 | `OPENAI_CHAT_MODEL` | 선택. 기본값 `gpt-4o-mini` |
 | `SOLVED_AC_CLIENT_ID`, `SOLVED_AC_CLIENT_SECRET` | solved.ac v4 앱 인증. 앱은 [solved.ac Backstage](https://backstage.solved.ac/ko/developer/apps)에서 등록 |
+| `ONLINECOMPILER_API_KEY` | OnlineCompiler.io에서 발급한 서버용 키. 설정하면 JavaScript·C·C++·Java 실행에 이 서비스를 사용 |
 | `PISTON_EXECUTE_URL` | 운영자가 제공하는 Piston 호환 실행 API의 전체 URL |
 | `PISTON_API_TOKEN` | 인증된 실행 API의 토큰. 토큰만 설정하면 Piston 공개 실행 주소를 사용 |
 | `PISTON_C_VERSION`, `PISTON_CPP_VERSION`, `PISTON_JAVA_VERSION`, `PISTON_JAVASCRIPT_VERSION` | 선택. 실행 서비스에 설치된 런타임 버전 지정 |
 
 백준 문제 조회와 Python 실행은 위 서버 인증 정보 없이 사용할 수 있습니다. 챗봇과 원격 실행을 공개 운영할 때는 호스팅 환경에서 요청량 제한을 설정하세요.
+
+OnlineCompiler.io를 사용하려면 [API 키 발급 페이지](https://api.onlinecompiler.io/)에서 키를 만들고 Railway의 `develop` 환경에서 해당 서비스의 **Variables**에 `ONLINECOMPILER_API_KEY`로 등록한 뒤 배포합니다. 네 언어의 실행을 검증한 후 `production` 서비스에 운영용 키를 등록합니다. 코드와 표준 입력은 해당 서비스로 전송됩니다. 서비스는 실행 이력의 코드, 입력, 출력을 최대 365일 보관하며 이 API의 컴파일 오류는 표준 오류에 표시됩니다. [개인정보 처리방침](https://onlinecompiler.io/privacy) · [Piston 호환 API 명세](https://onlinecompiler.io/docs/piston)
 
 
 ### 실행
@@ -97,9 +100,16 @@ npm start
 
 ### Railway 배포
 
-1. Railway의 production 서비스에 GitHub 저장소의 `main` 브랜치를 연결합니다. 개발은 `develop`에서 진행하고, 운영에 반영할 변경을 `main`에 병합합니다. 빌더는 Railpack을 사용하며, [`railpack.json`](railpack.json)의 시작 명령이 Railway가 제공하는 `PORT`에서 앱을 엽니다. Variables에 `RAILPACK_NODE_NPM_INSTALL=npm ci`를 추가하면 잠금 파일대로 설치합니다.
-2. 챗봇, solved.ac, 원격 실행에 필요한 서버 변수를 위 표에서 골라 Railway 서비스에 등록합니다. Service Settings의 Healthcheck Path는 `/api/health`로 설정합니다. 이 경로는 Next.js 응답을 확인하며 외부 API를 호출하지 않습니다.
-3. Railway 서비스의 **Settings → Networking → Public Networking → Generate Domain**에서 만든 공개 주소로 `/api/health`, 백준 1000번 조회, Python 실행을 확인합니다. 서비스 변수를 설정했다면 챗봇, 프로필 조회, 원격 실행도 확인합니다. `NEXT_PUBLIC_SITE_URL`을 비워두면 빌드 시점의 Railway 공개 도메인을 사이트 메타데이터에 사용합니다. 첫 배포 뒤 공개 도메인을 만들었다면 다시 배포합니다.
+| Railway 환경 | GitHub 브랜치 | 용도 |
+| --- | --- | --- |
+| `develop` | `develop` | 개발 배포 및 기능 검증 |
+| `production` | `main` | `www.ks-code-editor.com` 운영 배포 |
+
+변경 사항을 `develop`에 푸시하고 Railway 개발 주소에서 먼저 검증합니다. 확인이 끝나면 `develop`을 `main`에 병합하고 운영 주소에서 변경된 기능을 다시 확인합니다. [Railway 환경 설정](https://docs.railway.com/environments)
+
+1. 각 Railway 환경의 서비스를 위 표의 브랜치에 연결합니다. 빌더는 Railpack을 사용하며, [`railpack.json`](railpack.json)의 시작 명령이 Railway가 제공하는 `PORT`에서 앱을 엽니다. Variables에 `RAILPACK_NODE_NPM_INSTALL=npm ci`를 추가하면 잠금 파일대로 설치합니다.
+2. 챗봇, solved.ac, 원격 실행에 필요한 서버 변수를 환경별 서비스에 등록합니다. Service Settings의 Healthcheck Path는 `/api/health`로 설정합니다. 이 경로는 Next.js 응답을 확인하며 외부 API를 호출하지 않습니다.
+3. `develop` 서비스의 **Settings → Networking → Public Networking → Generate Domain**에서 만든 공개 주소로 `/api/health`, 백준 1000번 조회, Python 실행을 확인합니다. 서비스 변수를 설정했다면 챗봇, 프로필 조회, JavaScript·C·C++·Java 실행도 확인합니다. `NEXT_PUBLIC_SITE_URL`을 비워두면 빌드 시점의 Railway 공개 도메인을 사이트 메타데이터에 사용합니다. 첫 배포 뒤 공개 도메인을 만들었다면 다시 배포합니다.
 4. 운영 전환 시 Railway에서 `NEXT_PUBLIC_SITE_URL=https://www.ks-code-editor.com`을 설정해 배포합니다. **Public Networking → Custom Domain**에 `www.ks-code-editor.com`을 등록하고 Railway가 표시하는 `CNAME`과 소유권 검증용 `TXT`를 DNS에 추가합니다. Railway 대시보드에서 도메인 검증이 완료되면 운영 주소의 HTTPS와 주요 기능을 확인합니다. 같은 운영 주소를 쓰면 브라우저에 저장된 코드와 입력을 계속 읽을 수 있습니다. [Railway 도메인 설정](https://docs.railway.com/networking/domains/working-with-domains)
 5. 가비아 DNS 관리툴에 유지할 기존 레코드와 Railway 레코드를 등록합니다. `www`의 CNAME은 Railway 대상 하나를 등록하고 대상 값 끝에는 마침표를 붙입니다. `https://ks-code-editor.com`은 HTTPS를 지원하는 리디렉션 서비스를 사용해 경로와 쿼리 문자열을 유지한 채 `https://www.ks-code-editor.com`으로 보냅니다. 가비아 기본 포워딩은 HTTP만 지원합니다. [가비아 DNS 레코드 설정](https://customer.gabia.com/faq/detail/287/1201) · [가비아 포워딩 안내](https://customer.gabia.com/faq/detail/959/6128)
 6. 가비아 도메인 통합 관리툴에서 Vercel 네임서버를 가비아 네임서버로 변경합니다. 외부에서 새 네임서버, 운영 주소의 HTTPS 및 `/api/health`, 루트 주소의 `www` 리디렉션을 확인합니다. 검증이 끝나면 Vercel 프로젝트의 Git 연동을 해제하고 프로젝트를 정리합니다. [가비아 네임서버 변경](https://customer.gabia.com/faq/detail/963/2665)
@@ -191,6 +201,16 @@ npm start
 - **C, C++, Java 코드 실행 기능 추가**: C, C++, Java 코드를 실행할 수 있게 되었습니다.
 - **테마 토글 기능 추가**: Dark/Light 기본 테마를 추가하였습니다.
 - **코드 최적화**: 중복된 함수를 통합하고, 불필요한 레거시 코드를 제거하였습니다.
+
+### v 2.0 (2026-11-22)
+
+- **모바일 작업 화면**에서 문제, 코드, 실행 결과, 힌트 사이를 버튼으로 전환하고 드롭다운으로 편집할 파일을 선택할 수 있습니다.
+- **옜다정답 AI**가 답변을 실시간으로 표시합니다. 프로필 연결 없이 질문할 수 있고, 문제별 대화를 복원하거나 답변 생성을 중지할 수 있습니다. 예제 실행 결과를 첨부해 힌트를 요청할 수도 있습니다.
+- **코드 실행**에서 Python을 브라우저의 웹 워커로 옮겨 실행 중에도 편집을 이어가거나 실행을 중지할 수 있습니다. JavaScript·C·C++·Java는 설정된 Piston 호환 서버에서 실행하며, 컴파일 오류와 실행 오류를 구분해 표시합니다.
+- **백준 예제**를 실행 패널에서 선택하고 기대 출력과 실제 출력을 비교할 수 있습니다. 문제 난이도와 프로필 조회는 solved.ac v4 앱 인증 방식으로 전환했습니다.
+- **HTML 미리보기**에서 외부 HTML을 DOMPurify로 정제한 후 표시합니다.
+- **개발 환경**을 Node.js 24 LTS, Next.js 16, React 19로 갱신하고 챗봇 응답, 코드 실행, 예제 출력 비교, solved.ac 연동을 확인하는 자동 테스트를 추가했습니다.
+- **Railway 배포**를 위해 Railpack 시작 설정과 `/api/health`를 추가하고 Vercel Analytics를 제거했습니다. `develop` 브랜치는 개발 환경에 배포해 검증하고, `main`에 병합하면 운영 환경에 배포합니다.
 
 ## 문의
 

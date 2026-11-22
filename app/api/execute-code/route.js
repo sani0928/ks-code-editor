@@ -46,8 +46,11 @@ export async function POST(request) {
     return Response.json({ status: 'service_error', message: '코드 또는 입력이 너무 깁니다.' }, { status: 413 });
   }
 
-  const token = process.env.PISTON_API_TOKEN;
-  const url = process.env.PISTON_EXECUTE_URL || (token && 'https://emkc.org/api/v2/piston/execute');
+  const onlineCompilerKey = process.env.ONLINECOMPILER_API_KEY;
+  const pistonToken = process.env.PISTON_API_TOKEN;
+  const url = onlineCompilerKey
+    ? 'https://api.onlinecompiler.io/api/v2/piston/execute'
+    : process.env.PISTON_EXECUTE_URL || (pistonToken && 'https://emkc.org/api/v2/piston/execute');
   if (!url) {
     return Response.json({
       status: 'service_error',
@@ -58,15 +61,17 @@ export async function POST(request) {
   const content = language === 'javascript'
     ? code.replace(/require\(['"]fs['"]\)\.readFileSync\(['"]\/dev\/stdin['"]\)/g, "require('fs').readFileSync(0)")
     : code;
+  const authorization = onlineCompilerKey || (pistonToken && `Bearer ${pistonToken}`);
+  const version = onlineCompilerKey ? '*' : process.env[`PISTON_${language.toUpperCase()}_VERSION`] || config.version;
   try {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) },
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(18000)]),
       redirect: 'error',
       body: JSON.stringify({
         language,
-        version: process.env[`PISTON_${language.toUpperCase()}_VERSION`] || config.version,
+        version,
         files: [{ name: config.filename, content }],
         stdin: inputText,
         compile_timeout: 10000,
