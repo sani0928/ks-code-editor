@@ -1,118 +1,90 @@
 "use client";
 
-import { useRef, useCallback, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
-/**
- * 에디터 그룹 간 너비 조절 리사이저 컴포넌트
- */
-export default function GroupResizer({ leftGroupId, rightGroupId, onResize }) {
-  const resizerRef = useRef(null);
-  const isResizingRef = useRef(false);
-  const rafRef = useRef(null);
-  const onResizeRef = useRef(onResize);
+export default function GroupResizer({ leftGroupId, rightGroupId, leftPercent, onResize }) {
+  const drag = useRef(null);
+  const frame = useRef(null);
+  const [resizing, setResizing] = useState(false);
 
-  // onResize가 변경될 때마다 ref 업데이트
-  useEffect(() => {
-    onResizeRef.current = onResize;
-  }, [onResize]);
+  function cancelFrame() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+  }
 
-  const handleMouseMove = useCallback(
-    (e) => {
-      if (!isResizingRef.current) return;
+  useEffect(() => cancelFrame, []);
 
-      // 드래그 중에는 항상 col-resize 커서 유지
-      document.body.style.cursor = "col-resize";
+  function resize(handle, leftPixels) {
+    const available = handle.parentElement.clientWidth - handle.offsetWidth;
+    if (available <= 0) return;
+    const minimum = Math.min(50, Math.max(15, 200 / available * 100));
+    const percent = Math.min(100 - minimum, Math.max(minimum, leftPixels / available * 100));
+    onResize(leftGroupId, rightGroupId, percent, 100 - percent);
+  }
 
-      // requestAnimationFrame으로 업데이트 최적화 (60fps로 제한)
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-      }
+  function resizeAtPointer(handle, pointer) {
+    resize(handle, pointer.x - handle.parentElement.getBoundingClientRect().left - pointer.grabOffset);
+  }
 
-      rafRef.current = requestAnimationFrame(() => {
-        if (!isResizingRef.current) return;
+  function handlePointerDown(event) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return;
+    const handle = event.currentTarget;
+    const grabOffset = event.clientX - handle.getBoundingClientRect().left;
+    handle.setPointerCapture(event.pointerId);
+    drag.current = { id: event.pointerId, x: event.clientX, startX: event.clientX, grabOffset };
+    setResizing(true);
+    event.preventDefault();
+  }
 
-        const container = document.getElementById("editor-container");
-        if (!container) return;
+  function handlePointerMove(event) {
+    const pointer = drag.current;
+    if (pointer?.id !== event.pointerId) return;
+    pointer.x = event.clientX;
+    if (frame.current !== null) return;
+    const handle = event.currentTarget;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      resizeAtPointer(handle, pointer);
+    });
+  }
 
-        const containerRect = container.getBoundingClientRect();
-        const containerWidth = containerRect.width;
-        const mouseX = e.clientX - containerRect.left;
-
-        // 최소 너비 200px, 최대 너비는 containerWidth - 200px
-        const minWidth = 200;
-        const maxWidth = containerWidth - minWidth;
-
-        // 마우스 위치를 퍼센트로 변환
-        const leftPercent = Math.max(
-          (minWidth / containerWidth) * 100,
-          Math.min(
-            (maxWidth / containerWidth) * 100,
-            (mouseX / containerWidth) * 100
-          )
-        );
-        const rightPercent = 100 - leftPercent;
-
-        onResizeRef.current(
-          leftGroupId,
-          rightGroupId,
-          leftPercent,
-          rightPercent
-        );
-      });
-    },
-    [leftGroupId, rightGroupId]
-  );
-
-  const handleMouseUp = useCallback(function releaseResize() {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+  function finish(event) {
+    const pointer = drag.current;
+    if (pointer?.id !== event.pointerId) return;
+    const handle = event.currentTarget;
+    cancelFrame();
+    drag.current = null;
+    if (event.type === "pointerup" && (pointer.x !== pointer.startX || event.clientX !== pointer.startX)) {
+      resizeAtPointer(handle, { ...pointer, x: event.clientX });
     }
+    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    setResizing(false);
+  }
 
-    if (isResizingRef.current) {
-      isResizingRef.current = false;
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", releaseResize);
-    }
-  }, [handleMouseMove]);
-
-  const handleMouseDown = useCallback(
-    (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      isResizingRef.current = true;
-      document.body.style.cursor = "col-resize";
-      document.body.style.userSelect = "none";
-
-      // mousedown 시에만 이벤트 리스너 등록
-      window.addEventListener("mousemove", handleMouseMove);
-      window.addEventListener("mouseup", handleMouseUp);
-    },
-    [handleMouseMove, handleMouseUp]
-  );
+  function handleKeyDown(event) {
+    const handle = event.currentTarget;
+    const current = handle.offsetLeft;
+    const positions = { ArrowLeft: current - 16, ArrowRight: current + 16, Home: 0, End: handle.parentElement.clientWidth };
+    if (!Object.hasOwn(positions, event.key)) return;
+    event.preventDefault();
+    resize(handle, positions[event.key]);
+  }
 
   return (
     <div
-      ref={resizerRef}
-      onMouseDown={handleMouseDown}
-      style={{
-        width: "4px",
-        backgroundColor: "var(--color-border-default)",
-        cursor: "col-resize",
-        flexShrink: 0,
-        position: "relative",
-        zIndex: 10,
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.backgroundColor = "var(--color-slider-indicator-color)";
-      }}
-      onMouseLeave={(e) => {
-        if (!isResizingRef.current) {
-          e.currentTarget.style.backgroundColor = "var(--color-border-default)";
-        }
-      }}
+      className="workspace-group-resizer"
+      role="separator"
+      tabIndex={0}
+      aria-label="편집기 너비 조절"
+      aria-orientation="vertical"
+      aria-valuenow={Math.round(leftPercent)}
+      data-resizing={resizing}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onLostPointerCapture={finish}
+      onKeyDown={handleKeyDown}
     />
   );
 }

@@ -787,7 +787,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const handleRunCode = async () => {
     if (runController.current) return;
     const filename = runnableLanguages.includes(getLanguageFromFile(activeFile || "")) ? activeFile
-      : isMobile ? lastCodeFile : activeFile;
+      : isMobile || chatActive ? lastCodeFile : activeFile;
     const code = files[filename] || "";
     const language = filename && getLanguageFromFile(filename);
     if (!filename || !runnableLanguages.includes(language) || !code.trim()) {
@@ -1090,7 +1090,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
 
   return (
-    <div className="workspace" data-mobile-view={mobileView} data-chat-active={chatActive && !isMobile}
+    <div className="workspace" data-mobile-view={mobileView}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -1287,6 +1287,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   <GroupResizer
                     leftGroupId={group.id}
                     rightGroupId={editorGroups[groupIndex + 1].id}
+                    leftPercent={parseFloat(group.width) || 50}
                     onResize={handleGroupResize}
                   />
                 )}

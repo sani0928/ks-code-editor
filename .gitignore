@@ -32,4 +32,6 @@ next-env.d.ts
 
 # only me
 .agents/
+.AGENTS.md
+solved-ac-api-doc.json
 docs/

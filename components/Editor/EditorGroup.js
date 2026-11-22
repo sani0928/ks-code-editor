@@ -160,16 +160,14 @@ export default function EditorGroup({
       className="workspace-editor-group"
       data-active={isActive}
       style={{
-        width: group.width,
-        minWidth: '200px',
-        maxWidth: group.width === '100%' ? '100%' : undefined,
+        flex: `${parseFloat(group.width) || 1} 1 0px`,
+        minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
         backgroundColor: (isOver || isActive) ? 'var(--color-bg-header)' : 'var(--color-bg-main)',
         cursor: 'default',
-        overflow: 'hidden',
-        flexShrink: 0
+        overflow: 'hidden'
       }}
     >
       {/* 탭 바 */}

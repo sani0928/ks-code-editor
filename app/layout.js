@@ -1,7 +1,16 @@
 import './globals.css';
+import 'katex/dist/katex.min.css';
 import DndProvider from '../components/Providers/DndProvider';
 import GoogleTagManager from '../components/Providers/GoogleTagManager';
 import { getSiteUrl } from '../lib/env';
+
+const shareImage = {
+  url: '/share-card.png',
+  type: 'image/png',
+  width: 1200,
+  height: 630,
+  alt: 'KS Code Editor - 백준 문제 풀이를 위한 웹 에디터',
+};
 
 export const metadata = {
   title: {
@@ -29,20 +38,13 @@ export const metadata = {
     siteName: 'KS Code Editor',
     title: 'KS Code Editor - 백준 문제 풀이를 위한 웹 에디터',
     description: '백준(BOJ) 문제 풀이를 위한 온라인 코드 에디터. 여러 프로그래밍 언어를 지원하며, 문제 정보 자동 로드 및 코드 실행 기능을 제공합니다.',
-    images: [
-      {
-        url: '/icon.svg',
-        width: 32,
-        height: 32,
-        alt: 'KS Code Editor',
-      },
-    ],
+    images: [shareImage],
   },
   twitter: {
-    card: 'summary',
+    card: 'summary_large_image',
     title: 'KS Code Editor - 백준 문제 풀이를 위한 웹 에디터',
     description: '백준(BOJ) 문제 풀이를 위한 온라인 코드 에디터. 여러 프로그래밍 언어를 지원합니다.',
-    images: ['/icon.svg'],
+    images: [shareImage],
   },
   robots: {
     index: true,

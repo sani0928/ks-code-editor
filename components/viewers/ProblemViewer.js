@@ -1,9 +1,39 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import renderMathInElement from 'katex/contrib/auto-render';
 import { themeTemplates } from '../../constants/skeletonCode';
 import { extractCSSVariables } from '../../lib/theme';
 import { renderHtmlPreview } from '../../lib/htmlPreview';
+import { problemImages } from '../../lib/problemImages';
+
+function renderProblemContent(body) {
+  for (const image of body.querySelectorAll('img')) {
+    const source = image.getAttribute('src')?.trim();
+    if (source && /^(?:http:\/\/|\/)/i.test(source)) {
+      const url = URL.parse(source, 'https://www.acmicpc.net');
+      if (url?.protocol === 'http:') url.protocol = 'https:';
+      const [asset] = url ? problemImages([{ url: url.href }]) : [];
+      if (asset) image.setAttribute('src', asset.url);
+    }
+    const label = image.getAttribute('alt')?.trim() || image.getAttribute('title')?.trim();
+    if (!image.getAttribute('src') && label) image.replaceWith(label);
+  }
+
+  renderMathInElement(body, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '$', right: '$', display: false },
+      { left: '\\(', right: '\\)', display: false },
+      { left: '\\[', right: '\\]', display: true },
+    ],
+    output: 'mathml',
+    trust: false,
+    maxExpand: 500,
+    maxSize: 25,
+    errorCallback: () => {},
+  });
+}
 
 /**
  * CSS 변수를 :root 스타일 문자열로 변환
@@ -233,6 +263,8 @@ export default function ProblemViewer({ html, css, problemNumber, themeMode = 'd
         background-color: var(--color-bg-sidebar, #252526);
         border-radius: 3px;
       }
+
+      img { max-width: 100%; height: auto; }
     `;
   };
 
@@ -268,7 +300,7 @@ export default function ProblemViewer({ html, css, problemNumber, themeMode = 'd
       }
     `;
     const allCSS = [cssVariablesStyle, baseStyles, containerStyles].join('\n');
-    renderHtmlPreview(containerRef.current, allCSS, html || '', problemNumber ? `문제 ${problemNumber}` : '문제 미리보기');
+    renderHtmlPreview(containerRef.current, allCSS, html || '', problemNumber ? `문제 ${problemNumber}` : '문제 미리보기', renderProblemContent);
   }, [html, css, problemNumber, themeMode]);
 
   return (

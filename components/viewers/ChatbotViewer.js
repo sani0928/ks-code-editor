@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import katex from 'katex';
 import { readChatStream } from '../../lib/chatStream';
 import { getLanguageFromFile } from '../../lib/fileManager';
+import { problemImages } from '../../lib/problemImages';
 import ChatUsage from './ChatUsage';
 import { loadChatbotMessages, loadChatbotSettings, saveChatbotMessages, saveChatbotSettings } from '../../lib/storage';
 
@@ -30,22 +32,39 @@ function recentMessages(messages) {
 }
 
 function formatReply(text) {
-  return text.split(/(`[^`\r\n]+`|(?<![\\*])\*\*(?=\S)(?:`[^`\r\n]+`|[^`*\r\n]|\*(?!\*))+(?<=\S)\*\*(?!\*))/).map((part, index) => {
+  return text.split(/(`[^`\r\n]+`|(?<![\\*])\*\*(?=\S)(?:`[^`\r\n]+`|[^`*\r\n]|\*(?!\*))+(?<=\S)\*\*(?!\*)|(?<![\\$])\$\$[\s\S]+?\$\$|(?<![\\$])\$(?![\s$])(?:\\.|[^$\\\r\n])+?(?<!\s)\$(?![$\d])|\\\[[\s\S]+?\\\]|\\\([^\r\n]+?\\\))/).map((part, index) => {
     if (index % 2 === 0) return part;
     if (part.startsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>;
+    if (part.startsWith('**')) return <strong key={index}>{formatReply(part.slice(2, -2))}</strong>;
 
-    const emphasis = part.slice(2, -2).split(/(`[^`\r\n]+`)/);
-    return <strong key={index}>{emphasis.map((piece, position) => (
-      position % 2 === 0 ? piece : <code key={position}>{piece.slice(1, -1)}</code>
-    ))}</strong>;
+    const delimiterLength = part.startsWith('$$') || part.startsWith('\\') ? 2 : 1;
+    const displayMode = part.startsWith('$$') || part.startsWith('\\[');
+    const formula = part.slice(delimiterLength, -delimiterLength);
+    try {
+      const html = katex.renderToString(formula, { displayMode, trust: false, maxExpand: 500, maxSize: 25 });
+      return <span key={index} className={displayMode ? 'chat-math-display' : undefined} dangerouslySetInnerHTML={{ __html: html }} />;
+    } catch {
+      return <code key={index}>{formula}</code>;
+    }
   });
 }
 
-function Message({ content, role, interrupted }) {
+function imagesFromProblem(problem) {
+  if (!problem?.previewHtml) return [];
+  const template = document.createElement('template');
+  template.innerHTML = problem.previewHtml;
+  return problemImages(Array.from(template.content.querySelectorAll('img[src]'), image => ({
+    url: image.getAttribute('src'), alt: image.getAttribute('alt') || image.getAttribute('title'),
+  })));
+}
+
+const Message = memo(function Message({ content, role, interrupted, preparing }) {
   return (
     <article className="chat-message" data-role={role}>
       <strong>{role === 'user' ? '나' : '옜다정답 AI'}{interrupted && ' · 중지됨'}</strong>
-      {content.split(/(```[^\r\n]*\r?\n[\s\S]*?(?:```|$))/).map((part, index) => {
+      {preparing ? (
+        <div role="status">답변을 준비하고 있습니다<span className="chat-loading-dots" aria-hidden="true">...</span></div>
+      ) : content.split(/(```[^\r\n]*\r?\n[\s\S]*?(?:```|$))/).map((part, index) => {
         if (!part) return null;
         if (index % 2 === 0) return <div key={index}>{role === 'assistant' ? formatReply(part) : part}</div>;
         const code = part.replace(/^```[^\r\n]*\r?\n/, '').replace(/```$/, '');
@@ -53,7 +72,7 @@ function Message({ content, role, interrupted }) {
       })}
     </article>
   );
-}
+});
 
 export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampleHint, onExampleAttached, dailyUsage, codeLanguage, isVisible }) {
   const problemId = String(problem?.problemId || 'general');
@@ -68,6 +87,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
   const [attachedExample, setAttachedExample] = useState(null);
   const [includeCode, setIncludeCode] = useState(false);
   const [showLatest, setShowLatest] = useState(false);
+  const [confirmNewChat, setConfirmNewChat] = useState(false);
   const requestRef = useRef(null);
   const historyRef = useRef(null);
   const followsLatest = useRef(true);
@@ -123,7 +143,6 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
     const updated = recentMessages([...history, userMessage, reply]);
     setMessages(updated);
     saveChatbotMessages(memberId, problemId, updated);
-    setQuestion('');
     setAttachedExample(null);
     setIncludeCode(false);
   }
@@ -136,6 +155,8 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
     request.controller.abort();
     if (request.answer.trim()) {
       saveTurn(request.history, request.question, { role: 'assistant', content: request.answer, interrupted: true });
+    } else {
+      setQuestion(current => current || request.draft);
     }
     setPending(null);
     setStatus('답변을 중지했습니다.');
@@ -162,8 +183,9 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
     const controller = new AbortController();
     const history = recentMessages(messages);
     const userMessage = { role: 'user', content };
-    const request = { controller, history, question: userMessage, answer: '' };
+    const request = { controller, history, question: userMessage, draft: question, answer: '' };
     requestRef.current = request;
+    setQuestion('');
     setError('');
     setStatus('');
     setPending({ question: content, answer: '' });
@@ -178,6 +200,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           problem: problem ? {
             id: problemId, title: problem.title, tier: problem.tier,
             description: problem.problemText ?? '', input: problem.inputText ?? '', output: problem.outputText ?? '',
+            images: imagesFromProblem(problem),
           } : undefined,
           language,
           purpose,
@@ -200,10 +223,10 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
     } catch (failure) {
       if (controller.signal.aborted) {
         void refresh();
-      } else if (failure.quota) {
-        markExhausted(failure.quota);
       } else {
-        setError(failure.message || '답변을 받지 못했습니다.');
+        setQuestion(current => current || request.draft);
+        if (failure.quota) markExhausted(failure.quota);
+        else setError(failure.message || '답변을 받지 못했습니다.');
       }
     } finally {
       if (requestRef.current === request) {
@@ -228,6 +251,8 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           <ChatUsage dailyUsage={dailyUsage} />
           <details className="chat-options" onBlur={event => {
             if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }} onToggle={event => {
+            if (!event.currentTarget.open) setConfirmNewChat(false);
           }} onKeyDown={event => {
             if (event.key === 'Escape' && event.currentTarget.open) {
               event.currentTarget.open = false;
@@ -236,7 +261,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           }}>
             <summary>설정</summary>
             <div className="chat-options-panel">
-              <label>도움 방식 <select value={purpose} onChange={event => setPurpose(event.target.value)}>
+              <label>모드 <select value={purpose} onChange={event => setPurpose(event.target.value)}>
                 {purposes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select></label>
               <label>언어 <select value={languageOverride} onChange={event => {
@@ -246,16 +271,24 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
                 <option value="">자동 ({autoLanguage})</option>
                 {languageOptions.map(value => <option key={value}>{value}</option>)}
               </select></label>
-              <label><input type="checkbox" checked={hideAnswer} onChange={event => {
+              <label className="chat-hide-answer"><input type="checkbox" checked={hideAnswer} onChange={event => {
                 setHideAnswer(event.target.checked);
                 saveChatbotSettings({ language: languageOverride, hideAnswer: event.target.checked });
               }} /> 정답 가리기</label>
-              <button type="button" onClick={event => {
+              <button type="button" className="chat-new-conversation" data-confirming={confirmNewChat}
+                onKeyDown={event => {
+                  if (event.repeat && event.key === 'Enter') event.preventDefault();
+                }} onClick={event => {
+                if (!confirmNewChat) {
+                  setConfirmNewChat(true);
+                  return;
+                }
                 const options = event.currentTarget.closest('details');
                 options.querySelector('summary').focus();
                 options.open = false;
+                setConfirmNewChat(false);
                 startNewChat();
-              }} disabled={!messages.length && !pending}>새 대화</button>
+              }} disabled={!messages.length && !pending}>{confirmNewChat ? '한 번 더 눌러 새 대화' : '새 대화'}</button>
             </div>
           </details>
         </div>
@@ -266,7 +299,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           {messages.map((message, index) => <Message key={index} {...message} />)}
           {pending && <>
             <Message role="user" content={pending.question} />
-            <Message role="assistant" content={pending.answer || '답변을 준비하고 있습니다…'} />
+            <Message role="assistant" content={pending.answer} preparing={!pending.answer} />
           </>}
         </div>
         {showLatest && <button type="button" className="chat-jump-latest" onClick={jumpToLatest}>최신 답변으로</button>}

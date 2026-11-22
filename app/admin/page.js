@@ -36,13 +36,23 @@ function MemberRow({ member, onSave }) {
 
   return (
     <tr>
-      <td><strong>@{member.handle}</strong>{member.isAdmin && <small>관리자</small>}</td>
-      <td>{member.id}</td>
-      <td>{member.tier == null ? '—' : convertTierLevel(member.tier) ?? 'Unrated'}</td>
-      <td>{date.format(new Date(member.createdAt))}</td>
+      <th scope="row"><strong>@{member.handle}</strong>
+        <small>ID {member.id} · {member.tier == null ? '티어 미확인' : convertTierLevel(member.tier) ?? 'Unrated'}
+          {member.isAdmin && ' · 관리자'}</small></th>
       <td>{date.format(new Date(member.lastLoginAt))}</td>
-      <td>{number.format(member.chatbotToday)} / {number.format(member.remoteToday)}</td>
-      <td>{number.format(member.chatbotTotal)} / {number.format(member.remoteTotal)}</td>
+      <td>
+        <strong className="admin-numeric">{number.format(member.tokens30d)}</strong>
+        <details className="admin-member-details">
+          <summary>사용 내역</summary>
+          <dl>
+            <div><dt>오늘 / 누적 토큰</dt><dd>{number.format(member.tokensToday)} / {number.format(member.tokensTotal)}</dd></div>
+            <div><dt>최근 30일 입력 / 출력</dt><dd>{number.format(member.inputTokens30d)} / {number.format(member.outputTokens30d)}</dd></div>
+            <div><dt>챗봇 오늘 / 누적</dt><dd>{number.format(member.chatbotToday)} / {number.format(member.chatbotTotal)}회</dd></div>
+            <div><dt>원격 실행 오늘 / 누적</dt><dd>{number.format(member.remoteToday)} / {number.format(member.remoteTotal)}회</dd></div>
+            <div><dt>가입</dt><dd>{date.format(new Date(member.createdAt))}</dd></div>
+          </dl>
+        </details>
+      </td>
       <td>
         <form onSubmit={save}>
           <input type="number" min="0" max="2147483647" step="1" required value={limit}
@@ -105,19 +115,43 @@ export default function AdminPage() {
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">회원과 사용량을 불러오는 중…</p>}
       {data && <>
-        <section aria-label="사용량 요약">
+        <section className="admin-usage" aria-labelledby="usage-heading">
+          <div className="admin-section-heading">
+            <h2 id="usage-heading">챗봇 토큰 사용량</h2>
+            <small>{data.totals.date} KST</small>
+          </div>
           <dl className="admin-summary">
-            <div><dt>전체 회원</dt><dd>{number.format(data.totals.members)}명</dd></div>
-            <div><dt>챗봇 누적</dt><dd>{number.format(data.totals.chatbot_total)}회</dd></div>
-            <div><dt>원격 실행 누적</dt><dd>{number.format(data.totals.remote_total)}회</dd></div>
-            <div><dt>오늘 챗봇 / 원격 실행</dt><dd>{number.format(data.totals.chatbot_today)} / {number.format(data.totals.remote_today)}</dd>
-              <small>{data.totals.date} 한국 시간</small>
+            <div><dt>오늘</dt><dd>{number.format(data.tokens.today)}</dd></div>
+            <div><dt>최근 30일</dt><dd>{number.format(data.tokens.last30Days)}</dd></div>
+            <div><dt>누적</dt><dd>{number.format(data.tokens.total)}</dd></div>
+          </dl>
+          <details className="admin-models">
+            <summary>모델별 내역 · 최근 30일</summary>
+            <div className="admin-table-wrap">
+              <table>
+                <thead><tr>{['모델', '입력 토큰', '캐시된 입력', '출력 토큰', '집계된 요청'].map(label => (
+                  <th scope="col" key={label}>{label}</th>
+                ))}</tr></thead>
+                <tbody>{data.tokens.models.map(model => (
+                  <tr key={model.model}>
+                    <th scope="row">{model.model}</th>
+                    <td>{number.format(model.input)}</td><td>{number.format(model.cached)}</td>
+                    <td>{number.format(model.output)}</td><td>{number.format(model.requests)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              {data.tokens.models.length === 0 && <p>이 기간에 기록된 토큰이 없습니다.</p>}
             </div>
+          </details>
+          <p className="admin-usage-note">OpenAI가 반환한 사용량 기준. 캐시된 입력은 입력 토큰에 포함됩니다.</p>
+          <dl className="admin-activity">
+            <div><dt>전체 회원</dt><dd>{number.format(data.totals.members)}명</dd></div>
+            <div><dt>챗봇 오늘 / 누적</dt><dd>{number.format(data.totals.chatbot_today)} / {number.format(data.totals.chatbot_total)}회</dd></div>
+            <div><dt>원격 실행 오늘 / 누적</dt><dd>{number.format(data.totals.remote_today)} / {number.format(data.totals.remote_total)}회</dd></div>
           </dl>
         </section>
         <section aria-labelledby="members-heading">
-          <div className="admin-member-heading"><div><h2 id="members-heading">회원</h2>
-            <p>한도가 0인 회원은 챗봇을 사용할 수 없습니다. 원격 실행은 사용량만 집계합니다.</p></div>
+          <div className="admin-member-heading"><h2 id="members-heading">회원</h2>
             <form onSubmit={event => { event.preventDefault(); show({ search: search.trim(), page: 1 }); }}>
               <input type="search" maxLength={64} aria-label="회원 검색" placeholder="아이디 또는 회원 ID"
                 value={search} onChange={event => setSearch(event.target.value)} />
@@ -126,7 +160,7 @@ export default function AdminPage() {
           </div>
           <div className="admin-table-wrap">
             <table>
-              <thead><tr>{['아이디', '회원 ID', '티어', '가입', '최근 로그인', '오늘 챗봇 / 원격', '누적 챗봇 / 원격', '챗봇 일일 한도'].map(label => (
+              <thead><tr>{['회원', '최근 로그인', '최근 30일 토큰', '챗봇 일일 한도'].map(label => (
                 <th scope="col" key={label}>{label}</th>
               ))}</tr></thead>
               <tbody>{data.members.map(member => <MemberRow key={member.id} member={member} onSave={updateLimit} />)}</tbody>

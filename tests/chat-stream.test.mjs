@@ -59,29 +59,43 @@ test('chat requires an active member session and personalizes using the stored t
   let tier = null;
   let active = true;
   let allowed = true;
+  const tokenRecords = [];
   const session = Buffer.alloc(32, 1).toString('base64url');
   const validHash = createHash('sha256').update(session).digest('hex');
-  t.mock.method(pg.Pool.prototype, 'query', async (sql, [hash]) => {
+  t.mock.method(pg.Pool.prototype, 'query', async (sql, args) => {
+    const [hash] = args;
+    if (sql.includes('INSERT INTO member_daily_token_usage')) {
+      tokenRecords.push(args);
+      return { rows: [] };
+    }
     if (sql.includes('INSERT INTO member_daily_usage')) {
       assert.equal(hash, '1');
       assert.match(sql, /WHERE usage\.chatbot_count < /);
       assert.doesNotMatch(sql, /remote_count/);
-      return { rows: [{ allowed, daily_limit: 50, resetsAt: new Date('2026-11-22T15:00:00.000Z') }] };
+      return { rows: [{ allowed, daily_limit: 50, usageDate: '2026-11-22', resetsAt: new Date('2026-11-22T15:00:00.000Z') }] };
     }
     assert.match(sql, /s\.expires_at > now\(\)/);
     return { rows: active && hash === validHash ? [{ solved_ac_id: '1', handle: 'fixture_user', tier }] : [] };
   });
   const prompts = [];
   const modelRequests = [];
+  const userInputs = [];
+  let rejectImages = false;
   t.mock.method(ChatOpenAI.prototype, 'stream', async function* (messages) {
     prompts.push(messages[0].content);
     modelRequests.push(this.invocationParams());
+    const input = messages.at(-1).content;
+    userInputs.push(input);
+    if (rejectImages && Array.isArray(input)) {
+      throw Object.assign(new Error('Unsupported image input'), { status: 400 });
+    }
     yield { content: '힌트' };
+    yield { content: '', usage_metadata: { input_tokens: 70, output_tokens: 18, input_token_details: { cache_read: 24 } } };
   });
-  const ask = token => chat(new Request('http://localhost:3000/api/chatbot', {
+  const ask = (token, problem) => chat(new Request('http://localhost:3000/api/chatbot', {
     method: 'POST',
     headers: token ? { cookie: `ksc-session=${token}`, origin: 'http://localhost:3000' } : {},
-    body: JSON.stringify({ messages: [{ role: 'user', content: '힌트를 주세요.' }], profile: { tier: 'Master' } }),
+    body: JSON.stringify({ messages: [{ role: 'user', content: '힌트를 주세요.' }], profile: { tier: 'Master' }, problem }),
   }));
 
   assert.equal((await ask()).status, 401);
@@ -117,4 +131,21 @@ test('chat requires an active member session and personalizes using the stored t
   assert.equal(quotaError.code, 'DAILY_LIMIT');
   assert.deepEqual(quotaError.quota, { limit: 50, resetsAt: '2026-11-22T15:00:00.000Z' });
   assert.equal(prompts.length, 2);
+  assert.deepEqual(tokenRecords, [
+    ['1', '2026-11-22', 'gpt-6-luna', 70, 24, 18],
+    ['1', '2026-11-22', 'gpt-4o-mini', 70, 24, 18],
+  ]);
+
+  allowed = true;
+  const url = 'https://www.acmicpc.net/upload/images/example.png';
+  const problem = { images: [{ url, alt: '수식 도식' }, { url: `${url}#duplicate` },
+    { url: 'https://storage.googleapis.com/other-bucket/other.png' }, { url: 'https://example.org/other.png' }] };
+  assert.equal(await readChatStream(await ask(session, problem), () => {}), '힌트');
+  assert.match(userInputs[2][0].text, /수식 도식/);
+  assert.deepEqual(userInputs[2].slice(1), [{ type: 'image_url', image_url: { url } }]);
+
+  rejectImages = true;
+  assert.match(await readChatStream(await ask(session, problem), () => {}), /문제 이미지를 불러오지 못해[\s\S]+힌트/);
+  assert.equal(userInputs.at(-1), userInputs[2][0].text);
+  assert.equal(tokenRecords.length, 4);
 });
