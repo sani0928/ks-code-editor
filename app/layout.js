@@ -1,5 +1,4 @@
 import './globals.css';
-import { Analytics } from '@vercel/analytics/next';
 import DndProvider from '../components/Providers/DndProvider';
 import { getSiteUrl } from '../lib/env';
 
@@ -109,7 +108,6 @@ export default function RootLayout({ children }) {
       <body>
         <DndProvider>
           {children}
-          {process.env.VERCEL === '1' && <Analytics />}
         </DndProvider>
       </body>
     </html>

@@ -97,10 +97,12 @@ npm start
 
 ### Railway 배포
 
-1. Railway에 GitHub 저장소의 배포할 브랜치를 연결합니다. 빌더는 Railpack을 사용하며, [`railpack.json`](railpack.json)의 시작 명령이 Railway가 제공하는 `PORT`에서 앱을 엽니다. Variables에 `RAILPACK_NODE_NPM_INSTALL=npm ci`를 추가하면 잠금 파일대로 설치합니다.
+1. Railway의 production 서비스에 GitHub 저장소의 `main` 브랜치를 연결합니다. 개발은 `develop`에서 진행하고, 운영에 반영할 변경을 `main`에 병합합니다. 빌더는 Railpack을 사용하며, [`railpack.json`](railpack.json)의 시작 명령이 Railway가 제공하는 `PORT`에서 앱을 엽니다. Variables에 `RAILPACK_NODE_NPM_INSTALL=npm ci`를 추가하면 잠금 파일대로 설치합니다.
 2. 챗봇, solved.ac, 원격 실행에 필요한 서버 변수를 위 표에서 골라 Railway 서비스에 등록합니다. Service Settings의 Healthcheck Path는 `/api/health`로 설정합니다. 이 경로는 Next.js 응답을 확인하며 외부 API를 호출하지 않습니다.
-3. Railway에서 생성한 공개 주소에서 `/api/health`, 백준 1000번 조회, Python 실행을 확인합니다. 서비스 변수를 설정했다면 챗봇, 프로필 조회, 원격 실행도 확인합니다. `NEXT_PUBLIC_SITE_URL`을 비워두면 빌드 시점의 Railway 공개 도메인을 사이트 메타데이터에 사용합니다. 첫 배포 뒤 공개 도메인을 만들었다면 다시 배포합니다.
-4. 운영 전환 시 `NEXT_PUBLIC_SITE_URL=https://www.ks-code-editor.com`을 설정하고 배포합니다. `www.ks-code-editor.com`을 Railway에 등록하고 대시보드가 표시하는 DNS 기록을 적용합니다. 루트 주소 `ks-code-editor.com`의 `www` 리디렉션과 운영 주소의 HTTPS·주요 기능을 확인합니다. 같은 운영 주소를 쓰면 브라우저에 저장된 코드와 입력을 계속 읽을 수 있습니다.
+3. Railway 서비스의 **Settings → Networking → Public Networking → Generate Domain**에서 만든 공개 주소로 `/api/health`, 백준 1000번 조회, Python 실행을 확인합니다. 서비스 변수를 설정했다면 챗봇, 프로필 조회, 원격 실행도 확인합니다. `NEXT_PUBLIC_SITE_URL`을 비워두면 빌드 시점의 Railway 공개 도메인을 사이트 메타데이터에 사용합니다. 첫 배포 뒤 공개 도메인을 만들었다면 다시 배포합니다.
+4. 운영 전환 시 Railway에서 `NEXT_PUBLIC_SITE_URL=https://www.ks-code-editor.com`을 설정해 배포합니다. **Public Networking → Custom Domain**에 `www.ks-code-editor.com`을 등록하고 Railway가 표시하는 `CNAME`과 소유권 검증용 `TXT`를 DNS에 추가합니다. Railway 대시보드에서 도메인 검증이 완료되면 운영 주소의 HTTPS와 주요 기능을 확인합니다. 같은 운영 주소를 쓰면 브라우저에 저장된 코드와 입력을 계속 읽을 수 있습니다. [Railway 도메인 설정](https://docs.railway.com/networking/domains/working-with-domains)
+5. 가비아 DNS 관리툴에 유지할 기존 레코드와 Railway 레코드를 등록합니다. `www`의 CNAME은 Railway 대상 하나를 등록하고 대상 값 끝에는 마침표를 붙입니다. `https://ks-code-editor.com`은 HTTPS를 지원하는 리디렉션 서비스를 사용해 경로와 쿼리 문자열을 유지한 채 `https://www.ks-code-editor.com`으로 보냅니다. 가비아 기본 포워딩은 HTTP만 지원합니다. [가비아 DNS 레코드 설정](https://customer.gabia.com/faq/detail/287/1201) · [가비아 포워딩 안내](https://customer.gabia.com/faq/detail/959/6128)
+6. 가비아 도메인 통합 관리툴에서 Vercel 네임서버를 가비아 네임서버로 변경합니다. 외부에서 새 네임서버, 운영 주소의 HTTPS 및 `/api/health`, 루트 주소의 `www` 리디렉션을 확인합니다. 검증이 끝나면 Vercel 프로젝트의 Git 연동을 해제하고 프로젝트를 정리합니다. [가비아 네임서버 변경](https://customer.gabia.com/faq/detail/963/2665)
 
 ## 키보드 단축키
 
