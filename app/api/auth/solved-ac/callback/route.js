@@ -1,7 +1,8 @@
 import {
-  authRedirect, clearOAuth, createMemberSession, getAuthConfig, isSolvedAcIdentity, privateHeaders, verifyOAuth,
+  authRedirect, clearOAuth, createMemberSession, getAuthConfig, getSessionUser, isSolvedAcIdentity, privateHeaders, verifyOAuth,
 } from '../../../../../lib/memberAuth.js';
 import { fetchSolvedAc } from '../../../../../lib/solvedAc.js';
+import { saveSolvesGrant } from '../../../../../lib/solvesGrant.js';
 
 export async function GET(request) {
   const config = getAuthConfig();
@@ -11,12 +12,12 @@ export async function GET(request) {
 
   const params = new URL(request.url).searchParams;
   const home = new URL('/', config.origin);
+  const flow = verifyOAuth(request, config, params.get('state'));
   const finish = (result, ...cookies) => {
-    home.searchParams.set('auth', result);
+    home.searchParams.set(flow?.recommendation ? 'recommendation' : 'auth', result);
     return authRedirect(home, ...cookies);
   };
-  const verifier = verifyOAuth(request, config, params.get('state'));
-  if (!verifier) return finish('invalid');
+  if (!flow) return finish('invalid');
 
   const clear = clearOAuth(config);
   if (params.get('error') === 'access_denied') return finish('cancelled', clear);
@@ -24,24 +25,42 @@ export async function GET(request) {
   if (!code || params.has('error')) return finish('failed', clear);
 
   try {
+    if (flow.memberId && String((await getSessionUser(request, config))?.solved_ac_id) !== flow.memberId) {
+      return finish('login', clear);
+    }
     const tokenResponse = await fetchSolvedAc('oauth/token', request.signal, {
       form: new URLSearchParams({
         grant_type: 'authorization_code',
         code,
-        code_verifier: verifier,
+        code_verifier: flow.verifier,
         redirect_uri: config.redirectUri,
       }),
     });
     if (!tokenResponse?.ok) return finish('failed', clear);
-    const { access_token: accessToken } = await tokenResponse.json();
+    const tokens = await tokenResponse.json();
+    const { access_token: accessToken } = tokens;
     if (typeof accessToken !== 'string' || !accessToken) return finish('failed', clear);
 
     const profileResponse = await fetchSolvedAc('me', request.signal, { accessToken });
     if (!profileResponse?.ok) return finish('failed', clear);
     const profile = await profileResponse.json();
     if (!isSolvedAcIdentity(profile)) return finish('failed', clear);
+    if (flow.memberId) {
+      if (String(profile.id) !== flow.memberId) return finish('wrong-account', clear);
+      const saved = await saveSolvesGrant(flow.memberId, config, tokens);
+      return finish(saved ? 'connected' : 'missing-scope', clear);
+    }
 
     const session = await createMemberSession(request, config, profile);
+    if (flow.recommendation) {
+      try {
+        const saved = await saveSolvesGrant(String(profile.id), config, tokens);
+        return finish(saved ? 'connected' : 'missing-scope', clear, session);
+      } catch (error) {
+        console.error('solved.ac solves grant storage failed', error.name);
+        return finish('connection-failed', clear, session);
+      }
+    }
     return finish('success', clear, session);
   } catch (error) {
     console.error('solved.ac sign-in failed', error.name);

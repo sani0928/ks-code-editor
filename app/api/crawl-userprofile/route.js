@@ -1,6 +1,43 @@
 import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils.js';
-import { fetchSolvedAc } from '../../../lib/solvedAc.js';
+import { fetchSolvedAc, getBojProblemNumber, getSolvedAcTags } from '../../../lib/solvedAc.js';
 import { getSessionUser, privateHeaders, updateMemberTier } from '../../../lib/memberAuth.js';
+import { practiceTags, tagProgress } from '../../../lib/problemRecommendations.js';
+
+async function optionalData(path, signal) {
+  try {
+    const response = await fetchSolvedAc(path, signal);
+    return response?.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+function activityHtml(activity, dates) {
+  if (!Array.isArray(activity?.days)) return '';
+  const byDay = new Map(activity.days.map(day => [day.day, day.solvedCount]));
+  return `<h2>최근 30일 풀이 활동</h2>
+  <ul class="activity-days">${dates.map(date => {
+    const count = byDay.get(date) ?? 0;
+    if (!Number.isSafeInteger(count) || count < 0) return '';
+    const label = `${date} · ${count}문제 해결`;
+    return `<li data-active="${count > 0}" title="${label}" aria-label="${label}">${date.slice(-2)}</li>`;
+  }).join('')}</ul>`;
+}
+
+function recentSolvesHtml(feed) {
+  const solved = new Map();
+  for (const event of Array.isArray(feed?.events) ? feed.events : []) {
+    const id = event?.type === 'solved' && getBojProblemNumber(event.problem);
+    if (!id || solved.has(id)) continue;
+    const titles = Array.isArray(event.problem.titles) ? event.problem.titles : [];
+    const title = titles.find(item => item?.language === 'ko')?.title ?? titles[0]?.title;
+    solved.set(id, typeof title === 'string' ? title : '문제 보기');
+    if (solved.size === 5) break;
+  }
+  if (!solved.size) return '';
+  return `<h2>최근 해결한 문제</h2><ul>${[...solved].map(([id, title]) =>
+    `<li><a href="https://www.acmicpc.net/problem/${id}">${id}번 · ${escapeHtml(title)}</a></li>`).join('')}</ul>`;
+}
 
 export async function GET(request) {
   let member;
@@ -51,6 +88,17 @@ export async function GET(request) {
     if (tierNumber !== member.tier) await updateMemberTier(member, tierNumber);
     const tier = convertTierLevel(tierNumber);
     const tierColor = getTierColor(tier);
+    const userPath = `users/${encodeURIComponent(member.handle)}`;
+    // KST day boundaries are stable year-round.
+    const today = Date.now() + 9 * 60 * 60 * 1000;
+    const dates = Array.from({ length: 30 }, (_, i) => new Date(today - (29 - i) * 86400000).toISOString().slice(0, 10));
+    const activityQuery = new URLSearchParams({ from: dates[0], to: dates.at(-1) });
+    const [activity, feed, catalog] = await Promise.all([
+      optionalData(`${userPath}/activity/days?${activityQuery}`, request.signal),
+      optionalData(`${userPath}/activity/feed?limit=25`, request.signal),
+      getSolvedAcTags(),
+    ]);
+    const practice = practiceTags(tagProgress(userData), catalog).slice(0, 3);
 
     // profile.html 내용 생성
     const profileHtml = `<!DOCTYPE html>
@@ -150,6 +198,23 @@ export async function GET(request) {
     a:hover {
       text-decoration: underline;
     }
+    .activity-days {
+      padding: 0;
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(2rem, 1fr));
+      gap: .3rem;
+    }
+    .activity-days li {
+      border: 1px solid var(--color-border-default, #3e3e42);
+      border-radius: .2rem;
+      text-align: center;
+      font-size: .75rem;
+    }
+    .activity-days li[data-active="true"] {
+      background-color: var(--color-button-secondary-bg, #2d8474);
+      color: var(--color-text-button, #fff);
+    }
   </style>
 </head>
 <body>
@@ -203,6 +268,10 @@ export async function GET(request) {
       <div class="rating-value">${formatNumber(userData.ratingByVoteCount)}</div>
     </div>
   </div>
+  ${activityHtml(activity, dates)}
+  ${recentSolvesHtml(feed)}
+  ${practice.length ? `<h2>풀이 기록이 적은 알고리즘</h2><ul>${practice.map(tag =>
+    `<li>${escapeHtml(catalog.get(tag.key) ?? tag.key)} · ${formatNumber(tag.solved)}문제 해결</li>`).join('')}</ul>` : ''}
 </body>
 </html>`;
 

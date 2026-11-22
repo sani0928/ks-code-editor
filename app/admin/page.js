@@ -6,6 +6,11 @@ import { convertTierLevel } from '../../lib/utils';
 
 const number = new Intl.NumberFormat('ko-KR');
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Seoul' });
+const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천' };
+
+function usageByPeriod(usage) {
+  return [usage?.today, usage?.last30Days, usage?.total].map(value => number.format(value ?? 0)).join(' / ');
+}
 
 function MemberRow({ member, onSave }) {
   const [limit, setLimit] = useState(String(member.dailyLimit));
@@ -45,9 +50,16 @@ function MemberRow({ member, onSave }) {
         <details className="admin-member-details">
           <summary>사용 내역</summary>
           <dl>
-            <div><dt>오늘 / 누적 토큰</dt><dd>{number.format(member.tokensToday)} / {number.format(member.tokensTotal)}</dd></div>
-            <div><dt>최근 30일 입력 / 출력</dt><dd>{number.format(member.inputTokens30d)} / {number.format(member.outputTokens30d)}</dd></div>
-            <div><dt>챗봇 오늘 / 누적</dt><dd>{number.format(member.chatbotToday)} / {number.format(member.chatbotTotal)}회</dd></div>
+            {Object.entries(aiNames).map(([feature, name]) => (
+              <div key={feature}>
+                <dt>{name} · 오늘 / 30일 / 누적</dt>
+                <dd>
+                  요청 {usageByPeriod(member.aiRequests[feature])}회<br />
+                  토큰 {usageByPeriod(member.aiTokens[feature])}<br />
+                  30일 입력 / 출력 {number.format(member.aiTokens[feature]?.input30d ?? 0)} / {number.format(member.aiTokens[feature]?.output30d ?? 0)}
+                </dd>
+              </div>
+            ))}
             <div><dt>원격 실행 오늘 / 누적</dt><dd>{number.format(member.remoteToday)} / {number.format(member.remoteTotal)}회</dd></div>
             <div><dt>가입</dt><dd>{date.format(new Date(member.createdAt))}</dd></div>
           </dl>
@@ -56,7 +68,7 @@ function MemberRow({ member, onSave }) {
       <td>
         <form onSubmit={save}>
           <input type="number" min="0" max="2147483647" step="1" required value={limit}
-            aria-label={`${member.handle} 챗봇 일일 한도`} onChange={event => setLimit(event.target.value)} />
+            aria-label={`${member.handle} AI 공용 일일 한도`} onChange={event => setLimit(event.target.value)} />
           <button type="submit" disabled={saving || !limit || dailyLimit === member.dailyLimit}>
             {saving ? '저장 중…' : '저장'}
           </button>
@@ -117,24 +129,36 @@ export default function AdminPage() {
       {data && <>
         <section className="admin-usage" aria-labelledby="usage-heading">
           <div className="admin-section-heading">
-            <h2 id="usage-heading">챗봇 토큰 사용량</h2>
+            <h2 id="usage-heading">AI별 사용량</h2>
             <small>{data.totals.date} KST</small>
           </div>
-          <dl className="admin-summary">
-            <div><dt>오늘</dt><dd>{number.format(data.tokens.today)}</dd></div>
-            <div><dt>최근 30일</dt><dd>{number.format(data.tokens.last30Days)}</dd></div>
-            <div><dt>누적</dt><dd>{number.format(data.tokens.total)}</dd></div>
-          </dl>
+          <div className="admin-table-wrap">
+            <table>
+              <thead><tr>
+                <th scope="col">AI</th>
+                <th scope="col">요청 횟수 · 오늘 / 30일 / 누적</th>
+                <th scope="col">토큰 · 오늘 / 30일 / 누적</th>
+              </tr></thead>
+              <tbody>{Object.entries(aiNames).map(([feature, name]) => (
+                <tr key={feature}>
+                  <th scope="row">{name}</th>
+                  <td>{usageByPeriod(data.totals.aiRequests[feature])}</td>
+                  <td>{usageByPeriod(data.tokens.byFeature[feature])}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
           <details className="admin-models">
             <summary>모델별 내역 · 최근 30일</summary>
             <div className="admin-table-wrap">
               <table>
-                <thead><tr>{['모델', '입력 토큰', '캐시된 입력', '출력 토큰', '집계된 요청'].map(label => (
+                <thead><tr>{['AI', '모델', '입력 토큰', '캐시된 입력', '출력 토큰', '집계된 요청'].map(label => (
                   <th scope="col" key={label}>{label}</th>
                 ))}</tr></thead>
                 <tbody>{data.tokens.models.map(model => (
-                  <tr key={model.model}>
-                    <th scope="row">{model.model}</th>
+                  <tr key={`${model.feature}:${model.model}`}>
+                    <th scope="row">{aiNames[model.feature]}</th>
+                    <td>{model.model}</td>
                     <td>{number.format(model.input)}</td><td>{number.format(model.cached)}</td>
                     <td>{number.format(model.output)}</td><td>{number.format(model.requests)}</td>
                   </tr>
@@ -146,7 +170,6 @@ export default function AdminPage() {
           <p className="admin-usage-note">OpenAI가 반환한 사용량 기준. 캐시된 입력은 입력 토큰에 포함됩니다.</p>
           <dl className="admin-activity">
             <div><dt>전체 회원</dt><dd>{number.format(data.totals.members)}명</dd></div>
-            <div><dt>챗봇 오늘 / 누적</dt><dd>{number.format(data.totals.chatbot_today)} / {number.format(data.totals.chatbot_total)}회</dd></div>
             <div><dt>원격 실행 오늘 / 누적</dt><dd>{number.format(data.totals.remote_today)} / {number.format(data.totals.remote_total)}회</dd></div>
           </dl>
         </section>
@@ -160,7 +183,7 @@ export default function AdminPage() {
           </div>
           <div className="admin-table-wrap">
             <table>
-              <thead><tr>{['회원', '최근 로그인', '최근 30일 토큰', '챗봇 일일 한도'].map(label => (
+              <thead><tr>{['회원', '최근 로그인', '최근 30일 토큰', 'AI 공용 일일 한도'].map(label => (
                 <th scope="col" key={label}>{label}</th>
               ))}</tr></thead>
               <tbody>{data.members.map(member => <MemberRow key={member.id} member={member} onSave={updateLimit} />)}</tbody>

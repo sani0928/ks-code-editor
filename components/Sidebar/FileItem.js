@@ -2,7 +2,7 @@
 
 import { useDrag } from 'react-dnd';
 import Image from 'next/image';
-import { GoCodeReview } from 'react-icons/go';
+import { GoCodeReview, GoSearch } from 'react-icons/go';
 
 const ItemTypes = {
   FILE: 'file',
@@ -58,6 +58,7 @@ export default function FileItem({
     if (isChatbot) {
       return <GoCodeReview size={16} style={{ display: 'inline-block', color: 'white' }} />;
     }
+    if (filename === '옜다추천.ai') return <GoSearch size={16} aria-hidden="true" />;
     if (isProblemHtml) return '🌐';
     if (isReadme) return '📝';
     return '📄';
