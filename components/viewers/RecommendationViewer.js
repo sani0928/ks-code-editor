@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { handleChatInputKeyDown } from '../../lib/chatInput';
 import SolvedAcLogin from '../UI/SolvedAcLogin';
 import ChatUsage from './ChatUsage';
 
@@ -11,7 +12,7 @@ const examples = [
   '시도했지만 아직 풀지 못한 문제를 추천해줘',
 ];
 const results = {
-  connected: '풀이 기록을 연결했습니다. 이미 푼 문제는 제외하고 추천해드릴게요.',
+  connected: '풀이 기록을 연결했습니다! 이미 푼 문제는 제외하고 추천해드릴게요.',
   cancelled: '풀이 기록 연결을 취소했습니다.',
   failed: '풀이 기록을 연결하지 못했습니다. 다시 시도해 주세요.',
   login: '풀이 기록을 연결하려면 solved.ac로 로그인해 주세요.',
@@ -125,21 +126,13 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         <strong>옜다추천 AI</strong>
         {account && <div className="chat-header-actions">
           <ChatUsage dailyUsage={dailyUsage} />
+          {connected && <button type="button" className="recommendation-disconnect"
+            aria-label="풀이 기록 연결 해제" disabled={connectionBusy || pending} onClick={disconnect}>풀이 기록 연결 해제</button>}
           {messages.length > 0 && <button type="button" disabled={pending} onClick={() => { setMessages([]); setError(''); }}>새 대화</button>}
         </div>}
       </header>
       <div className="chat-history" ref={transcript} role="log" aria-label="추천 대화">
-        {(account || notice) && <div className="recommendation-connection">
-          {account && (connected ? (
-            <><span>풀이 기록 연결됨</span><button type="button" disabled={connectionBusy || pending} onClick={disconnect}>연결 해제</button></>
-          ) : (
-            <>
-              <a className="solved-ac-login" href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
-              <span>풀이 기록을 연결하면 풀이 상태와 알고리즘별 해결·시도 횟수를 바탕으로 더욱 향상된 추천을 할 수 있어요.</span>
-            </>
-          ))}
-          {notice && <p role="status">{notice}</p>}
-        </div>}
+        {notice && <p className="recommendation-notice" role="status">{notice}</p>}
         {!messages.length && <div className="chat-welcome">
           <h2>다음에 풀 백준 문제를 찾아보세요</h2>
           <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
@@ -147,6 +140,10 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
             {examples.map(question => <button type="button" key={question}
               onClick={() => { setDraft(question); input.current?.focus(); }}>{question}</button>)}
           </div> : <SolvedAcLogin available={loginAvailable} connectSolves />}
+        </div>}
+        {account && !connected && <div className="recommendation-connection">
+          <a className="solved-ac-login" href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
+          <p>풀이 기록을 연결하면 풀이 상태와 알고리즘별 해결·시도 횟수를 바탕으로 더욱 향상된 추천을 할 수 있어요.</p>
         </div>}
         {messages.map((message, index) => <article className="chat-message" data-role={message.role} key={index}>
           <strong>{message.role === 'user' ? '나' : '옜다추천 AI'}</strong>
@@ -168,7 +165,8 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         {error && <p role="alert">{error}</p>}
         <div>
           <textarea ref={input} aria-label="추천 질문" placeholder="원하는 문제나 연습 목표를 말해 주세요"
-            maxLength={500} value={draft} onChange={event => setDraft(event.target.value)} />
+            maxLength={500} value={draft} onChange={event => setDraft(event.target.value)}
+            onKeyDown={handleChatInputKeyDown} />
           <button type="submit" disabled={!draft.trim() || pending || connectionBusy || dailyUsage.usage?.remaining === 0}>보내기</button>
         </div>
       </form>}

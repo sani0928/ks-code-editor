@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import katex from 'katex';
+import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { readChatStream } from '../../lib/chatStream';
 import { getLanguageFromFile } from '../../lib/fileManager';
 import { problemImages } from '../../lib/problemImages';
@@ -313,7 +314,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
         {error && !quotaExhausted && <p role="alert">{error}</p>}
         {status && <p role="status">{status}</p>}
         <div className="chat-compose-meta">
-          <span>답변 언어 · {language}</span>
+          <span>답변 언어: {language}</span>
           {quotaExhausted && <span role="status">{usage.limit === 0
             ? '이 계정의 챗봇 한도가 0회로 설정되어 있습니다.'
             : '한국 시간 자정에 다시 이용할 수 있어요.'}</span>}
@@ -322,9 +323,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           <textarea aria-label="질문" placeholder="질문을 입력하세요…" value={question} maxLength={2000}
             readOnly={Boolean(pending)}
             onChange={event => setQuestion(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
-            }} />
+            onKeyDown={handleChatInputKeyDown} />
           {pending
             ? <button key="stop" type="button" onClick={cancel}>중지</button>
             : <button key="send" type="submit" disabled={!question.trim() || quotaExhausted}>{error && !quotaExhausted ? '다시 시도' : '보내기'}</button>}
