@@ -120,6 +120,14 @@ export async function POST(request) {
     const problemDescription = cleanFragment($('#problem_description').html() || '');
     const inputDescription = cleanFragment($('#problem_input').html() || '');
     const outputDescription = cleanFragment($('#problem_output').html() || '');
+    const sectionText = (html) => {
+      const section = cheerio.load(html, {}, false);
+      section('img').each((_, element) => {
+        const label = section(element).attr('alt')?.trim() || section(element).attr('title')?.trim();
+        section(element).replaceWith(label ? ` ${escapeHtml(label)} ` : ' ');
+      });
+      return section.root().text().trim();
+    };
 
     // 예제 입력/출력 추출
     const sampleInputs = [];
@@ -318,9 +326,9 @@ export async function POST(request) {
         problemDescription,
         inputDescription,
         outputDescription,
-        problemText: $('#problem_description').text().trim(),
-        inputText: $('#problem_input').text().trim(),
-        outputText: $('#problem_output').text().trim(),
+        problemText: sectionText(problemDescription),
+        inputText: sectionText(inputDescription),
+        outputText: sectionText(outputDescription),
         sampleInputs,
         sampleOutputs,
         statistics: problemInfo
