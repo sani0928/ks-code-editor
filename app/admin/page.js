@@ -46,7 +46,7 @@ function MemberRow({ member, onSave }) {
       <td>
         <form onSubmit={save}>
           <input type="number" min="0" max="2147483647" step="1" required value={limit}
-            aria-label={`${member.handle} 일일 한도`} onChange={event => setLimit(event.target.value)} />
+            aria-label={`${member.handle} 챗봇 일일 한도`} onChange={event => setLimit(event.target.value)} />
           <button type="submit" disabled={saving || !limit || dailyLimit === member.dailyLimit}>
             {saving ? '저장 중…' : '저장'}
           </button>
@@ -117,7 +117,7 @@ export default function AdminPage() {
         </section>
         <section aria-labelledby="members-heading">
           <div className="admin-member-heading"><div><h2 id="members-heading">회원</h2>
-            <p>챗봇과 원격 실행에 공통 한도를 적용합니다. 한도가 0이면 두 기능이 중지됩니다.</p></div>
+            <p>한도가 0인 회원은 챗봇을 사용할 수 없습니다. 원격 실행은 사용량만 집계합니다.</p></div>
             <form onSubmit={event => { event.preventDefault(); show({ search: search.trim(), page: 1 }); }}>
               <input type="search" maxLength={64} aria-label="회원 검색" placeholder="아이디 또는 회원 ID"
                 value={search} onChange={event => setSearch(event.target.value)} />
@@ -126,7 +126,7 @@ export default function AdminPage() {
           </div>
           <div className="admin-table-wrap">
             <table>
-              <thead><tr>{['아이디', '회원 ID', '티어', '가입', '최근 로그인', '오늘 챗봇 / 원격', '누적 챗봇 / 원격', '일일 한도'].map(label => (
+              <thead><tr>{['아이디', '회원 ID', '티어', '가입', '최근 로그인', '오늘 챗봇 / 원격', '누적 챗봇 / 원격', '챗봇 일일 한도'].map(label => (
                 <th scope="col" key={label}>{label}</th>
               ))}</tr></thead>
               <tbody>{data.members.map(member => <MemberRow key={member.id} member={member} onSave={updateLimit} />)}</tbody>

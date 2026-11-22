@@ -31,6 +31,13 @@ test('decodes Korean deltas across byte and event boundaries', async () => {
 test('reports stream errors and unfinished answers', async () => {
   await assert.rejects(readChatStream(stream('data: {"type":"error","message":"서버 오류"}\n\n'), () => {}), /서버 오류/);
   await assert.rejects(readChatStream(stream('data: {"type":"delta","text":"일부"}\n\n'), () => {}), /연결이 끊겼습니다/);
+  const quota = { limit: 50, resetsAt: '2026-11-22T15:00:00.000Z' };
+  await assert.rejects(readChatStream(Response.json({ error: '한도 소진', code: 'DAILY_LIMIT', quota }, { status: 429 }), () => {}), {
+    message: '한도 소진', quota,
+  });
+  await assert.rejects(readChatStream(Response.json({ error: '요청이 많습니다.' }, { status: 429 }), () => {}), error => (
+    error.message === '요청이 많습니다.' && error.quota === undefined
+  ));
 });
 
 test('chat requires an active member session and personalizes using the stored tier', async (t) => {
@@ -55,7 +62,12 @@ test('chat requires an active member session and personalizes using the stored t
   const session = Buffer.alloc(32, 1).toString('base64url');
   const validHash = createHash('sha256').update(session).digest('hex');
   t.mock.method(pg.Pool.prototype, 'query', async (sql, [hash]) => {
-    if (sql.includes('INSERT INTO member_daily_usage')) return { rows: [{ allowed, daily_limit: 50 }] };
+    if (sql.includes('INSERT INTO member_daily_usage')) {
+      assert.equal(hash, '1');
+      assert.match(sql, /WHERE usage\.chatbot_count < /);
+      assert.doesNotMatch(sql, /remote_count/);
+      return { rows: [{ allowed, daily_limit: 50, resetsAt: new Date('2026-11-22T15:00:00.000Z') }] };
+    }
     assert.match(sql, /s\.expires_at > now\(\)/);
     return { rows: active && hash === validHash ? [{ solved_ac_id: '1', handle: 'fixture_user', tier }] : [] };
   });
@@ -98,6 +110,11 @@ test('chat requires an active member session and personalizes using the stored t
   assert.equal(modelRequests[1].model, 'gpt-4o-mini');
   assert.equal(modelRequests[1].max_tokens, 1400);
   allowed = false;
-  assert.equal((await ask(session)).status, 429);
+  const overLimit = await ask(session);
+  assert.equal(overLimit.status, 429);
+  const quotaError = await overLimit.json();
+  assert.match(quotaError.error, /챗봇 한도\(50회\)/);
+  assert.equal(quotaError.code, 'DAILY_LIMIT');
+  assert.deepEqual(quotaError.quota, { limit: 50, resetsAt: '2026-11-22T15:00:00.000Z' });
   assert.equal(prompts.length, 2);
 });

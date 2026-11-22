@@ -11,6 +11,7 @@ import StatusBar from "../components/UI/StatusBar";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import { useFiles } from "../hooks/useFiles";
 import { readWorkspaceDraft, useCloudWorkspace } from "../hooks/useCloudWorkspace";
+import { useDailyUsage } from "../hooks/useDailyUsage";
 import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
@@ -176,7 +177,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [copyNotice, setCopyNotice] = useState(null);
   const [mobileView, setMobileView] = useState("code");
   const [exampleHint, setExampleHint] = useState(null);
-  const lastCodeFile = useRef("파이쑝.py");
+  const [lastCodeFile, setLastCodeFile] = useState(() => {
+    const group = initial?.groups?.find(group => group.id === initial.activeGroupId);
+    return group?.tabs.findLast(file => runnableLanguages.includes(getLanguageFromFile(file))) ?? "파이쑝.py";
+  });
   const [isLoadingProblem, setIsLoadingProblem] = useState(false);
   const [problemHtmlViewMode, setProblemHtmlViewMode] = useState(true);
   const [profileHtmlViewMode, setProfileHtmlViewMode] = useState(true);
@@ -185,6 +189,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const profileRequest = useRef(null);
   const restoredProfileAccount = useRef(undefined);
   const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
+  const dailyUsage = useDailyUsage(account?.id);
   const [isMobile, setIsMobile] = useState(false);
   const styleCss = files['style.css'];
   const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
@@ -782,7 +787,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const handleRunCode = async () => {
     if (runController.current) return;
     const filename = runnableLanguages.includes(getLanguageFromFile(activeFile || "")) ? activeFile
-      : isMobile ? lastCodeFile.current : activeFile;
+      : isMobile ? lastCodeFile : activeFile;
     const code = files[filename] || "";
     const language = filename && getLanguageFromFile(filename);
     if (!filename || !runnableLanguages.includes(language) || !code.trim()) {
@@ -1014,7 +1019,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }
 
   const handleCopyCode = async () => {
-    const filename = isCodeFile(activeFile) ? activeFile : lastCodeFile.current;
+    const filename = isCodeFile(activeFile) ? activeFile : lastCodeFile;
     const code = files[filename];
     if (!code?.trim()) {
       setCopyNotice({ text: "복사할 코드 파일을 열어주세요." });
@@ -1072,20 +1077,20 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
   const activeFile = activeGroup?.activeTab || currentFile;
+  const chatActive = activeFile === "옜다정답.ai";
   const language = getLanguageFromFile(activeFile || "");
-  useEffect(() => {
-    if (runnableLanguages.includes(language)) lastCodeFile.current = activeFile;
-  }, [activeFile, language]);
+  if (runnableLanguages.includes(language) && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
+  const codeLanguage = getLanguageFromFile(lastCodeFile);
   const clearExampleHint = useCallback(() => setExampleHint(null), []);
 
   function openMobileCode() {
-    if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile.current);
+    if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile);
     setMobileView("code");
   }
 
 
   return (
-    <div className="workspace" data-mobile-view={mobileView}
+    <div className="workspace" data-mobile-view={mobileView} data-chat-active={chatActive && !isMobile}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -1152,10 +1157,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       )}
       <nav className="workspace-mobile-nav" aria-label="작업공간">
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
-        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && activeFile !== "옜다정답.ai"}>코드</button>
+        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !chatActive}>코드</button>
         <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
         <button type="button" onClick={() => { handleOpenFile("옜다정답.ai"); setMobileView("code"); }}
-          aria-pressed={mobileView === "code" && activeFile === "옜다정답.ai"}>힌트</button>
+          aria-pressed={mobileView === "code" && chatActive}>힌트</button>
       </nav>
       {isMobile && mobileView === "problem" && (
         <section className="workspace-mobile-problem" aria-label="백준 문제">
@@ -1256,6 +1261,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   onOpenProblem={() => openProblemPreview(group.id)}
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
+                  codeLanguage={codeLanguage}
+                  dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
                   currentThemeMode={themeMode}

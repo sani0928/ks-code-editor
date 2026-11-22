@@ -1,7 +1,7 @@
 import { ChatOpenAI } from '@langchain/openai';
 import { getSessionUser, isSameOrigin } from '../../../lib/memberAuth.js';
 import { convertTierLevel } from '../../../lib/utils.js';
-import { quotaMessage, reserveUsage } from '../../../lib/usage.js';
+import { quotaMessage, reserveChatbotUsage } from '../../../lib/usage.js';
 
 const purposes = {
   understand: '문제가 요구하는 조건, 입력, 출력과 작은 예제를 설명하세요.',
@@ -108,10 +108,13 @@ export async function POST(request) {
   const encoder = new TextEncoder();
   inFlight++;
   try {
-    const quota = await reserveUsage(member.solved_ac_id, 'chatbot');
+    const quota = await reserveChatbotUsage(member.solved_ac_id);
     if (!quota.allowed) {
       inFlight--;
-      return Response.json({ error: quotaMessage(quota.daily_limit), code: 'DAILY_LIMIT' }, { status: 429 });
+      return Response.json({
+        error: quotaMessage(quota.daily_limit), code: 'DAILY_LIMIT',
+        quota: { limit: quota.daily_limit, resetsAt: quota.resetsAt },
+      }, { status: 429 });
     }
   } catch {
     inFlight--;

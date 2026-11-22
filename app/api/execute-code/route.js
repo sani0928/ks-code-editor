@@ -1,5 +1,5 @@
 import { getSessionUser, isSameOrigin } from '../../../lib/memberAuth.js';
-import { quotaMessage, reserveUsage } from '../../../lib/usage.js';
+import { recordRemoteUsage } from '../../../lib/usage.js';
 
 const languages = {
   cpp: { filename: 'main.cpp', version: '10.2.0' },
@@ -69,10 +69,7 @@ export async function POST(request) {
     if (!isSameOrigin(request)) {
       return Response.json({ status: 'service_error', message: '요청 출처를 확인할 수 없습니다.' }, { status: 403 });
     }
-    const quota = await reserveUsage(member.solved_ac_id, 'remote');
-    if (!quota.allowed) {
-      return Response.json({ status: 'service_error', message: quotaMessage(quota.daily_limit), code: 'DAILY_LIMIT' }, { status: 429 });
-    }
+    await recordRemoteUsage(member.solved_ac_id);
   } catch {
     return Response.json({ status: 'service_error', message: '사용량을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 503 });
   }

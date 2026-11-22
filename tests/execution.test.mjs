@@ -16,14 +16,17 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
       else process.env[name] = previous;
     });
   }
-  let allowed = true;
+  let recorded = 0;
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('INSERT INTO member_daily_usage')) {
-      assert.deepEqual(values, ['1', 'remote']);
-      return { rows: [{ allowed, daily_limit: 50 }] };
+      assert.deepEqual(values, ['1']);
+      assert.match(sql, /SET remote_count = usage\.remote_count \+ 1/);
+      assert.doesNotMatch(sql, /daily_limit|chatbot_count/);
+      recorded++;
+      return { rows: [] };
     }
     assert.match(sql, /s\.expires_at > now\(\)/);
-    return { rows: [{ solved_ac_id: '1' }] };
+    return { rows: [{ solved_ac_id: '1', daily_limit: 0 }] };
   });
   const originalFetch = globalThis.fetch;
   const originalUrl = process.env.PISTON_EXECUTE_URL;
@@ -51,9 +54,7 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
   assert.equal((await execute()).status, 503);
   process.env.PISTON_EXECUTE_URL = 'https://runner.example/execute';
   assert.equal((await execute(undefined, undefined, false)).status, 401);
-  allowed = false;
-  assert.equal((await execute()).status, 429);
-  allowed = true;
+  assert.equal(recorded, 0);
   const cases = [
     [{ compile: { code: 1, stderr: 'syntax error' } }, 'compile_error', 1],
     [{ run: { code: 2 } }, 'runtime_error', 2],
@@ -71,6 +72,7 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
     assert.equal(response.status, 200);
     assert.deepEqual(pick(await response.json()), { status: expectedStatus, exitCode });
   }
+  assert.equal(recorded, cases.length);
 
   await t.test('OnlineCompiler runs all remote languages with its own key and keeps error output', async () => {
     process.env.ONLINECOMPILER_API_KEY = 'onlinecompiler-test-key';
