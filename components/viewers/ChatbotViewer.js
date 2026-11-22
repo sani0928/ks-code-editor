@@ -327,7 +327,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
             }} />
           {pending
             ? <button key="stop" type="button" onClick={cancel}>중지</button>
-            : <button key="send" type="submit" disabled={!question.trim() || quotaExhausted}>{error && !quotaExhausted ? '다시 시도' : '질문 보내기'}</button>}
+            : <button key="send" type="submit" disabled={!question.trim() || quotaExhausted}>{error && !quotaExhausted ? '다시 시도' : '보내기'}</button>}
         </div>
       </form>
     </section>

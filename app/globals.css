@@ -439,6 +439,41 @@ body {
 .chat-compose textarea { flex: 1; min-width: 0; min-height: 3rem; resize: vertical; }
 .chat-compose [role="alert"] { color: var(--color-output-error, #e46b5b); }
 
+.recommendation-connection,
+.recommendation-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .65rem;
+}
+
+.recommendation-connection {
+  margin-bottom: .6rem;
+  color: var(--color-text-secondary);
+  font-size: .8rem;
+}
+
+.recommendation-connection p { flex-basis: 100%; margin: 0; }
+.recommendation-connection a { color: var(--color-text-primary); text-underline-offset: .2em; }
+
+.recommendation-cards {
+  display: grid;
+  gap: .4rem;
+  padding: 0;
+  margin: .55rem 0 0;
+  list-style: none;
+}
+
+.recommendation-cards button {
+  display: grid;
+  width: 100%;
+  text-align: start;
+  padding: .55rem .65rem;
+}
+
+.recommendation-cards button:hover:not(:disabled) { background: var(--color-bg-header); }
+.recommendation-cards small { color: var(--color-text-secondary); }
+
 .workspace-titlebar {
   display: flex;
   flex-wrap: wrap;
@@ -661,10 +696,6 @@ body {
 .admin-dashboard button:disabled { opacity: .55; }
 .admin-dashboard input[type="number"] { width: 6rem; }
 .admin-usage { margin-bottom: 1.6rem; }
-.admin-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; margin: .75rem 0; }
-.admin-summary > div { padding: .8rem .9rem; border: 1px solid #34383f; border-radius: .45rem; background: #1c1f24; }
-.admin-summary dt { color: #bfc7d1; font-size: .85rem; }
-.admin-summary dd { margin: .2rem 0 0; font-size: clamp(1.1rem, 3vw, 1.55rem); font-weight: 700; overflow-wrap: anywhere; }
 .admin-dashboard :is(small, p) { color: #bfc7d1; }
 .admin-numeric, .admin-dashboard dd, .admin-dashboard td { font-variant-numeric: tabular-nums; }
 .admin-dashboard :is(th, td) small { display: block; margin-top: .22rem; font-weight: 400; }

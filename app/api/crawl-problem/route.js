@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils';
-import { getBojLevel } from '../../../lib/solvedAc';
+import { getBojProblem, getSolvedAcTags } from '../../../lib/solvedAc';
 
 const problemTags = new Set('p div span br hr h2 h3 h4 b i strong em u s code pre blockquote ul ol li dl dt dd table thead tbody tfoot tr th td sup sub img a figure figcaption'.split(' '));
 const problemAttributes = new Set(['alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'start']);
@@ -15,14 +15,15 @@ export async function POST(request) {
     }
 
     const url = `https://www.acmicpc.net/problem/${problemId}`;
-    const [response, level] = await Promise.all([
+    const [response, solvedProblem, catalog] = await Promise.all([
       fetch(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
         },
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
       }),
-      getBojLevel(problemId, request.signal),
+      getBojProblem(problemId, request.signal),
+      getSolvedAcTags(),
     ]);
     if (!response.ok) {
       const notFound = response.status === 404;
@@ -30,7 +31,14 @@ export async function POST(request) {
         error: notFound ? '해당 백준 문제를 찾지 못했습니다.' : '백준 문제 서버가 응답하지 않습니다.',
       }, { status: notFound ? 404 : 502 });
     }
-    const tier = level == null ? null : convertTierLevel(level);
+    const level = solvedProblem?.level;
+    const tier = Number.isInteger(level) && level > 0 && level <= 30 ? convertTierLevel(level) : null;
+    const contests = (Array.isArray(solvedProblem?.contests) ? solvedProblem.contests : [])
+      .map(contest => contest?.name).filter(name => typeof name === 'string' && name.trim()).slice(0, 5);
+    const tags = (Array.isArray(solvedProblem?.tags) ? solvedProblem.tags : [])
+      .filter(tag => !tag?.isMeta && typeof tag?.key === 'string').map(tag => catalog.get(tag.key) ?? tag.key).slice(0, 15);
+    const solvedCount = Number.isSafeInteger(solvedProblem?.solvedUserCount) && solvedProblem.solvedUserCount >= 0
+      ? solvedProblem.solvedUserCount.toLocaleString('ko-KR') : null;
     const $ = cheerio.load(await response.text());
 
     // 문제 정보 추출
@@ -257,6 +265,9 @@ export async function POST(request) {
 <body>
   <h1><a href="${url}">문제 ${problemId}: ${escapeHtml(title || '제목 없음')}</a></h1>
   ${tier ? `<div class="tier" style="background-color: ${getTierColor(tier)};">${escapeHtml(tier)}</div>` : ''}
+  ${solvedCount !== null ? `<p>solved.ac 해결자 ${solvedCount}명</p>` : ''}
+  ${contests.length ? `<p>출처 · ${contests.map(escapeHtml).join(' · ')}</p>` : ''}
+  ${tags.length ? `<details><summary>알고리즘 분류 보기</summary><p>${tags.map(escapeHtml).join(' · ')}</p></details>` : ''}
   
   ${(problemInfo.timeLimit || problemInfo.memoryLimit || problemInfo.submissions || 
       problemInfo.correctAnswers || problemInfo.correctUsers || problemInfo.correctRate) ? `

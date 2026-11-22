@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareExample } from '../lib/exampleComparison.js';
-import { getBojLevel } from '../lib/solvedAc.js';
+import { getBojProblem } from '../lib/solvedAc.js';
 import { getProblemPreviewFilename, getProfilePreviewFilename, getSortedFileList } from '../lib/fileManager.js';
 import { captureWorkspace, normalizeWorkspace } from '../lib/workspaceSnapshot.js';
 
@@ -59,7 +59,7 @@ test('solved.ac v4 uses app credentials and trusts only a matching BOJ reference
   delete process.env.SOLVED_AC_CLIENT_ID;
   delete process.env.SOLVED_AC_CLIENT_SECRET;
   globalThis.fetch = () => assert.fail('missing credentials should skip the optional lookup');
-  assert.equal(await getBojLevel('1000', signal), null);
+  assert.equal(await getBojProblem('1000', signal), null);
   process.env.SOLVED_AC_CLIENT_ID = 'fixture-client';
   process.env.SOLVED_AC_CLIENT_SECRET = 'fixture-secret';
   let judgeIds = [{ ojId: 'boj', problemId: '1000' }];
@@ -69,7 +69,7 @@ test('solved.ac v4 uses app credentials and trusts only a matching BOJ reference
     assert.equal(options.headers['x-client-secret'], 'fixture-secret');
     return Response.json({ level: 3, judgeIds });
   };
-  assert.equal(await getBojLevel('1000', signal), 3);
+  assert.equal((await getBojProblem('1000', signal)).level, 3);
   judgeIds = [{ ojId: 'different-judge', problemId: '1000' }];
-  assert.equal(await getBojLevel('1000', signal), null);
+  assert.equal(await getBojProblem('1000', signal), null);
 });

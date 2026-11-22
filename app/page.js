@@ -71,6 +71,7 @@ export default function Home() {
     const controller = new AbortController();
     const authUrl = new URL(window.location.href);
     const authResult = authUrl.searchParams.get("auth");
+    const recommendationConnection = authUrl.searchParams.get("recommendation");
     async function load() {
       try {
         const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
@@ -92,12 +93,13 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
-        setBoot({ account: user, loginAvailable, workspace });
+        setBoot({ account: user, loginAvailable, workspace, recommendationConnection });
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(error.message || "작업공간을 불러오지 못했습니다.");
       } finally {
-        if (!controller.signal.aborted && authResult !== null) {
+        if (!controller.signal.aborted && (authResult !== null || recommendationConnection !== null)) {
           authUrl.searchParams.delete("auth");
+          authUrl.searchParams.delete("recommendation");
           window.history.replaceState(null, "", authUrl);
         }
       }
@@ -143,10 +145,12 @@ export default function Home() {
 
   return <Workspace key={account ? `${account.id}:${Boolean(boot.imported)}` : "guest"} account={account} setAccount={setAccount}
     loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
-    initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} />;
+    initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace}
+    recommendationConnection={boot.recommendationConnection} />;
 }
 
-function Workspace({ account, setAccount, loginAvailable, loginError, setLoginError, initialWorkspace, onImportBrowser }) {
+function Workspace({ account, setAccount, loginAvailable, loginError, setLoginError, initialWorkspace, onImportBrowser,
+  recommendationConnection }) {
   const initial = initialWorkspace?.snapshot;
   const {
     files,
@@ -171,6 +175,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
   const [problemLoadError, setProblemLoadError] = useState("");
+  const [recommendationSuggestion, setRecommendationSuggestion] = useState(null);
   const [profileLoadError, setProfileLoadError] = useState("");
   const restoredWorkspace = useRef(false);
   const [workspaceReady, setWorkspaceReady] = useState(false);
@@ -461,6 +466,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       })
     );
   };
+
+  function askRecommendation(text, groupId = activeGroupId) {
+    setRecommendationSuggestion({ text, groupId });
+    handleOpenFile("옜다추천.ai", groupId);
+    setMobileView("code");
+  }
 
   // 빈 그룹 삭제 후 처리 헬퍼 함수
   const handleEmptyGroupCleanup = (groups, deletedGroupId) => {
@@ -831,7 +842,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setExecution({ status: "cancelled" });
   };
 
-  function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open }) {
+  function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open, groupId = activeGroupId }) {
     const replacedFiles = new Set([previousFilename, placeholderFilename].filter(name => name && name !== filename));
     const rename = name => replacedFiles.has(name) ? filename : name;
     setFiles(previous => {
@@ -849,7 +860,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     };
     setOpenTabs(tabs => updateTabs(tabs, open));
     setEditorGroups(groups => groups.map(group => {
-      const activate = open && group.id === activeGroupId;
+      const activate = open && group.id === groupId;
       return {
         ...group,
         tabs: updateTabs(group.tabs, activate),
@@ -859,7 +870,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setCurrentFile(file => open ? filename : rename(file));
   }
 
-  async function loadProblem(id, open) {
+  async function loadProblem(id, open, groupId = activeGroupId) {
     setIsLoadingProblem(true);
     setProblemLoadError("");
     try {
@@ -869,12 +880,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       previewNames.current.problem = filename;
       const record = { ...data, filename, previewHtml: problemHtml };
       installPreview({
-        filename, html: problemHtml, previousFilename, open,
+        filename, html: problemHtml, previousFilename, open, groupId,
         placeholderFilename: files["problem.html"] === "" ? "problem.html" : undefined,
         initialInput: open && id !== currentProblemNumber ? data.sampleInputs?.[0] : undefined,
       });
       setCurrentProblemNumber(id);
       setProblemInfo(record);
+      if (open) {
+        setProblemNumber(id);
+        setActiveGroupId(groupId);
+        setProblemHtmlViewMode(true);
+      }
       if (open && isMobile) setMobileView("problem");
       if (!account) saveProblemNumber(id);
     } catch (error) {
@@ -954,6 +970,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         // 복원 요청은 초기화 완료 후 한 번만 시작합니다.
         loadProblem(currentProblemNumber, false);
       }
+    }
+    if (recommendationConnection) {
+      handleOpenFile("옜다추천.ai");
+      setMobileView("code");
     }
     setWorkspaceReady(true);
   });
@@ -1078,6 +1098,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
   const activeFile = activeGroup?.activeTab || currentFile;
   const chatActive = activeFile === "옜다정답.ai";
+  const recommendationActive = activeFile === "옜다추천.ai";
   const language = getLanguageFromFile(activeFile || "");
   if (runnableLanguages.includes(language) && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
   const codeLanguage = getLanguageFromFile(lastCodeFile);
@@ -1157,10 +1178,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       )}
       <nav className="workspace-mobile-nav" aria-label="작업공간">
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
-        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !chatActive}>코드</button>
+        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !chatActive && !recommendationActive}>코드</button>
         <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
         <button type="button" onClick={() => { handleOpenFile("옜다정답.ai"); setMobileView("code"); }}
           aria-pressed={mobileView === "code" && chatActive}>힌트</button>
+        <button type="button" onClick={() => { handleOpenFile("옜다추천.ai"); setMobileView("code"); }}
+          aria-pressed={mobileView === "code" && recommendationActive}>추천</button>
       </nav>
       {isMobile && mobileView === "problem" && (
         <section className="workspace-mobile-problem" aria-label="백준 문제">
@@ -1259,6 +1282,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
                   onOpenProblem={() => openProblemPreview(group.id)}
+                  onLoadRecommendedProblem={id => !isLoadingProblem && loadProblem(id, true, group.id)}
+                  onAskRecommendation={text => askRecommendation(text, group.id)}
+                  recommendationSuggestion={recommendationSuggestion?.groupId === group.id ? recommendationSuggestion : null}
+                  recommendationConnection={recommendationConnection}
+                  isLoadingProblem={isLoadingProblem}
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
                   codeLanguage={codeLanguage}

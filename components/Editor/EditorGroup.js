@@ -9,6 +9,8 @@ import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
 import ChatbotWelcome from '../viewers/ChatbotWelcome';
 import ChatUsage from '../viewers/ChatUsage';
+import RecommendationViewer from '../viewers/RecommendationViewer';
+import ProblemSolveStatus from '../viewers/ProblemSolveStatus';
 import { getLanguageFromFile } from '../../lib/fileManager';
 
 const ItemTypes = {
@@ -40,6 +42,11 @@ export default function EditorGroup({
   isLoadingProfile,
   problemInfo,
   onOpenProblem,
+  onLoadRecommendedProblem,
+  onAskRecommendation,
+  recommendationSuggestion,
+  recommendationConnection,
+  isLoadingProblem,
   profileInfo,
   chatAvailable,
   codeLanguage,
@@ -328,6 +335,14 @@ export default function EditorGroup({
                   )}
                 </div>
               );
+            } else if (filename === '옜다추천.ai') {
+              return (
+                <div key={filename} {...panelProps}>
+                  <RecommendationViewer account={account} loginAvailable={loginAvailable} dailyUsage={dailyUsage}
+                    suggestion={recommendationSuggestion} connectionResult={recommendationConnection}
+                    onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={isActive} />
+                </div>
+              );
             } else if (fileIsProfileHtml) {
               if (!account || !profileInfo) {
                 return (
@@ -346,6 +361,11 @@ export default function EditorGroup({
                     userId={account.handle}
                     themeMode={currentThemeMode}
                   />
+                  <div className="workspace-preview-controls">
+                    <button type="button" onClick={() => onAskRecommendation('내 프로필에서 덜 풀어본 알고리즘 문제를 추천해줘')}>
+                      내 프로필로 문제 추천
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
@@ -367,6 +387,12 @@ export default function EditorGroup({
                     problemNumber={currentProblemNumber}
                     themeMode={currentThemeMode}
                   />
+                  {filename === problemInfo?.filename && <div className="workspace-preview-controls">
+                    <ProblemSolveStatus problemId={problemInfo.problemId} memberId={account?.id} visible={isActive} />
+                    <button type="button" onClick={() => onAskRecommendation(`백준 ${problemInfo.problemId}번과 비슷한 문제를 추천해줘`)}>
+                      비슷한 문제 추천
+                    </button>
+                  </div>}
                 </div>
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>

@@ -1,7 +1,7 @@
 import { ChatOpenAI } from '@langchain/openai';
 import { getSessionUser, isSameOrigin } from '../../../lib/memberAuth.js';
 import { convertTierLevel } from '../../../lib/utils.js';
-import { quotaMessage, recordChatbotTokens, reserveChatbotUsage } from '../../../lib/usage.js';
+import { quotaMessage, recordAiTokens, reserveAiUsage } from '../../../lib/usage.js';
 import { problemImages } from '../../../lib/problemImages.js';
 
 const purposes = {
@@ -118,7 +118,7 @@ export async function POST(request) {
   inFlight++;
   let quota;
   try {
-    quota = await reserveChatbotUsage(member.solved_ac_id);
+    quota = await reserveAiUsage(member.solved_ac_id, 'chatbot');
     if (!quota.allowed) {
       inFlight--;
       return Response.json({
@@ -154,7 +154,7 @@ export async function POST(request) {
         } finally {
           if (usage) {
             try {
-              await recordChatbotTokens(member.solved_ac_id, quota.usageDate, modelName, usage);
+              await recordAiTokens(member.solved_ac_id, 'chatbot', quota.usageDate, modelName, usage);
             } catch (error) {
               console.error('Chatbot token usage could not be recorded', error.code ?? error.name);
             }
