@@ -8,17 +8,12 @@ import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
 import OutputPanel from "../components/Terminal/OutputPanel";
 import StatusBar from "../components/UI/StatusBar";
+import ProblemViewer from "../components/viewers/ProblemViewer";
 import { useFiles } from "../hooks/useFiles";
 import { getLanguageFromFile, isCodeFile } from "../lib/fileManager";
-import { applyCSSVariables, extractCSSVariables, detectThemeMode } from "../lib/theme";
-import { escapeHtml } from "../lib/utils";
-import {
-  runPythonCode,
-  runJavaScriptCode,
-  runCppCode,
-  runCCode,
-  runJavaCode,
-} from "../lib/codeRunner";
+import { applyCSSVariables, detectThemeMode } from "../lib/theme";
+import { compareExample } from "../lib/exampleComparison";
+import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import {
   saveProblemNumber,
   loadProblemNumber,
@@ -29,15 +24,32 @@ import {
   saveActiveGroupId,
   loadActiveGroupId,
   saveTheme,
-  loadTheme,
   saveThemeMode,
-  loadThemeMode,
   saveLastKnownTheme,
   loadLastKnownTheme,
   saveProblemInfo,
+  loadProblemInfo,
   saveProfileInfo,
+  loadProfileInfo,
+  migrateChatbotMessages,
 } from "../lib/storage";
 import { skeletonCodes, themeTemplates } from "../constants/skeletonCode";
+
+function problemFilename(problem) {
+  return `${(problem.title || `문제 ${problem.problemId}`).replace(/[<>:"/\\|?*]/g, "_").trim()}.html`;
+}
+
+async function fetchWorkspaceData(endpoint, params) {
+  const response = await fetch(`/api/${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+    signal: AbortSignal.timeout(12000),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.success) throw new Error(data.error || "정보를 불러오지 못했습니다.");
+  return data;
+}
 
 export default function Home() {
   const {
@@ -52,15 +64,22 @@ export default function Home() {
     isInitialized,
   } = useFiles();
 
-  const [output, setOutput] = useState("");
-  const [isRunning, setIsRunning] = useState(false);
-  const [outputStatus, setOutputStatus] = useState(null); // 'success' | 'error' | null
+  const [execution, setExecution] = useState(null);
+  const [runPhase, setRunPhase] = useState("");
+  const runController = useRef(null);
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
-  const [pyodide, setPyodide] = useState(null);
-  const [isPyodideReady, setIsPyodideReady] = useState(false);
   const [problemNumber, setProblemNumber] = useState("");
   const [currentProblemNumber, setCurrentProblemNumber] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [problemInfo, setProblemInfo] = useState(null);
+  const [profileInfo, setProfileInfo] = useState(null);
+  const [problemLoadError, setProblemLoadError] = useState("");
+  const [profileLoadError, setProfileLoadError] = useState("");
+  const restoredWorkspace = useRef(false);
+  const [copyMessage, setCopyMessage] = useState("");
+  const [copyFallback, setCopyFallback] = useState(null);
+  const [mobileView, setMobileView] = useState("code");
+  const [exampleHint, setExampleHint] = useState(null);
+  const lastCodeFile = useRef("파이쑝.py");
   const [isLoadingProblem, setIsLoadingProblem] = useState(false);
   const [problemHtmlViewMode, setProblemHtmlViewMode] = useState(true);
   const [profileHtmlViewMode, setProfileHtmlViewMode] = useState(true);
@@ -68,8 +87,8 @@ export default function Home() {
   const [currentUserId, setCurrentUserId] = useState("");
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [themeMode, setThemeMode] = useState('dark');
-  const [lastKnownTheme, setLastKnownTheme] = useState('dark');
+  const styleCss = files['style.css'];
+  const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
 
   const editorRefs = useRef({});
   const isResizingRef = useRef(false);
@@ -106,15 +125,26 @@ export default function Home() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const savedProblemNumber = loadProblemNumber();
+      migrateChatbotMessages(savedProblemNumber);
       if (savedProblemNumber) {
+        // 서버와 동일한 초기 화면을 그린 뒤 브라우저 저장소를 복원합니다.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setProblemNumber(savedProblemNumber);
         setCurrentProblemNumber(savedProblemNumber);
+        const savedProblem = loadProblemInfo();
+        if (String(savedProblem?.problemId) === savedProblemNumber) {
+          setProblemInfo(savedProblem);
+        }
       }
 
       const savedUserId = loadUserId();
       if (savedUserId) {
         setUserId(savedUserId);
         setCurrentUserId(savedUserId);
+        const savedProfile = loadProfileInfo();
+        if (savedProfile?.handle?.toLowerCase() === savedUserId.toLowerCase()) {
+          setProfileInfo(savedProfile);
+        }
       }
 
       const savedEditorGroups = loadEditorGroups();
@@ -127,232 +157,6 @@ export default function Home() {
         setActiveGroupId(savedActiveGroupId);
       }
     }
-  }, []);
-
-  // localStorage 'kscode_files' 변화 감지하여 outputStatus 초기화
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleStorageChange = (e) => {
-      // 다른 탭에서 'kscode_files'가 변경된 경우
-      if (e.key === 'kscode_files' && !isRunning) {
-        setOutputStatus(null); // 기본 색상으로 초기화
-      }
-    };
-
-    // 같은 탭에서 localStorage 변경 감지를 위한 커스텀 이벤트
-    const handleCustomStorageChange = (e) => {
-      if (e.detail?.key === 'kscode_files' && !isRunning) {
-        setOutputStatus(null); // 기본 색상으로 초기화
-      }
-    };
-
-    // storage 이벤트 리스너 (다른 탭에서 변경된 경우)
-    window.addEventListener('storage', handleStorageChange);
-    // 커스텀 이벤트 리스너 (같은 탭에서 변경된 경우)
-    window.addEventListener('localStorageChange', handleCustomStorageChange);
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('localStorageChange', handleCustomStorageChange);
-    };
-  }, [isRunning]);
-
-  // 문제 번호가 있고 HTML 파일이 없으면 자동으로 문제 불러오기
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !currentProblemNumber ||
-      isLoadingProblem
-    ) {
-      return;
-    }
-
-    // HTML 파일이 있는지 확인 (프로필 파일 제외, 빈 파일 제외)
-    // 프로필 파일은 유저 아이디로 시작하는 .html 파일
-    const hasHtmlFile = Object.keys(files).some(
-      (filename) =>
-        filename.endsWith(".html") &&
-        filename !== "style.css" &&
-        !(currentUserId && filename === `${currentUserId}.html`) &&
-        filename !== "problem.html" &&
-        files[filename] &&
-        files[filename].trim() !== ""
-    );
-
-    // 문제 번호가 있지만 HTML 파일이 없으면 자동으로 불러오기
-    if (currentProblemNumber && !hasHtmlFile) {
-      const loadProblem = async () => {
-        setIsLoadingProblem(true);
-        try {
-          const response = await fetch("/api/crawl-problem", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ problemId: currentProblemNumber.trim() }),
-          });
-
-          if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || "문제를 가져오는데 실패했습니다.");
-          }
-
-          const data = await response.json();
-
-          if (data.success && data.problemHtml) {
-            // 함수형 업데이트로 기존 파일 유지
-            setFiles((prev) => {
-              const newFiles = { ...prev };
-
-              // 문제 이름으로 파일명 변경 (특수문자 제거)
-              const problemTitle = (
-                data.problemInfo.title || `문제 ${currentProblemNumber}`
-              )
-                .replace(/[<>:"/\\|?*]/g, "_")
-                .trim();
-              const problemFilename = `${problemTitle}.html`;
-
-              // 기존 문제 HTML 파일 삭제
-              const filesToRemove = removeOldHtmlFiles(newFiles, 'problem', problemFilename, currentUserId);
-              filesToRemove.forEach(key => delete newFiles[key]);
-
-              newFiles[problemFilename] = data.problemHtml;
-
-              // 예제 입력 1을 input.txt에 자동으로 넣기
-              if (
-                data.problemInfo &&
-                data.problemInfo.sampleInputs &&
-                data.problemInfo.sampleInputs.length > 0
-              ) {
-                const firstSampleInput =
-                  data.problemInfo.sampleInputs[0].trim();
-                newFiles["input.txt"] = firstSampleInput;
-              }
-
-              return newFiles;
-            });
-
-            // 문제 정보 저장
-            if (data.problemInfo) {
-              saveProblemInfo(data.problemInfo);
-            }
-
-            // 새로고침 시 파일 유지
-          }
-        } catch (error) {
-          console.error("문제 자동 로드 오류:", error);
-        } finally {
-          setIsLoadingProblem(false);
-        }
-      };
-
-      loadProblem();
-    }
-  }, [currentProblemNumber, files, openTabs, activeGroupId, isLoadingProblem]);
-
-  // 유저 ID가 있고 profile.html 파일이 없으면 자동으로 프로필 불러오기
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      !currentUserId ||
-      isLoadingProfile
-    ) {
-      return;
-    }
-
-    // 유저 아이디로 파일명 생성
-    const profileFilename = `${currentUserId.trim()}.html`;
-    
-    // 프로필 파일이 있는지 확인 (빈 파일 제외)
-    const hasProfileHtmlFile = 
-      files[profileFilename] && 
-      files[profileFilename].trim() !== "";
-
-    // 유저 ID가 있지만 프로필 파일이 없으면 자동으로 불러오기
-    if (currentUserId && !hasProfileHtmlFile) {
-      const loadProfile = async () => {
-        setIsLoadingProfile(true);
-        try {
-          const response = await fetch("/api/crawl-userprofile", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ handle: currentUserId.trim() }),
-          });
-
-          if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.error || "프로필을 가져오는데 실패했습니다.");
-          }
-
-          const data = await response.json();
-
-          if (data.success && data.profileHtml) {
-            // 함수형 업데이트로 기존 파일 유지
-            setFiles((prev) => {
-              const newFiles = { ...prev };
-
-              // 기존 프로필 HTML 파일 삭제 (자동 로드: 파일만 삭제, 탭/그룹은 유지)
-              const filesToRemove = removeOldHtmlFiles(newFiles, 'profile', profileFilename, currentUserId);
-              filesToRemove.forEach(key => delete newFiles[key]);
-
-              newFiles[profileFilename] = data.profileHtml;
-
-              return newFiles;
-            });
-            
-            // 프로필 정보 저장
-            if (data.profileInfo) {
-              saveProfileInfo(data.profileInfo);
-            }
-
-            // 새로고침 시 파일 유지
-          }
-        } catch (error) {
-          console.error("프로필 자동 로드 오류:", error);
-        } finally {
-          setIsLoadingProfile(false);
-        }
-      };
-
-      loadProfile();
-    }
-  }, [currentUserId, files, isLoadingProfile]);
-
-  // 문제/프로필 파일에서 기존 HTML 파일 삭제 헬퍼 함수
-  const removeOldHtmlFiles = useCallback((files, type, excludeFilename, currentUserId) => {
-    const filesToRemove = [];
-    
-    Object.keys(files).forEach((key) => {
-      if (type === 'problem') {
-        // 문제 파일 삭제: problem.html 또는 문제 HTML 파일 (프로필 파일 제외)
-        const isProfileFile = currentUserId && key === `${currentUserId}.html`;
-        if (
-          key === "problem.html" ||
-          (key.endsWith(".html") &&
-            key !== "style.css" &&
-            !isProfileFile &&
-            key !== excludeFilename)
-        ) {
-          filesToRemove.push(key);
-        }
-      } else if (type === 'profile') {
-        // 프로필 파일 삭제: profile.html 또는 유저 아이디 형식의 .html 파일
-        const isProfileFile = key === "profile.html" ||
-          (key.endsWith(".html") &&
-           key !== "style.css" &&
-           key !== "problem.html" &&
-           /^[a-zA-Z0-9_]+\.html$/.test(key));
-        
-        if (isProfileFile && key !== excludeFilename) {
-          filesToRemove.push(key);
-        }
-      }
-    });
-    
-    return filesToRemove;
   }, []);
 
   // 파일 다운로드 함수
@@ -377,153 +181,29 @@ export default function Home() {
     }
   }, []);
 
-  // Pyodide 초기화
+  useEffect(() => () => runController.current?.abort(), []);
+
+
   useEffect(() => {
-    if (typeof window === "undefined" || pyodide || isPyodideReady) {
-      return;
-    }
-
-    const existingScript = document.querySelector('script[src*="pyodide.js"]');
-    if (existingScript) {
-      if (window.loadPyodide && !pyodide) {
-        window
-          .loadPyodide({
-            indexURL: "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/",
-            stdout: () => {},
-            stderr: () => {},
-          })
-          .then((pyodideInstance) => {
-            setPyodide(pyodideInstance);
-            setIsPyodideReady(true);
-          })
-          .catch((error) => {
-            console.error("Pyodide 로드 오류:", error);
-          });
-      }
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js";
-    script.async = true;
-    script.id = "pyodide-script";
-
-    let isLoaded = false;
-
-    script.onload = async () => {
-      if (isLoaded) return;
-      isLoaded = true;
-
-      try {
-        if (window.loadPyodide && !pyodide) {
-          const pyodideInstance = await window.loadPyodide({
-            indexURL: "https://cdn.jsdelivr.net/pyodide/v0.24.1/full/",
-            stdout: () => {},
-            stderr: () => {},
-          });
-          setPyodide(pyodideInstance);
-          setIsPyodideReady(true);
-        }
-      } catch (error) {
-        console.error("Pyodide 로드 오류:", error);
-      }
-    };
-
-    script.onerror = (error) => {
-      console.error("Pyodide 스크립트 로드 오류:", error);
-    };
-
-    document.body.appendChild(script);
-  }, [pyodide, isPyodideReady]);
-
-  // 초기 테마 모드 로드 및 검증
-  useEffect(() => {
-    if (typeof window !== "undefined" && isInitialized && files["style.css"]) {
-      const savedThemeMode = loadThemeMode();
-      const savedLastKnownTheme = loadLastKnownTheme();
-      const detectedMode = detectThemeMode(files["style.css"]);
-      
-      // 실제 내용과 저장된 테마 모드가 다르면 감지된 모드로 설정
-      if (detectedMode !== savedThemeMode) {
-        setThemeMode(detectedMode);
-        saveThemeMode(detectedMode);
-        // Custom이 아닌 경우 lastKnownTheme 업데이트
-        if (detectedMode !== 'custom') {
-          setLastKnownTheme(detectedMode);
-          saveLastKnownTheme(detectedMode);
-        } else {
-          // Custom인 경우 저장된 lastKnownTheme 사용
-          setLastKnownTheme(savedLastKnownTheme);
-        }
-      } else {
-        setThemeMode(savedThemeMode);
-        if (savedThemeMode !== 'custom') {
-          setLastKnownTheme(savedThemeMode);
-        } else {
-          setLastKnownTheme(savedLastKnownTheme);
-        }
-      }
-    }
-  }, [isInitialized, files["style.css"]]);
-
-  // 테마 로드 및 적용 (초기 로드 시 한 번만)
-  useEffect(() => {
-    if (typeof window !== "undefined" && isInitialized && files["style.css"]) {
-      const savedTheme = loadTheme();
-      if (savedTheme && savedTheme !== files["style.css"]) {
-        setFiles((prev) => ({
-          ...prev,
-          "style.css": savedTheme,
-        }));
-      }
-      applyCSSVariables(files["style.css"]);
-    }
-  }, [isInitialized]); // files 의존성 제거
-
-  // style.css 변경 시 테마 적용 및 모드 감지
-  useEffect(() => {
-    if (files["style.css"]) {
-      applyCSSVariables(files["style.css"]);
-      saveTheme(files["style.css"]);
-      
-      // 테마 모드 자동 감지
-      const detectedMode = detectThemeMode(files["style.css"]);
-      if (detectedMode !== themeMode) {
-        const prevMode = themeMode;
-        setThemeMode(detectedMode);
-        saveThemeMode(detectedMode);
-        
-        // Dark/Light → Custom 전환 시 마지막 테마 저장
-        if (detectedMode === 'custom' && (prevMode === 'dark' || prevMode === 'light')) {
-          setLastKnownTheme(prevMode);
-          saveLastKnownTheme(prevMode);
-        }
-        // Custom → Dark/Light 전환 시 마지막 테마 업데이트
-        else if (detectedMode !== 'custom' && prevMode === 'custom') {
-          setLastKnownTheme(detectedMode);
-          saveLastKnownTheme(detectedMode);
-        }
-        // Dark/Light 간 전환 시 마지막 테마 업데이트
-        else if (detectedMode !== 'custom') {
-          setLastKnownTheme(detectedMode);
-          saveLastKnownTheme(detectedMode);
-        }
-      }
-    }
-  }, [files["style.css"]]);
+    if (!styleCss) return;
+    applyCSSVariables(styleCss);
+    saveTheme(styleCss);
+    saveThemeMode(themeMode);
+    if (themeMode !== 'custom') saveLastKnownTheme(themeMode);
+  }, [styleCss, themeMode]);
 
   // 에디터 그룹 저장
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (isInitialized) {
       saveEditorGroups(editorGroups);
     }
-  }, [editorGroups]);
+  }, [editorGroups, isInitialized]);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (isInitialized) {
       saveActiveGroupId(activeGroupId);
     }
-  }, [activeGroupId]);
+  }, [activeGroupId, isInitialized]);
 
 
   // 키보드 단축키
@@ -959,18 +639,11 @@ export default function Home() {
     []
   );
 
-  const handleEditorChange = useCallback((value, groupId) => {
-    if (value !== undefined) {
-      const group = editorGroups.find((g) => g.id === groupId);
-      if (group && group.activeTab) {
-        updateFile(group.activeTab, value);
-
-        if (group.activeTab === "style.css") {
-          applyCSSVariables(value);
-        }
-      }
-    }
-  }, [editorGroups, updateFile]);
+  const handleEditorChange = (value, filename) => {
+    if (value === undefined) return;
+    updateFile(filename, value);
+    if (filename === "style.css") applyCSSVariables(value);
+  };
 
   const handleEditorMount = useCallback((editor, groupId, filename) => {
     const editorKey = `${groupId}-${filename}`;
@@ -996,441 +669,184 @@ export default function Home() {
   }, [activeGroupId, editorGroups, files]);
 
   const handleRunCode = async () => {
-    const activeGroup = editorGroups.find((g) => g.id === activeGroupId);
-    if (!activeGroup || !activeGroup.activeTab) {
-      setOutput("실행할 파일이 없습니다.");
-      setOutputStatus(null);
+    if (runController.current) return;
+    const filename = runnableLanguages.includes(getLanguageFromFile(activeFile || "")) ? activeFile
+      : isMobile ? lastCodeFile.current : activeFile;
+    const code = files[filename] || "";
+    const language = filename && getLanguageFromFile(filename);
+    if (!filename || !runnableLanguages.includes(language) || !code.trim()) {
+      const message = !filename ? "실행할 파일이 없습니다."
+        : !runnableLanguages.includes(language) ? "실행을 지원하는 코드 파일을 열어주세요."
+        : "실행할 코드가 없습니다.";
+      setExecution({ status: "idle", message });
       return;
     }
 
-    const fileToRun = activeGroup.activeTab;
-    const code = files[fileToRun] || "";
-
-    if (!code.trim()) {
-      setOutput("실행할 코드가 없습니다.");
-      setOutputStatus(null);
-      return;
-    }
-
-    const language = getLanguageFromFile(fileToRun);
-    const inputText = files["input.txt"] || "";
-
-    setIsRunning(true);
-    setOutput("");
-    setOutputStatus(null); // 실행 시작 시 초기화
-
+    const controller = new AbortController();
+    const { signal } = controller;
+    const inputText = files["input.txt"] ?? "";
+    runController.current = controller;
+    setExecution(null);
+    setRunPhase(language === "python" ? "Python 준비 중…" : "실행 중…");
     try {
-      if (language === "python") {
-        const result = await runPythonCode(code, inputText, pyodide);
-        setOutput(escapeHtml(result));
-        setOutputStatus('success'); // 성공
-      } else if (language === "javascript") {
-        const result = await runJavaScriptCode(code, inputText);
-        setOutput(escapeHtml(result));
-        setOutputStatus('success'); // 성공
-      } else if (language === "cpp") {
-        const result = await runCppCode(code, inputText);
-        setOutput(escapeHtml(result));
-        setOutputStatus('success'); // 성공
-      } else if (language === "c") {
-        const result = await runCCode(code, inputText);
-        setOutput(escapeHtml(result));
-        setOutputStatus('success'); // 성공
-      } else if (language === "java") {
-        const result = await runJavaCode(code, inputText);
-        setOutput(escapeHtml(result));
-        setOutputStatus('success'); // 성공
-      } else {
-        setOutput(`${language} 언어는 실행을 지원하지 않습니다.`);
-        setOutputStatus(null);
+      const result = language === "python"
+        ? await runPythonCode(code, inputText, { signal, onReady: () => setRunPhase("실행 중…") })
+        : await runRemoteCode(language, code, inputText, signal);
+      if (!signal.aborted) {
+        const comparison = result.status === "success" ? compareExample(problemInfo, inputText, result.stdout ?? "") : null;
+        setExecution(comparison ? { ...result, comparison: { ...comparison, filename, code } } : result);
       }
-    } catch (error) {
-      setOutput(`<div class="output-error">${escapeHtml(error.message)}</div>`);
-      setOutputStatus('error'); // 에러
+    } catch {
+      if (!signal.aborted) {
+        setExecution({ status: "service_error", message: "실행 환경에 연결하지 못했습니다." });
+      }
     } finally {
-      setIsRunning(false);
+      if (runController.current === controller) {
+        runController.current = null;
+        setRunPhase("");
+      }
     }
   };
 
-  const handleLoadProblem = async () => {
-    if (!problemNumber.trim()) {
-      alert("문제 번호를 입력하세요.");
-      return;
-    }
+  const handleStopCode = () => {
+    runController.current?.abort();
+    runController.current = null;
+    setRunPhase("");
+    setExecution({ status: "cancelled" });
+  };
 
+  function installPreview({ filename, html, previousFilename, initialInput, open }) {
+    setFiles(previous => {
+      const next = { ...previous, [filename]: html };
+      if (previousFilename && previousFilename !== filename) delete next[previousFilename];
+      if (initialInput !== undefined && next["input.txt"] === skeletonCodes["input.txt"]) {
+        next["input.txt"] = initialInput;
+      }
+      return next;
+    });
+
+    const updateTabs = (tabs, add) => {
+      const mapped = previousFilename && previousFilename !== filename
+        ? tabs.map(tab => tab === previousFilename ? filename : tab)
+        : tabs;
+      return [...new Set(add ? [...mapped, filename] : mapped)];
+    };
+    setOpenTabs(tabs => updateTabs(tabs, open));
+    setEditorGroups(groups => groups.map(group => {
+      const activate = open && group.id === activeGroupId;
+      return {
+        ...group,
+        tabs: updateTabs(group.tabs, activate),
+        activeTab: activate || group.activeTab === previousFilename ? filename : group.activeTab,
+      };
+    }));
+    setCurrentFile(file => open || file === previousFilename ? filename : file);
+  }
+
+  async function loadProblem(id, open) {
     setIsLoadingProblem(true);
-
+    setProblemLoadError("");
     try {
-      const response = await fetch("/api/crawl-problem", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ problemId: problemNumber.trim() }),
+      const { problemInfo: data, problemHtml } = await fetchWorkspaceData("crawl-problem", { problemId: id });
+      const filename = problemFilename(data);
+      const previousFilename = problemInfo?.filename || (problemInfo && problemFilename(problemInfo)) || "problem.html";
+      const record = { ...data, filename, previewHtml: problemHtml };
+      installPreview({
+        filename, html: problemHtml, previousFilename, open,
+        initialInput: open && id !== currentProblemNumber ? data.sampleInputs?.[0] : undefined,
       });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "문제를 가져오는데 실패했습니다.");
-      }
-
-      const data = await response.json();
-
-      if (data.success && data.problemHtml) {
-        // 문제 이름으로 파일명 변경 (특수문자 제거)
-        const problemTitle = (data.problemInfo.title || `문제 ${problemNumber}`)
-          .replace(/[<>:"/\\|?*]/g, "_")
-          .trim();
-        const problemFilename = `${problemTitle}.html`;
-
-        // 함수형 업데이트로 기존 파일 유지
-        setFiles((prev) => {
-          const newFiles = { ...prev };
-
-          // 기존 문제 HTML 파일 삭제
-          const filesToRemove = removeOldHtmlFiles(newFiles, 'problem', problemFilename, currentUserId);
-          filesToRemove.forEach(key => {
-            // 탭에서도 제거
-            setOpenTabs((prev) => prev.filter((tab) => tab !== key));
-            // 그룹에서도 제거
-            setEditorGroups((groups) =>
-              groups.map((group) => ({
-                ...group,
-                tabs: group.tabs.filter((tab) => tab !== key),
-                activeTab:
-                  group.activeTab === key
-                    ? group.tabs.find((t) => t !== key) || null
-                    : group.activeTab,
-              }))
-            );
-            delete newFiles[key];
-          });
-
-          newFiles[problemFilename] = data.problemHtml;
-
-          // 예제 입력 1을 input.txt에 자동으로 넣기
-          if (
-            data.problemInfo &&
-            data.problemInfo.sampleInputs &&
-            data.problemInfo.sampleInputs.length > 0
-          ) {
-            const firstSampleInput = data.problemInfo.sampleInputs[0].trim();
-            newFiles["input.txt"] = firstSampleInput;
-          }
-
-          return newFiles;
-        });
-        setCurrentProblemNumber(problemNumber.trim());
-
-        // 문제 가져오기 성공 시에만 문제 번호 저장
-        saveProblemNumber(problemNumber.trim());
-        
-        // 문제 정보 저장
-        if (data.problemInfo) {
-          saveProblemInfo(data.problemInfo);
-        }
-
-        // 문제 파일 열기
-        if (!openTabs.includes(problemFilename)) {
-          setOpenTabs([...openTabs, problemFilename]);
-        }
-
-        setEditorGroups((groups) =>
-          groups.map((group) => {
-            if (group.id === activeGroupId) {
-              const newTabs = group.tabs.includes(problemFilename)
-                ? group.tabs
-                : [...group.tabs, problemFilename];
-              return { ...group, tabs: newTabs, activeTab: problemFilename };
-            }
-            return group;
-          })
-        );
-
-        setCurrentFile(problemFilename);
-
-        alert(`문제 ${problemNumber} 정보를 가져왔습니다! (solved.ac 제공)`);
-      } else {
-        throw new Error("문제 정보를 가져올 수 없습니다.");
-      }
+      setCurrentProblemNumber(id);
+      setProblemInfo(record);
+      if (open && isMobile) setMobileView("problem");
+      saveProblemNumber(id);
+      saveProblemInfo(record);
     } catch (error) {
-      console.error("문제 가져오기 오류:", error);
-      alert("문제를 가져올 수 없습니다. 번호를 확인하세요.");
+      setProblemLoadError(error.name === "TimeoutError" ? "백준 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);
     } finally {
       setIsLoadingProblem(false);
     }
-  };
+  }
 
-  const handleLoadProfile = async () => {
-    if (!userId.trim()) {
-      alert("유저 아이디를 입력하세요.");
-      return;
-    }
-
+  async function loadProfile(handle, open) {
     setIsLoadingProfile(true);
-
+    setProfileLoadError("");
     try {
-      const response = await fetch("/api/crawl-userprofile", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ handle: userId.trim() }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "프로필을 가져오는데 실패했습니다.");
-      }
-
-      const data = await response.json();
-
-      if (data.success && data.profileHtml) {
-        // 유저 아이디로 파일명 변경
-        const profileFilename = `${userId.trim()}.html`;
-
-        // 함수형 업데이트로 기존 파일 유지
-        setFiles((prev) => {
-          const newFiles = { ...prev };
-
-          // 기존 프로필 HTML 파일 삭제 (수동 로드: 파일 + 탭 + 그룹 모두 정리)
-          const filesToRemove = removeOldHtmlFiles(newFiles, 'profile', profileFilename, currentUserId);
-          filesToRemove.forEach(key => {
-            // 탭에서도 제거
-            setOpenTabs((prev) => prev.filter((tab) => tab !== key));
-            // 그룹에서도 제거
-            setEditorGroups((groups) =>
-              groups.map((group) => ({
-                ...group,
-                tabs: group.tabs.filter((tab) => tab !== key),
-                activeTab:
-                  group.activeTab === key
-                    ? group.tabs.find((t) => t !== key) || null
-                    : group.activeTab,
-              }))
-            );
-            delete newFiles[key];
-          });
-
-          newFiles[profileFilename] = data.profileHtml;
-
-          return newFiles;
-        });
-        setCurrentUserId(userId.trim());
-        
-        // 프로필 가져오기 성공 시에만 유저 아이디 저장
-        saveUserId(userId.trim());
-        
-        // 프로필 정보 저장
-        if (data.profileInfo) {
-          saveProfileInfo(data.profileInfo);
-        }
-
-        // 프로필 파일 열기
-        if (!openTabs.includes(profileFilename)) {
-          setOpenTabs([...openTabs, profileFilename]);
-        }
-
-        setEditorGroups((groups) =>
-          groups.map((group) => {
-            if (group.id === activeGroupId) {
-              const newTabs = group.tabs.includes(profileFilename)
-                ? group.tabs
-                : [...group.tabs, profileFilename];
-              return { ...group, tabs: newTabs, activeTab: profileFilename };
-            }
-            return group;
-          })
-        );
-
-        setCurrentFile(profileFilename);
-
-        alert(`프로필 정보를 가져왔습니다! (solved.ac 제공)`);
-      } else {
-        throw new Error("프로필 정보를 가져올 수 없습니다.");
-      }
+      const { profileInfo: data, profileHtml } = await fetchWorkspaceData("crawl-userprofile", { handle });
+      const filename = `${data.handle.replace(/[<>:"/\\|?*]/g, "_")}.html`;
+      const previousFilename = profileInfo?.filename || (currentUserId && `${currentUserId}.html`) || "profile.html";
+      const record = { ...data, filename, previewHtml: profileHtml };
+      installPreview({ filename, html: profileHtml, previousFilename, open });
+      setCurrentUserId(data.handle);
+      setUserId(data.handle);
+      setProfileInfo(record);
+      saveUserId(data.handle);
+      saveProfileInfo(record);
     } catch (error) {
-      console.error("프로필 갱신 오류:", error);
-      alert("프로필 정보를 가져올 수 없습니다. 아이디를 확인하세요.");
+      setProfileLoadError(error.name === "TimeoutError" ? "solved.ac 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);
     } finally {
       setIsLoadingProfile(false);
     }
+  }
+
+  useEffect(() => {
+    if (!isInitialized || restoredWorkspace.current) return;
+    restoredWorkspace.current = true;
+    if (currentProblemNumber) {
+      if (problemInfo?.previewHtml) {
+        const filename = problemInfo.filename || problemFilename(problemInfo);
+        setFiles(previous => ({ ...previous, [filename]: problemInfo.previewHtml }));
+      } else {
+        // 복원 요청은 초기화 완료 후 한 번만 시작합니다.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        loadProblem(currentProblemNumber, false);
+      }
+    }
+    if (currentUserId) {
+      if (profileInfo?.previewHtml) {
+        const filename = profileInfo.filename || `${currentUserId}.html`;
+        setFiles(previous => ({ ...previous, [filename]: profileInfo.previewHtml }));
+      } else {
+        loadProfile(currentUserId, false);
+      }
+    }
+  });
+
+  const handleLoadProblem = () => {
+    const id = problemNumber.trim();
+    if (id && !isLoadingProblem) return loadProblem(id, true);
+  };
+  const handleLoadProfile = () => {
+    const handle = userId.trim();
+    if (handle && !isLoadingProfile) return loadProfile(handle, true);
   };
 
-  const handleSubmitToBOJ = async () => {
-    if (!currentProblemNumber.trim()) {
-      alert("문제 번호를 입력하세요.");
+  const handleCopyCode = async () => {
+    const filename = isCodeFile(activeFile) ? activeFile : lastCodeFile.current;
+    const code = files[filename];
+    setCopyFallback(null);
+    if (!code?.trim()) {
+      setCopyMessage("복사할 코드 파일을 열어주세요.");
       return;
     }
-
-    const activeGroup = editorGroups.find((g) => g.id === activeGroupId);
-    if (!activeGroup || !activeGroup.activeTab) {
-      alert("코드를 작성해주세요.");
-      return;
-    }
-    const editorKey = `${activeGroupId}-${activeGroup.activeTab}`;
-    const activeEditor = editorRefs.current[editorKey] || editorRefs.current[activeGroupId];
-    if (!activeEditor) {
-      alert("코드를 작성해주세요.");
-      return;
-    }
-
-    const code = activeEditor.getValue();
-    if (!code.trim()) {
-      alert("복사할 코드 파일 탭을 열어주세요.");
-      return;
-    }
-
-    setIsSubmitting(true);
-
     try {
       await navigator.clipboard.writeText(code);
-
-      alert(
-        `코드가 클립보드에 복사되었습니다!\n\n확인 버튼을 누르면 백준 제출 페이지로 이동합니다.\n코드 입력란에 Ctrl+V로 붙여넣으세요.`
-      );
-
-      const problemUrl = `https://www.acmicpc.net/submit/${currentProblemNumber}`;
-      window.open(problemUrl, "_blank");
-
-      setIsSubmitting(false);
-    } catch (error) {
-      console.error("클립보드 복사 실패:", error);
-
-      const problemUrl = `https://www.acmicpc.net/submit/${currentProblemNumber}`;
-
-      alert(
-        `클립보드 복사에 실패했습니다.\n\n확인 버튼을 누르면 코드가 표시된 새 창과 백준 제출 페이지가 열립니다.`
-      );
-
-      const root = document.documentElement;
-      const bgPrimary = getComputedStyle(root)
-        .getPropertyValue("--color-bg-main")
-        .trim();
-      const bgSecondary = getComputedStyle(root)
-        .getPropertyValue("--color-bg-sidebar")
-        .trim();
-      const bgTertiary = getComputedStyle(root)
-        .getPropertyValue("--color-bg-header")
-        .trim();
-      const textPrimary = getComputedStyle(root)
-        .getPropertyValue("--color-text-primary")
-        .trim();
-      const fileSpecialColor = getComputedStyle(root)
-        .getPropertyValue("--color-accent-file")
-        .trim();
-
-      const codeWindow = window.open("", "_blank");
-      codeWindow.document.write(`
-        <html>
-          <head>
-            <title>백준 제출용 코드 - 문제 ${currentProblemNumber}</title>
-            <style>
-              body { 
-                font-family: monospace; 
-                padding: 20px; 
-                background: ${bgPrimary}; 
-                color: ${textPrimary};
-              }
-              pre { 
-                background: ${bgSecondary}; 
-                padding: 15px; 
-                border-radius: 5px;
-                white-space: pre-wrap;
-                word-wrap: break-word;
-              }
-              .info {
-                margin-bottom: 20px;
-                padding: 10px;
-                background: ${bgTertiary};
-                border-radius: 5px;
-              }
-              a {
-                color: ${fileSpecialColor};
-                text-decoration: none;
-              }
-              a:hover {
-                text-decoration: underline;
-              }
-            </style>
-          </head>
-          <body>
-            <div class="info">
-              <h2>백준 문제 ${currentProblemNumber} 제출용 코드</h2>
-              <p>아래 코드를 복사하여 <a href="${problemUrl}" target="_blank">백준 제출 페이지</a>에 붙여넣으세요.</p>
-            </div>
-            <pre>${escapeHtml(code)}</pre>
-            <div class="info">
-              <button onclick="navigator.clipboard.writeText(\`${code
-                .replace(/`/g, "\\`")
-                .replace(/\$/g, "\\$")}\`)">코드 복사</button>
-            </div>
-          </body>
-        </html>
-      `);
-
-      window.open(problemUrl, "_blank");
-
-      setIsSubmitting(false);
+      setCopyMessage(`${filename} 코드를 복사했습니다.`);
+    } catch {
+      setCopyFallback(code);
+      setCopyMessage("코드를 선택해 직접 복사해 주세요.");
     }
   };
 
+  function prepareExampleHint(example) {
+    if (String(problemInfo?.problemId) !== example.problemId) return;
+    setExampleHint(example);
+    handleOpenFile("옜다정답.ai");
+    setMobileView("code");
+  }
 
-  /**
-   * 테마 토글 함수 (dark ↔ light)
-   * Custom 상태에서는 마지막으로 알려진 테마로 복원
-   */
   const handleThemeToggle = () => {
-    let nextMode;
-    
-    if (themeMode === 'custom') {
-      // Custom 상태에서는 마지막으로 알려진 테마로 복원
-      nextMode = lastKnownTheme === 'light' ? 'light' : 'dark';
-    } else if (themeMode === 'dark') {
-      nextMode = 'light';
-    } else {
-      nextMode = 'dark';
-    }
-
-    setThemeMode(nextMode);
-    saveThemeMode(nextMode);
-    setLastKnownTheme(nextMode);
-    saveLastKnownTheme(nextMode);
-
-    // dark 또는 light로 전환 시 해당 스켈레톤 코드로 style.css 업데이트
-    const newTheme = themeTemplates[nextMode];
-    updateFile("style.css", newTheme);
-    applyCSSVariables(newTheme);
-
-    // 에디터에 반영
-    const styleCssGroup = editorGroups.find((g) => g.activeTab === "style.css");
-    if (styleCssGroup) {
-      const editorKey = `${styleCssGroup.id}-style.css`;
-      const editor = editorRefs.current[editorKey] || editorRefs.current[styleCssGroup.id];
-      if (editor) {
-        editor.setValue(newTheme);
-      }
-    }
-  };
-
-  const handleResetTheme = () => {
-    // 항상 Dark 테마로 리셋
-    const defaultTheme = themeTemplates.dark;
-    updateFile("style.css", defaultTheme);
-    applyCSSVariables(defaultTheme);
-    setThemeMode('dark');
-    saveThemeMode('dark');
-    setLastKnownTheme('dark');
-    saveLastKnownTheme('dark');
-
-    const styleCssGroup = editorGroups.find((g) => g.activeTab === "style.css");
-    if (styleCssGroup) {
-      const editorKey = `${styleCssGroup.id}-style.css`;
-      const editor = editorRefs.current[editorKey] || editorRefs.current[styleCssGroup.id];
-      if (editor) {
-        editor.setValue(defaultTheme);
-      }
-    }
+    const nextMode = themeMode === 'custom' ? loadLastKnownTheme() : themeMode === 'dark' ? 'light' : 'dark';
+    updateFile("style.css", themeTemplates[nextMode] || themeTemplates.dark);
   };
 
   const handleTabClick = (filename, groupId) => {
@@ -1447,7 +863,7 @@ export default function Home() {
   };
 
   const handleTabDoubleClick = (filename) => {
-    if (filename && filename.endsWith(".html") && currentUserId && filename === `${currentUserId}.html`) {
+    if (filename && filename.endsWith(".html") && currentUserId && filename === (profileInfo?.filename || `${currentUserId}.html`)) {
       setProfileHtmlViewMode(!profileHtmlViewMode);
     } else if (filename && filename.endsWith(".html")) {
       setProblemHtmlViewMode(!problemHtmlViewMode);
@@ -1463,38 +879,22 @@ export default function Home() {
     document.body.style.userSelect = "none";
   };
 
-  const activeGroup = editorGroups.find((g) => g.id === activeGroupId);
+  const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
   const activeFile = activeGroup?.activeTab || currentFile;
-  const language = getLanguageFromFile(activeFile);
+  const language = getLanguageFromFile(activeFile || "");
+  useEffect(() => {
+    if (runnableLanguages.includes(language)) lastCodeFile.current = activeFile;
+  }, [activeFile, language]);
+  const clearExampleHint = useCallback(() => setExampleHint(null), []);
 
-  // 모바일 화면일 때 안내 문구만 표시
-  if (isMobile) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: "100%",
-          height: "100vh",
-          backgroundColor: "var(--color-bg-main)",
-          color: "var(--color-text-primary)",
-          fontSize: "16px",
-          textAlign: "center",
-          padding: "20px",
-        }}
-      >
-        <div>
-          KS Code Editor는 모바일을 지원하지 않습니다.
-          <br />
-          데스크탑을 이용해주세요.
-        </div>
-      </div>
-    );
+  function openMobileCode() {
+    if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile.current);
+    setMobileView("code");
   }
 
+
   return (
-    <div
+    <div className="workspace" data-mobile-view={mobileView}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -1514,18 +914,44 @@ export default function Home() {
         problemNumber={problemNumber}
         onProblemNumberChange={setProblemNumber}
         onLoadProblem={handleLoadProblem}
-        onSubmitToBOJ={handleSubmitToBOJ}
+        onCopyCode={handleCopyCode}
+        codeAvailable={Object.entries(files).some(([file, content]) => isCodeFile(file) && content.trim())}
         isLoadingProblem={isLoadingProblem}
-        isSubmitting={isSubmitting}
         currentProblemNumber={currentProblemNumber}
         userId={userId}
         onUserIdChange={setUserId}
         onLoadProfile={handleLoadProfile}
         isLoadingProfile={isLoadingProfile}
-        currentUserId={currentUserId}
       />
+      {(problemLoadError || profileLoadError) && (
+        <div className="workspace-notices" role="status">
+          {problemLoadError && <p>{problemLoadError}</p>}
+          {profileLoadError && <p>{profileLoadError}</p>}
+        </div>
+      )}
 
-      <div
+      {copyMessage && (
+        <div className="workspace-notices" role="status">
+          <p>{copyMessage} <button type="button" onClick={() => { setCopyMessage(""); setCopyFallback(null); }}>닫기</button></p>
+          {copyFallback !== null && <textarea aria-label="복사할 코드" readOnly value={copyFallback} onFocus={event => event.target.select()} />}
+        </div>
+      )}
+      <nav className="workspace-mobile-nav" aria-label="작업공간">
+        <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
+        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && activeFile !== "옜다정답.ai"}>코드</button>
+        <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
+        <button type="button" onClick={() => { handleOpenFile("옜다정답.ai"); setMobileView("code"); }}
+          aria-pressed={mobileView === "code" && activeFile === "옜다정답.ai"}>힌트</button>
+      </nav>
+      {isMobile && mobileView === "problem" && (
+        <section className="workspace-mobile-problem" aria-label="백준 문제">
+          {problemInfo?.previewHtml ? (
+            <ProblemViewer html={problemInfo.previewHtml} css={files["style.css"]} problemNumber={currentProblemNumber} themeMode={themeMode} />
+          ) : <p>위에서 백준 문제 번호를 입력하고 문제를 가져오세요.</p>}
+        </section>
+      )}
+
+      <div className="workspace-body"
         style={{
           display: "flex",
           flex: 1,
@@ -1534,7 +960,7 @@ export default function Home() {
           minHeight: 0,
         }}
       >
-        <div
+        <div className="workspace-sidebar"
           style={{
             width: "200px",
             minWidth: "200px",
@@ -1580,7 +1006,13 @@ export default function Home() {
             overflow: "hidden",
           }}
         >
-          <div
+          <label className="workspace-mobile-file">
+            파일 <select value={activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
+              {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
+              {Object.keys(files).map(file => <option key={file}>{file}</option>)}
+            </select>
+          </label>
+          <div className="workspace-editor-row"
             style={{
               display: "flex",
               flexDirection: "row",
@@ -1602,6 +1034,10 @@ export default function Home() {
                 <EditorGroup
                   currentUserId={currentUserId}
                   currentProblemNumber={currentProblemNumber}
+                  problemInfo={problemInfo}
+                  profileInfo={profileInfo}
+                  exampleHint={exampleHint}
+                  onExampleAttached={clearExampleHint}
                   currentThemeMode={themeMode}
                   group={group}
                   files={files}
@@ -1654,11 +1090,14 @@ export default function Home() {
             }}
           >
             <OutputPanel
-              output={output}
-              isRunning={isRunning}
+              result={execution}
+              runPhase={runPhase}
               onRunCode={handleRunCode}
               onCollapseChange={handleTerminalCollapse}
-              outputStatus={outputStatus}
+              onStopCode={handleStopCode}
+              samples={problemInfo?.sampleInputs}
+              onApplySample={sample => updateFile("input.txt", sample)}
+              onAskHint={String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
             />
           </div>
         </div>

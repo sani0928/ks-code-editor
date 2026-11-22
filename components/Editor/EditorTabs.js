@@ -1,115 +1,52 @@
 'use client';
 
-import { useRef } from 'react';
 import { useDrag } from 'react-dnd';
 
-const ItemTypes = {
-  TAB: 'tab',
-};
+export const editorTabId = (groupId, filename) => `tab-${groupId}-${encodeURIComponent(filename)}`;
 
-/**
- * 드래그 가능한 탭 컴포넌트
- */
-export default function DraggableTab({ 
-  filename, 
-  groupId, 
-  isActive, 
-  onClose, 
-  onClick, 
-  onDoubleClick 
-}) {
+export default function DraggableTab({ filename, groupId, isActive, onClose, onClick, onDoubleClick }) {
   const [{ isDragging }, drag] = useDrag({
-    type: ItemTypes.TAB,
+    type: 'tab',
     item: { filename, groupId, type: 'tab' },
-    collect: (monitor) => ({
-      isDragging: monitor.isDragging(),
-    }),
-    canDrag: () => {
-      return clickTimeoutRef.current === null;
-    },
+    collect: monitor => ({ isDragging: monitor.isDragging() }),
   });
+  const id = editorTabId(groupId, filename);
 
-  const clickTimeoutRef = useRef(null);
-
-  const handleClick = (e) => {
-    if (clickTimeoutRef.current) {
-      clearTimeout(clickTimeoutRef.current);
-      clickTimeoutRef.current = null;
-      if (onDoubleClick) {
-        e.preventDefault();
-        e.stopPropagation();
-        onDoubleClick();
-      }
-    } else {
-      clickTimeoutRef.current = setTimeout(() => {
-        onClick();
-        clickTimeoutRef.current = null;
-      }, 300);
+  function close(event) {
+    const list = event.currentTarget.closest('[role="tablist"]');
+    onClose(event);
+    if (event.type === 'keydown' || event.detail === 0) {
+      requestAnimationFrame(() => {
+        (list?.querySelector('[aria-selected="true"]') || document.querySelector('.workspace-editor-group[data-active="true"] [aria-selected="true"]'))?.focus();
+      });
     }
-  };
+  }
+
+  function navigate(event) {
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      close(event);
+      return;
+    }
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    const tabs = [...event.currentTarget.closest('[role="tablist"]').querySelectorAll('[role="tab"]')];
+    const index = tabs.indexOf(event.currentTarget);
+    const target = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[target]?.focus();
+    tabs[target]?.click();
+  }
 
   return (
-    <div
-      ref={drag}
-      style={{
-        height: '35px',
-        padding: '0 15px',
-        display: 'flex',
-        alignItems: 'center',
-        backgroundColor: isActive ? 'var(--color-tab-active-bg)' : 'var(--color-bg-tab)',
-        borderRight: '1px solid var(--color-border-default)',
-        cursor: 'pointer',
-        fontSize: '13px',
-        color: isActive ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-        whiteSpace: 'nowrap',
-        position: 'relative',
-        opacity: isDragging ? 0.5 : 1,
-      }}
-      onClick={handleClick}
-      onMouseEnter={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.backgroundColor = 'var(--color-tab-hover-bg)';
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!isActive) {
-          e.currentTarget.style.backgroundColor = 'var(--color-bg-tab)';
-        }
-      }}
-    >
-      <span>{filename}</span>
-      <span
-        style={{
-          marginLeft: '8px',
-          width: '16px',
-          height: '16px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: '5px',
-          pointerEvents: 'auto',
-          cursor: 'pointer'
-        }}
-        onClick={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          onClose(e);
-        }}
-        onMouseDown={(e) => {
-          e.stopPropagation();
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.backgroundColor = 'var(--color-tab-close-hover-bg)';
-          e.currentTarget.style.color = 'var(--color-tab-close-hover-text)';
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.backgroundColor = 'transparent';
-          e.currentTarget.style.color = 'inherit';
-        }}
-      >
-        ×
-      </span>
+    <div ref={drag} className="workspace-tab" data-active={isActive} style={{ opacity: isDragging ? .5 : 1 }}>
+      <button type="button" role="tab" id={id} aria-controls={`${id}-panel`} aria-selected={isActive}
+        tabIndex={isActive ? 0 : -1} onClick={onClick} onDoubleClick={onDoubleClick} onKeyDown={navigate}>
+        {filename}
+      </button>
+      <button className="workspace-tab-close" type="button" aria-label={`${filename} 닫기`}
+        tabIndex={isActive ? 0 : -1} onClick={close}>×</button>
     </div>
   );
 }
-

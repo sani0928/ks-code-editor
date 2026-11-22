@@ -1,168 +1,88 @@
-/**
- * 코드 실행 API 라우트 (Piston API 사용)
- * C++, C, Java, JavaScript 코드 실행을 지원합니다.
- */
+const languages = {
+  cpp: { filename: 'main.cpp', version: '10.2.0' },
+  c: { filename: 'main.c', version: '10.2.0' },
+  java: { filename: 'Main.java', version: '15.0.2' },
+  javascript: { filename: 'main.js', version: '18.15.0' },
+};
 
-/**
- * JavaScript 코드를 Piston API 형식에 맞게 전처리
- * /dev/stdin을 process.stdin으로 변환
- * @param {string} code - 원본 JavaScript 코드
- * @returns {string} 처리된 JavaScript 코드
- */
-function processJavaScriptCode(code) {
-  // /dev/stdin을 0 (stdin file descriptor)로 변환
-  // require('fs').readFileSync('/dev/stdin') -> require('fs').readFileSync(0, 'utf-8')
-  return code.replace(
-    /require\(['"]fs['"]\)\.readFileSync\(['"]\/dev\/stdin['"]\)/g,
-    "require('fs').readFileSync(0, 'utf-8')"
-  );
+function failed(stage) {
+  return stage && (stage.status || stage.signal || (stage.code != null && stage.code !== 0));
 }
 
-/**
- * Java 코드를 Piston API 형식에 맞게 전처리
- * @param {string} code - 원본 Java 코드
- * @returns {string} 처리된 Java 코드
- */
-function processJavaCode(code) {
-  // Main 클래스가 있는지 확인
-  const hasMainClass = /public\s+class\s+Main\b/.test(code);
-  
-  if (hasMainClass) {
-    return code;
+function executionResult({ compile, run, version }) {
+  const compileFailed = failed(compile);
+  const stage = compileFailed ? compile : run;
+  if (!stage || (!Number.isInteger(stage.code) && !stage.status && !stage.signal)) {
+    return { status: 'service_error', message: '실행 서비스 응답이 올바르지 않습니다.' };
   }
-  
-  // 이미 다른 클래스가 있는지 확인
-  const classMatch = code.match(/public\s+class\s+(\w+)/);
-  if (classMatch && classMatch[1] !== 'Main') {
-    // 클래스 이름을 Main으로 변경
-    return code.replace(/public\s+class\s+(\w+)/, 'public class Main');
-  }
-  
-  if (!classMatch) {
-    // 클래스가 없으면 Main 클래스로 감싸기
-    // main 메서드가 있는지 확인
-    if (code.includes('public static void main')) {
-      return `public class Main {\n${code}\n}`;
-    } else {
-      // main 메서드가 없으면 추가
-      return `public class Main {\n    public static void main(String[] args) {\n${code}\n    }\n}`;
-    }
-  }
-  
-  return code;
+
+  let status = 'success';
+  if (stage.status === 'TO') status = 'timeout';
+  else if (stage.status === 'XX') status = 'service_error';
+  else if (compileFailed) status = 'compile_error';
+  else if (failed(run)) status = 'runtime_error';
+
+  return {
+    status,
+    version,
+    stdout: run?.stdout ?? '',
+    stderr: run?.stderr ?? '',
+    compilerOutput: [compile?.stdout, compile?.stderr].filter(Boolean).join('\n'),
+    exitCode: stage.code ?? null,
+    message: stage.message || (stage.signal ? `종료 신호 ${stage.signal}` : undefined),
+  };
 }
 
 export async function POST(request) {
+  if (Number(request.headers.get('content-length')) > 450000) {
+    return Response.json({ status: 'service_error', message: '실행 요청이 너무 큽니다.' }, { status: 413 });
+  }
+  const { language, code, inputText = '' } = await request.json().catch(() => ({})) ?? {};
+  const config = typeof language === 'string' && Object.hasOwn(languages, language) ? languages[language] : null;
+  if (!config || typeof code !== 'string' || !code.trim() || typeof inputText !== 'string') {
+    return Response.json({ status: 'service_error', message: '실행할 언어와 코드를 확인하세요.' }, { status: 400 });
+  }
+  if (code.length > 100000 || inputText.length > 100000) {
+    return Response.json({ status: 'service_error', message: '코드 또는 입력이 너무 깁니다.' }, { status: 413 });
+  }
+
+  const token = process.env.PISTON_API_TOKEN;
+  const url = process.env.PISTON_EXECUTE_URL || (token && 'https://emkc.org/api/v2/piston/execute');
+  if (!url) {
+    return Response.json({
+      status: 'service_error',
+      message: '이 서버에 원격 실행 서비스가 설정되지 않았습니다. Python은 브라우저에서 실행할 수 있습니다.',
+    }, { status: 503 });
+  }
+
+  const content = language === 'javascript'
+    ? code.replace(/require\(['"]fs['"]\)\.readFileSync\(['"]\/dev\/stdin['"]\)/g, "require('fs').readFileSync(0)")
+    : code;
   try {
-    const { language, code, inputText } = await request.json();
-
-    if (!language || !code) {
-      return Response.json(
-        { error: 'Language and code are required' },
-        { status: 400 }
-      );
-    }
-
-    // Piston API 언어 매핑
-    const languageMap = {
-      'cpp': { name: 'cpp', version: '10.2.0', filename: 'main.cpp' },
-      'c': { name: 'c', version: '10.2.0', filename: 'main.c' },
-      'java': { name: 'java', version: '15.0.2', filename: 'Main.java' },
-      'javascript': { name: 'javascript', version: '18.15.0', filename: 'main.js' },
-    };
-
-    const langConfig = languageMap[language];
-    if (!langConfig) {
-      return Response.json(
-        { error: `Unsupported language: ${language}` },
-        { status: 400 }
-      );
-    }
-
-    // 언어별 코드 전처리
-    let processedCode = code;
-    if (language === 'java') {
-      processedCode = processJavaCode(code);
-    } else if (language === 'javascript') {
-      processedCode = processJavaScriptCode(code);
-    }
-
-    // Piston API 요청
-    const pistonResponse = await fetch('https://emkc.org/api/v2/piston/execute', {
+    const response = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(18000)]),
+      redirect: 'error',
       body: JSON.stringify({
-        language: langConfig.name,
-        version: langConfig.version,
-        files: [
-          {
-            name: langConfig.filename,
-            content: processedCode,
-          },
-        ],
-        stdin: inputText || '',
-        args: [],
+        language,
+        version: process.env[`PISTON_${language.toUpperCase()}_VERSION`] || config.version,
+        files: [{ name: config.filename, content }],
+        stdin: inputText,
         compile_timeout: 10000,
         run_timeout: 5000,
       }),
     });
-
-    if (!pistonResponse.ok) {
-      const errorData = await pistonResponse.json().catch(() => ({}));
-      throw new Error(
-        errorData.message || `Piston API error: ${pistonResponse.status}`
-      );
+    if (!response.ok) {
+      return Response.json({ status: 'service_error', message: `실행 서비스가 요청을 처리하지 못했습니다 (HTTP ${response.status}).` }, { status: 502 });
     }
-
-    const result = await pistonResponse.json();
-
-    // 결과 처리
-    let output = '';
-    let hasError = false;
-
-    if (result.compile && result.compile.stderr) {
-      output += result.compile.stderr;
-      hasError = true;
-    }
-
-    if (result.run) {
-      if (result.run.stderr) {
-        output += result.run.stderr;
-        hasError = true;
-      }
-      if (result.run.stdout) {
-        output += result.run.stdout;
-      }
-    }
-
-    // 실행 시간 초과 또는 메모리 초과 체크
-    if (result.run && result.run.signal) {
-      if (result.run.signal === 'SIGKILL') {
-        output = '실행 시간 초과 또는 메모리 초과';
-        hasError = true;
-      } else {
-        output = `프로그램이 종료되었습니다 (신호: ${result.run.signal})`;
-        hasError = true;
-      }
-    }
-
-    return Response.json({
-      success: true,
-      output: output || '코드가 실행되었습니다. (출력 없음)',
-      hasError,
-      exitCode: result.run?.code || 0,
-    });
+    const result = executionResult(await response.json());
+    return Response.json(result, { status: result.status === 'service_error' ? 502 : 200 });
   } catch (error) {
-    console.error('Code execution error:', error);
-    return Response.json(
-      {
-        success: false,
-        error: error.message || '코드 실행 중 오류가 발생했습니다.',
-      },
-      { status: 500 }
-    );
+    const timedOut = error.name === 'TimeoutError';
+    return Response.json({
+      status: 'service_error',
+      message: timedOut ? '실행 서비스의 응답 시간이 초과되었습니다.' : '실행 서비스에 연결하지 못했습니다.',
+    }, { status: timedOut ? 504 : 502 });
   }
 }
-

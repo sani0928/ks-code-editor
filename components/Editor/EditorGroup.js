@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { useDrop } from 'react-dnd';
 import MonacoEditor from './MonacoEditor';
-import EditorTabs from './EditorTabs';
+import EditorTabs, { editorTabId } from './EditorTabs';
 import ProblemViewer from '../viewers/ProblemViewer';
 import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
@@ -33,6 +33,10 @@ export default function EditorGroup({
   problemHtmlViewMode,
   profileHtmlViewMode,
   currentUserId,
+  problemInfo,
+  profileInfo,
+  exampleHint,
+  onExampleAttached,
   currentProblemNumber,
   currentThemeMode,
   isNewGroupDropZoneVisible = false,
@@ -131,16 +135,9 @@ export default function EditorGroup({
     }),
   });
 
-  // isOver가 false가 되면 hoverIndex 초기화 (다른 그룹으로 이동했을 때)
-  useEffect(() => {
-    if (!isOver && hoverIndex !== null) {
-      setHoverIndex(null);
-    }
-  }, [isOver, hoverIndex]);
-
   const activeFile = group.activeTab;
   const language = activeFile ? getLanguageFromFile(activeFile) : 'plaintext';
-  const isProfileHtml = currentUserId && activeFile === `${currentUserId}.html`;
+  const isProfileHtml = currentUserId && activeFile === (profileInfo?.filename || `${currentUserId}.html`);
   const isChatbot = activeFile === '옜다정답.ai';
   const isProblemHtml = activeFile && 
     !isProfileHtml &&
@@ -152,6 +149,8 @@ export default function EditorGroup({
   return (
     <div
       ref={drop}
+      className="workspace-editor-group"
+      data-active={isActive}
       style={{
         width: group.width,
         minWidth: '200px',
@@ -172,6 +171,8 @@ export default function EditorGroup({
           drop(node);
         }}
         className="tab-bar-container"
+        role="tablist"
+        aria-label={`편집기 그룹 ${group.id + 1} 탭`}
         style={{
           height: '35px',
           backgroundColor: 'var(--color-bg-tab)',
@@ -188,9 +189,9 @@ export default function EditorGroup({
             (filename && filename.endsWith('.html') && files[filename] && 
              (files[filename].includes('<!DOCTYPE html>') || files[filename].includes('<html')));
           
-          const showIndicator = hoverIndex === index;
+          const showIndicator = isOver && hoverIndex === index;
           const isLastTab = index === group.tabs.length - 1;
-          const showIndicatorAfter = isLastTab && hoverIndex === group.tabs.length;
+          const showIndicatorAfter = isOver && isLastTab && hoverIndex === group.tabs.length;
           
           return (
             <div key={filename} style={{ position: 'relative' }}>
@@ -235,6 +236,13 @@ export default function EditorGroup({
         })}
       </div>
 
+      {(isProblemHtml || isProfileHtml) && (
+        <div className="workspace-preview-controls">
+          <button type="button" onClick={() => onTabDoubleClick(activeFile)}>
+            {(isProfileHtml ? profileHtmlViewMode : problemHtmlViewMode) ? 'HTML 소스 보기' : '미리보기'}
+          </button>
+        </div>
+      )}
       {/* 에디터 영역 */}
       <div 
         style={{
@@ -266,7 +274,7 @@ export default function EditorGroup({
           group.tabs.map((filename) => {
             const isActive = activeFile === filename;
             const fileLanguage = getLanguageFromFile(filename);
-            const fileIsProfileHtml = currentUserId && filename === `${currentUserId}.html`;
+            const fileIsProfileHtml = currentUserId && filename === (profileInfo?.filename || `${currentUserId}.html`);
             const fileIsChatbot = filename === '옜다정답.ai';
             const fileIsProblemHtml = filename && 
               !fileIsProfileHtml &&
@@ -286,15 +294,17 @@ export default function EditorGroup({
               flexDirection: 'column'
             };
 
+            const tabId = editorTabId(group.id, filename);
+            const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': tabId, style: containerStyle };
             if (fileIsChatbot) {
               return (
-                <div key={`${group.id}-${filename}-chatbot`} style={containerStyle}>
-                  <ChatbotViewer />
+                <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
+                  <ChatbotViewer key={problemInfo?.problemId || "general"} problem={problemInfo} profile={profileInfo} exampleHint={exampleHint} onExampleAttached={onExampleAttached} />
                 </div>
               );
             } else if (fileIsProfileHtml) {
               return profileHtmlViewMode ? (
-                <div key={`${group.id}-${filename}-profile`} style={containerStyle}>
+                <div key={`${group.id}-${filename}-profile`} {...panelProps}>
                   <ProfileViewer 
                     html={files[filename] || ''} 
                     css={files['style.css'] || ''}
@@ -303,19 +313,19 @@ export default function EditorGroup({
                   />
                 </div>
               ) : (
-                <div key={`${group.id}-${filename}`} style={containerStyle}>
+                <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language="html"
-                    onChange={(value) => onEditorChange(value, group.id)}
+                    onChange={(value) => onEditorChange(value, filename)}
                     onMount={(editor) => onEditorMount(editor, group.id, filename)}
                   />
                 </div>
               );
             } else if (fileIsProblemHtml) {
               return problemHtmlViewMode ? (
-                <div key={`${group.id}-${filename}-problem`} style={containerStyle}>
+                <div key={`${group.id}-${filename}-problem`} {...panelProps}>
                   <ProblemViewer 
                     html={files[filename] || ''} 
                     css={files['style.css'] || ''}
@@ -324,24 +334,24 @@ export default function EditorGroup({
                   />
                 </div>
               ) : (
-                <div key={`${group.id}-${filename}`} style={containerStyle}>
+                <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language="html"
-                    onChange={(value) => onEditorChange(value, group.id)}
+                    onChange={(value) => onEditorChange(value, filename)}
                     onMount={(editor) => onEditorMount(editor, group.id, filename)}
                   />
                 </div>
               );
             } else {
               return (
-                <div key={`${group.id}-${filename}`} style={containerStyle}>
+                <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language={fileLanguage}
-                    onChange={(value) => onEditorChange(value, group.id)}
+                    onChange={(value) => onEditorChange(value, filename)}
                     onMount={(editor) => onEditorMount(editor, group.id, filename)}
                   />
                 </div>

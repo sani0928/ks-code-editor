@@ -1,42 +1,43 @@
 import * as cheerio from 'cheerio';
 import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils';
+import { getBojLevel } from '../../../lib/solvedAc';
+
+const problemTags = new Set('p div span br hr h2 h3 h4 b i strong em u s code pre blockquote ul ol li dl dt dd table thead tbody tfoot tr th td sup sub img a figure figcaption'.split(' '));
+const problemAttributes = new Set(['alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'start']);
 
 export async function POST(request) {
   try {
-    const { problemId } = await request.json();
-
-    if (!problemId) {
-      return Response.json({ error: 'Problem ID is required' }, { status: 400 });
+    const payload = await request.json().catch(() => null);
+    const value = payload?.problemId;
+    const problemId = typeof value === 'number' || typeof value === 'string' ? String(value).trim() : '';
+    if (!/^[1-9]\d{0,8}$/.test(problemId)) {
+      return Response.json({ error: '올바른 백준 문제 번호를 입력하세요.' }, { status: 400 });
     }
 
-    // 1. solved.ac API로 티어 정보 가져오기
-    const tierResponse = await fetch(`https://solved.ac/api/v3/problem/show?problemId=${problemId}`);
-    let tier = null;
-    if (tierResponse.ok) {
-      const tierData = await tierResponse.json();
-      const level = tierData.level;
-      if (level) {
-        tier = convertTierLevel(level);
-      }
-    }
-
-    // 2. 백준 문제 페이지 크롤링
     const url = `https://www.acmicpc.net/problem/${problemId}`;
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
-      }
-    });
-
+    const [response, level] = await Promise.all([
+      fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+        },
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+      }),
+      getBojLevel(problemId, request.signal),
+    ]);
     if (!response.ok) {
-      return Response.json({ error: 'Problem not found' }, { status: 404 });
+      const notFound = response.status === 404;
+      return Response.json({
+        error: notFound ? '해당 백준 문제를 찾지 못했습니다.' : '백준 문제 서버가 응답하지 않습니다.',
+      }, { status: notFound ? 404 : 502 });
     }
-
-    const html = await response.text();
-    const $ = cheerio.load(html);
+    const tier = level == null ? null : convertTierLevel(level);
+    const $ = cheerio.load(await response.text());
 
     // 문제 정보 추출
     const title = $('#problem_title').text().trim();
+    if (!title || !$('#problem_description').length) {
+      return Response.json({ error: '백준 문제 페이지 형식을 확인할 수 없습니다.' }, { status: 502 });
+    }
     
     // 문제 통계 정보 추출
     const problemInfo = {
@@ -89,50 +90,42 @@ export async function POST(request) {
       }
     }
     
-    // 이미지 URL을 절대 경로로 변환하는 함수
-    const convertImageUrls = (html) => {
-      if (!html) return '';
-      const $html = cheerio.load(html);
-      $html('img').each((i, img) => {
-        const $img = $html(img);
-        const src = $img.attr('src') || '';
-        if (src && !src.startsWith('http')) {
-          const fullUrl = src.startsWith('/') 
-            ? `https://www.acmicpc.net${src}`
-            : `https://www.acmicpc.net/${src}`;
-          $img.attr('src', fullUrl);
+    const cleanFragment = (fragment) => {
+      const $fragment = cheerio.load(fragment, {}, false);
+      $fragment('script, style, iframe, object, embed, form, template, svg, math, link, meta').remove();
+      for (const element of $fragment('*').toArray()) {
+        const tag = element.tagName;
+        const node = $fragment(element);
+        if (!problemTags.has(tag)) {
+          node.replaceWith(node.contents());
+          continue;
         }
-      });
-      return $html.html();
+        for (const name of Object.keys(element.attribs)) {
+          const urlAttribute = tag === 'img' && name === 'src' || tag === 'a' && name === 'href';
+          if (urlAttribute) {
+            try {
+              const link = new URL(element.attribs[name], response.url || url);
+              if (link.protocol !== 'https:' && link.protocol !== 'http:') throw new Error('Unsupported URL');
+              node.attr(name, link.href);
+            } catch {
+              node.removeAttr(name);
+            }
+          } else if (!problemAttributes.has(name)) {
+            node.removeAttr(name);
+          }
+        }
+      }
+      return $fragment.html();
     };
-    
-    const problemDescriptionHtml = $('#problem_description').html() || '';
-    const inputDescriptionHtml = $('#problem_input').html() || '';
-    const outputDescriptionHtml = $('#problem_output').html() || '';
-    
-    const problemDescription = convertImageUrls(problemDescriptionHtml);
-    const inputDescription = convertImageUrls(inputDescriptionHtml);
-    const outputDescription = convertImageUrls(outputDescriptionHtml);
+    const problemDescription = cleanFragment($('#problem_description').html() || '');
+    const inputDescription = cleanFragment($('#problem_input').html() || '');
+    const outputDescription = cleanFragment($('#problem_output').html() || '');
 
     // 예제 입력/출력 추출
     const sampleInputs = [];
     const sampleOutputs = [];
 
-    // 텍스트 정리 함수: 앞뒤 공백과 빈 줄 제거
-    const cleanText = (text) => {
-      if (!text) return '';
-      // 각 줄을 분리
-      const lines = text.split('\n');
-      // 앞뒤 빈 줄 제거
-      while (lines.length > 0 && lines[0].trim() === '') {
-        lines.shift();
-      }
-      while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
-        lines.pop();
-      }
-      // 각 줄의 앞뒤 공백 제거 (내용은 유지)
-      return lines.map(line => line.trimEnd()).join('\n');
-    };
+    const cleanText = (text) => text.replace(/\r\n?/g, '\n');
 
     $('pre[id^="sample-input"]').each((i, elem) => {
       sampleInputs.push(cleanText($(elem).text()));
@@ -325,6 +318,9 @@ export async function POST(request) {
         problemDescription,
         inputDescription,
         outputDescription,
+        problemText: $('#problem_description').text().trim(),
+        inputText: $('#problem_input').text().trim(),
+        outputText: $('#problem_output').text().trim(),
         sampleInputs,
         sampleOutputs,
         statistics: problemInfo
@@ -334,8 +330,8 @@ export async function POST(request) {
   } catch (error) {
     console.error('Crawling error:', error);
     return Response.json(
-      { error: 'Failed to crawl problem', message: error.message },
-      { status: 500 }
+      { error: '백준 문제를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.' },
+      { status: 502 }
     );
   }
 }

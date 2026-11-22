@@ -63,7 +63,7 @@ export default function GroupResizer({ leftGroupId, rightGroupId, onResize }) {
     [leftGroupId, rightGroupId]
   );
 
-  const handleMouseUp = useCallback(() => {
+  const handleMouseUp = useCallback(function releaseResize() {
     if (rafRef.current) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -74,7 +74,7 @@ export default function GroupResizer({ leftGroupId, rightGroupId, onResize }) {
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("mouseup", releaseResize);
     }
   }, [handleMouseMove]);
 

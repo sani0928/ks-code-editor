@@ -1,284 +1,114 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
 import MusicPlayer from './MusicPlayer';
-import { darkenColor } from '../../lib/colorUtils';
 
-// 화면 크기 감지 훅 (768px 이상만 고려)
-const useResponsiveSize = () => {
-  const [size, setSize] = useState({
-    width: typeof window !== 'undefined' ? window.innerWidth : 1920,
-    isCompact: false
-  });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleResize = () => {
-      const width = window.innerWidth;
-      // 768px 이상에서만 동작, 768px~1024px 사이를 compact로 간주
-      setSize({
-        width,
-        isCompact: width >= 768 && width <= 1024
-      });
-    };
-
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
-  return size;
+const statusLabels = {
+  success: '실행 완료',
+  compile_error: '컴파일 오류',
+  runtime_error: '실행 오류',
+  timeout: '시간 초과',
+  service_error: '실행 환경 오류',
+  cancelled: '실행 중지됨',
 };
 
-/**
- * 출력 패널 컴포넌트
- */
-export default function OutputPanel({ 
-  output, 
-  isRunning, 
-  onRunCode,
-  onCollapseChange,
-  outputStatus
-}) {
+export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, onCollapseChange, samples, onApplySample, onAskHint }) {
   const [currentTime, setCurrentTime] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const outputRef = useRef(null);
-  const { isCompact } = useResponsiveSize();
-
-  // 버튼 색상 결정
-  const getButtonColor = () => {
-    if (isRunning) return 'var(--color-accent-primary)'; // 실행 중일 때는 기본 색상
-    if (outputStatus === 'success') return '#27ae60'; // 진한 초록색 (성공)
-    if (outputStatus === 'error') return '#c0392b'; // 진한 빨간색 (에러)
-    return 'var(--color-accent-primary)'; // 기본 색상
-  };
-
-  // 접기/펼치기 토글
-  const handleToggleCollapse = () => {
-    const newCollapsed = !isCollapsed;
-    setIsCollapsed(newCollapsed);
-    if (onCollapseChange) {
-      onCollapseChange(newCollapsed);
-    }
-  };
+  const [copyStatus, setCopyStatus] = useState('');
+  const [sampleStatus, setSampleStatus] = useState('');
+  const canCopy = Boolean(result?.stdout || result?.stderr || result?.compilerOutput);
+  const statusLabel = runPhase || statusLabels[result?.status];
+  const resultStatus = runPhase ? 'idle' : result?.status;
 
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      const hours = String(now.getHours()).padStart(2, '0');
-      const minutes = String(now.getMinutes()).padStart(2, '0');
-      const seconds = String(now.getSeconds()).padStart(2, '0');
-      setCurrentTime(`${hours}:${minutes}:${seconds}`);
-    };
-
+    const updateTime = () => setCurrentTime(new Date().toLocaleTimeString('ko-KR', { hour12: false }));
     updateTime();
     const interval = setInterval(updateTime, 1000);
-
     return () => clearInterval(interval);
   }, []);
 
-  // 출력이 업데이트될 때마다 스크롤을 맨 아래로 이동
-  useEffect(() => {
-    if (outputRef.current) {
-      outputRef.current.scrollTop = outputRef.current.scrollHeight;
-    }
-  }, [output]);
-
-  // 출력 결과 복사 함수
-  const handleCopy = async () => {
-    if (!output) return;
-    
+  async function copyOutput() {
     try {
-      // HTML 태그 제거하고 순수 텍스트만 추출
-      const tempDiv = document.createElement('div');
-      tempDiv.innerHTML = output;
-      const textContent = tempDiv.textContent || tempDiv.innerText || '';
-      
-      await navigator.clipboard.writeText(textContent);
-      
-      // 복사 성공 피드백 (선택사항)
-      const copyButton = document.querySelector('[data-copy-button]');
-      if (copyButton) {
-        const originalColor = copyButton.style.color;
-        copyButton.style.color = 'var(--color-accent-primary)';
-        setTimeout(() => {
-          copyButton.style.color = originalColor;
-        }, 500);
-      }
-    } catch (error) {
-      console.error('복사 실패:', error);
+      await navigator.clipboard.writeText(result.stdout || [result.compilerOutput, result.stderr].filter(Boolean).join('\n'));
+      setCopyStatus('복사했습니다.');
+    } catch {
+      setCopyStatus('출력을 선택해 직접 복사해 주세요.');
     }
-  };
+  }
+
+  function runOrStop() {
+    setCopyStatus('');
+    if (runPhase) {
+      onStopCode();
+      return;
+    }
+    if (isCollapsed) {
+      setIsCollapsed(false);
+      onCollapseChange?.(false);
+    }
+    onRunCode();
+  }
 
   return (
-    <div style={{
-      height: '100%',
-      display: 'flex',
-      flexDirection: 'column',
-      backgroundColor: 'var(--color-bg-main)',
-      borderTop: '1px solid var(--color-border-default)',
-      minHeight: 0,
-      overflow: 'hidden'
-    }}>
-      <div 
-        style={{
-          height: '30px',
-          backgroundColor: 'var(--color-bg-header)',
-          display: 'flex',
-          alignItems: 'center',
-          padding: isCompact ? '0 6px' : '0 10px',
-          borderBottom: '1px solid var(--color-border-default)',
-          fontSize: isCompact ? '11px' : '12px',
-          color: 'var(--color-text-primary)',
-          gap: isCompact ? '6px' : '12px',
-          userSelect: 'none',
-          WebkitUserSelect: 'none',
-          MozUserSelect: 'none',
-          msUserSelect: 'none',
-          overflowX: 'auto',
-          overflowY: 'hidden',
-          minWidth: 0
-        }}
-        onDragStart={(e) => e.preventDefault()}
-      >
-        <div style={{
-          padding: isCompact ? '4px 6px' : '4px 8px',
-          borderRadius: '5px',
-          fontWeight: 500,
-          backgroundColor: 'var(--color-bg-header)',
-          flexShrink: 0,
-          fontSize: isCompact ? '10px' : '12px',
-        }}>
-          OUTPUT
-        </div>
-        <button
-          data-copy-button
-          onClick={handleCopy}
-          disabled={!output}
-          style={{
-            padding: isCompact ? '4px 6px' : '4px 8px',
-            backgroundColor: 'transparent',
-            color: output ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-            border: 'none',
-            borderRadius: '5px',
-            cursor: output ? 'pointer' : 'default',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: isCompact ? '12px' : '14px',
-            opacity: output ? 1 : 0.3,
-            transition: 'color 0.2s',
-            flexShrink: 0
-          }}
-          title="출력 복사"
-        >
+    <section className="execution-panel" aria-label="실행 결과">
+      <div className="execution-toolbar">
+        <strong>OUTPUT</strong>
+        <button type="button" onClick={runOrStop} className="execution-run">
+          {runPhase ? '중지' : '▶ 실행'}
+        </button>
+        <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
           <PiCopySimple />
         </button>
-        <button
-          style={{
-            padding: isCompact ? '4px 6px' : '4px 10px',
-            backgroundColor: getButtonColor(),
-            color: 'var(--color-text-button)',
-            border: 'none',
-            borderRadius: '5px',
-            cursor: isRunning ? 'not-allowed' : 'pointer',
-            fontSize: isCompact ? '9px' : '10px',
-            opacity: isRunning ? 0.6 : 1,
-            transition: 'background-color 0.3s',
-            whiteSpace: 'nowrap',
-            flexShrink: 0
-          }}
-          onClick={onRunCode}
-          disabled={isRunning}
-          onMouseEnter={(e) => {
-            if (!isRunning) {
-              const currentColor = getButtonColor();
-              // 호버 시 약간 어둡게
-              e.currentTarget.style.backgroundColor = darkenColor(currentColor);
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (!isRunning) {
-              e.currentTarget.style.backgroundColor = getButtonColor();
-            }
-          }}
-        >
-          {isRunning ? '실행 중...' : '▶ 실행'}
-        </button>
-        {!isCompact && (
-          <div style={{
-            fontSize: '10px',
-            color: 'var(--color-text-secondary)',
-            lineHeight: '1.5',
-            flexShrink: 0,
-            whiteSpace: 'nowrap'
-          }}>
-            실행 시 입력은 input.txt 파일에서 자동으로 읽어옵니다.
-          </div>
-        )}
-        <div style={{
-          marginLeft: 'auto',
-          display: 'flex',
-          alignItems: 'center',
-          gap: isCompact ? '6px' : '12px',
-          flexShrink: 0
-        }}>
-          <MusicPlayer isCompact={isCompact} />
-          <div style={{
-            fontSize: isCompact ? '10px' : '11px',
-            color: 'var(--color-text-primary)',
-            fontFamily: "'Consolas', 'Courier New', monospace",
-            fontWeight: 500,
-            flexShrink: 0,
-            whiteSpace: 'nowrap'
-          }}>
-            {currentTime}
-          </div>
-          <button
-            onClick={handleToggleCollapse}
-            style={{
-              padding: '4px 6px',
-              backgroundColor: 'transparent',
-              color: 'var(--color-text-primary)',
-              border: 'none',
-              outline: 'none',
-              cursor: 'default',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: isCompact ? '12px' : '14px',
-              lineHeight: '1',
-              minWidth: '26px',
-              minHeight: '22px',
-              boxSizing: 'border-box',
-              flexShrink: 0
-            }}
-            title={isCollapsed ? '펼치기' : '접기'}
-          >
+        <span role="status" data-result={resultStatus}>{statusLabel}</span>
+        <div className="execution-tools">
+          <div className="execution-music"><MusicPlayer /></div>
+          <time>{currentTime}</time>
+          <button type="button" aria-expanded={!isCollapsed} aria-label={isCollapsed ? '출력 펼치기' : '출력 접기'}
+            onClick={() => {
+              setIsCollapsed(!isCollapsed);
+              onCollapseChange?.(!isCollapsed);
+            }}>
             {isCollapsed ? <PiCaretUp /> : <PiCaretDown />}
           </button>
         </div>
       </div>
       {!isCollapsed && (
-        <div
-          ref={outputRef}
-          style={{
-            flex: 1,
-            padding: '10px',
-            overflowY: 'auto',
-            backgroundColor: 'var(--color-bg-main)',
-            fontFamily: "'Consolas', 'Courier New', monospace",
-            fontSize: '13px',
-            color: 'var(--color-text-primary)',
-            whiteSpace: 'pre-wrap',
-            wordWrap: 'break-word'
-          }}
-          dangerouslySetInnerHTML={{ __html: output || '출력이 여기에 표시됩니다...' }}
-        />
+        <div className="execution-content">
+          {samples?.length > 0 && (
+            <div className="execution-samples">
+              {samples.map((sample, index) => (
+                <button key={index} type="button" onClick={() => {
+                  onApplySample(sample);
+                  setSampleStatus(`예제 ${index + 1} 입력을 적용했습니다.`);
+                }}>
+                  예제 {index + 1} 입력 적용
+                </button>
+              ))}
+              <span role="status">{sampleStatus}</span>
+            </div>
+          )}
+          {copyStatus && <p role="status">{copyStatus}</p>}
+          {!result && !runPhase && <p>실행 입력은 input.txt에서 읽습니다.</p>}
+          {result?.message && <p>{result.message}</p>}
+          {result?.version && <small>런타임 {result.version}</small>}
+          {result?.exitCode != null && <small>종료 코드 {result.exitCode}</small>}
+          {result?.compilerOutput && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
+          {result?.stderr && <><h3>표준 오류</h3><pre>{result.stderr}</pre></>}
+          {result?.comparison ? (
+            <div className="execution-comparison">
+              <h3>예제 {result.comparison.number} · {result.comparison.matches ? '출력 일치' : '출력 불일치'}</h3>
+              <div className="execution-comparison-grid">
+                <div><h4>기대 출력</h4><pre>{result.comparison.expected}</pre></div>
+                <div><h4>내 출력</h4><pre>{result.comparison.actual}</pre></div>
+              </div>
+              {!result.comparison.matches && onAskHint && <button type="button" onClick={() => onAskHint(result.comparison)}>불일치 힌트 받기</button>}
+            </div>
+          ) : result?.stdout && <><h3>표준 출력</h3><pre>{result.stdout}</pre></>}
+          {result?.status === 'success' && !result.stdout && !result.comparison && <p>표준 출력이 없습니다.</p>}
+        </div>
       )}
-    </div>
+    </section>
   );
 }
-
