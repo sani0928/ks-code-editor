@@ -1,25 +1,28 @@
 import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils';
+import { fetchSolvedAc } from '../../../lib/solvedAc';
 
 export async function POST(request) {
   try {
-    const { handle } = await request.json();
-
-    if (!handle) {
-      return Response.json({ error: 'User handle is required' }, { status: 400 });
+    const payload = await request.json().catch(() => null);
+    const handle = typeof payload?.handle === 'string' ? payload.handle.trim() : '';
+    if (!handle || handle.length > 64 || handle === '.' || handle === '..') {
+      return Response.json({ error: '올바른 solved.ac 아이디를 입력하세요.' }, { status: 400 });
     }
 
-    // solved.ac API로 사용자 정보 가져오기
-    const response = await fetch(`https://solved.ac/api/v3/user/show?handle=${encodeURIComponent(handle)}`);
-    
+    const response = await fetchSolvedAc(`users/${encodeURIComponent(handle)}?lang=ko`, request.signal);
+    if (!response) {
+      return Response.json({ error: '서버에 solved.ac 앱 인증이 설정되지 않았습니다. 프로필 없이도 문제와 힌트를 이용할 수 있습니다.' }, { status: 503 });
+    }
     if (!response.ok) {
-      if (response.status === 404) {
-        return Response.json({ error: 'User not found' }, { status: 404 });
-      }
-      return Response.json({ error: 'Failed to fetch user profile' }, { status: response.status });
+      const notFound = response.status === 404;
+      return Response.json({
+        error: notFound ? 'solved.ac 프로필을 찾지 못했습니다.' : 'solved.ac 프로필 조회에 실패했습니다.',
+      }, { status: notFound ? 404 : 502 });
     }
-
     const userData = await response.json();
-
+    if (typeof userData.handle !== 'string' || !userData.handle) {
+      return Response.json({ error: 'solved.ac 프로필 응답 형식이 올바르지 않습니다.' }, { status: 502 });
+    }
 
     // 날짜 포맷팅
     function formatDate(dateString) {
@@ -38,7 +41,7 @@ export async function POST(request) {
       return num.toLocaleString('ko-KR');
     }
 
-    const tier = convertTierLevel(userData.tier);
+    const tier = Number.isInteger(userData.tier) ? convertTierLevel(userData.tier) : null;
     const tierColor = getTierColor(tier);
 
     // profile.html 내용 생성
@@ -217,8 +220,8 @@ export async function POST(request) {
   } catch (error) {
     console.error('User profile crawling error:', error);
     return Response.json(
-      { error: 'Failed to fetch user profile', message: error.message },
-      { status: 500 }
+      { error: 'solved.ac에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' },
+      { status: 502 }
     );
   }
 }

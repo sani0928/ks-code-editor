@@ -217,13 +217,14 @@ export default function MusicPlayer({ isCompact = false }) {
     if (typeof window !== 'undefined' && isInitialLoadRef.current) {
       const savedState = loadMusicState();
       if (savedState) {
+        // 브라우저 저장소에서 초기 트랙을 복원합니다.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setCurrentTrackIndex(savedState.trackIndex);
       }
       // 재접속 시 항상 정지 상태로 시작
       setIsPlaying(false);
       isInitialLoadRef.current = false;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 초기 로드만 실행되도록 빈 배열 유지
 
   // 트랙 변경 시 localStorage에 저장 (초기 로드 제외)

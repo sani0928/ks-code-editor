@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { createInitialFiles, isCodeFile } from '../lib/fileManager';
+import { useState, useEffect } from 'react';
+import { createInitialFiles } from '../lib/fileManager';
 import { 
-  saveFiles, 
+  saveFiles,
+  loadTheme,
   loadFiles, 
   saveCurrentFile, 
   loadCurrentFile,
@@ -18,24 +19,20 @@ export function useFiles() {
   const [files, setFiles] = useState(null);
   const [currentFile, setCurrentFile] = useState('파이쑝.py');
   const [openTabs, setOpenTabs] = useState(['파이쑝.py']);
-  const isInitializedRef = useRef(false);
+  const isInitialized = files !== null;
 
   // 초기 로드: localStorage에서 파일 로드
   useEffect(() => {
-    if (typeof window !== 'undefined' && !isInitializedRef.current) {
+    if (typeof window !== 'undefined') {
       const savedFiles = loadFiles();
       const initialFiles = createInitialFiles();
+      const savedTheme = loadTheme();
+      if (savedTheme) initialFiles["style.css"] = savedTheme;
       
-      if (savedFiles && Object.keys(savedFiles).length > 0) {
-        const mergedFiles = { ...initialFiles };
-        Object.keys(savedFiles).forEach(filename => {
-          mergedFiles[filename] = savedFiles[filename];
-        });
-        setFiles(mergedFiles);
-      } else {
-        setFiles(initialFiles);
-      }
-      
+      // 저장소는 첫 클라이언트 렌더 이후에 읽습니다.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFiles({ ...initialFiles, ...savedFiles });
+
       const savedCurrentFile = loadCurrentFile();
       if (savedCurrentFile) {
         setCurrentFile(savedCurrentFile);
@@ -46,36 +43,27 @@ export function useFiles() {
         setOpenTabs(savedOpenTabs);
       }
       
-      isInitializedRef.current = true;
     }
   }, []);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (isInitialized) {
       saveCurrentFile(currentFile);
     }
-  }, [currentFile]);
+  }, [currentFile, isInitialized]);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (isInitialized) {
       saveOpenTabs(openTabs);
     }
-  }, [openTabs]);
+  }, [openTabs, isInitialized]);
+
+  useEffect(() => {
+    if (files !== null) saveFiles(files);
+  }, [files]);
 
   const updateFile = (filename, content) => {
-    setFiles(prev => {
-      const newFiles = {
-        ...prev,
-        [filename]: content
-      };
-      // 코드 파일 변경 시에만 저장
-      if (isInitializedRef.current && typeof window !== 'undefined') {
-        if (isCodeFile(filename)) {
-          saveFiles(newFiles);
-        }
-      }
-      return newFiles;
-    });
+    setFiles(prev => prev?.[filename] === content ? prev : { ...prev, [filename]: content });
   };
 
   const addFile = (filename, content = '') => {
@@ -86,7 +74,7 @@ export function useFiles() {
   };
 
   const openFile = (filename) => {
-    if (!files || !files[filename]) {
+    if (!files || !Object.hasOwn(files, filename)) {
       addFile(filename);
     }
     if (!openTabs.includes(filename)) {
@@ -106,7 +94,7 @@ export function useFiles() {
     updateFile,
     addFile,
     openFile,
-    isInitialized: isInitializedRef.current
+    isInitialized
   };
 }
 

@@ -33,7 +33,6 @@ export default function FileItem({
   const isJavaScript = filename === '자바스크립뚜.js';
   const isReadme = filename === 'README.md';
   const isProblemHtml = filename.endsWith('.html') && filename !== 'style.css';
-  const isInputTxt = filename === 'input.txt';
   const isStyleCss = filename === 'style.css';
   const isChatbot = filename === '옜다정답.ai';
 
@@ -78,7 +77,6 @@ export default function FileItem({
         backgroundColor: isActive ? 'var(--color-bg-header)' : 'transparent',
         opacity: isDragging ? 0.5 : 1,
       }}
-      onClick={onClick}
       onMouseEnter={(e) => {
         if (!isActive) {
           e.currentTarget.style.backgroundColor = 'var(--color-file-item-hover-bg)';
@@ -90,7 +88,7 @@ export default function FileItem({
         }
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+      <button type="button" className="workspace-file-button" aria-current={isActive ? 'true' : undefined} onClick={onClick}>
         <span style={{ 
           marginRight: '6px', 
           width: '16px', 
@@ -103,7 +101,7 @@ export default function FileItem({
           {getFileIcon()}
         </span>
         <span>{filename}</span>
-      </div>
+      </button>
       {isStyleCss && onThemeToggle && (
         <button
           onClick={(e) => {

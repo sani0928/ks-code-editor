@@ -3,7 +3,7 @@
 
 백준(BOJ) 문제 풀이를 위한 웹 기반 코드 에디터입니다. Monaco Editor를 기반으로 하며, 문제 정보 자동 불러오기, 코드 실행, 프로필 조회 등 다양한 기능을 제공합니다.
 
-![Ks Code Editor 메인 화면](screenshot/251211.png)
+![KS Code Editor 이전 버전 화면](screenshot/251211.png)
 
 ## 주요 기능
 
@@ -17,14 +17,14 @@
 - **에디터 그룹**: 여러 에디터를 나란히 배치하여 작업, 너비 조절 가능
 
 ### 백준 문제 풀이
-- **문제 자동 불러오기**: 백준 문제 번호로 문제 정보 자동 크롤링 (solved.ac API)
+- **문제 자동 불러오기**: 백준에서 문제와 입출력 예제를 가져오고, 앱 인증이 설정되면 solved.ac v4에서 난이도를 조회
 - **문제 미리보기**: HTML 형식으로 문제 내용 확인 (탭 더블 클릭으로 전환)
-- **자동 입력**: 예제 입력 1을 `input.txt`에 자동 입력
+- **예제 실행**: 실행 패널에서 예제 입력을 선택하고 기대 출력과 실제 출력을 비교
 - **백준 제출 연동**: 코드를 클립보드에 복사하고 백준 제출 페이지로 이동
 
 ### AI 챗봇 (옜다정답 AI)
-- **맞춤형 도움**: solved.ac 프로필/티어와 문제 난이도를 반영해 난이도에 맞는 설명 제공
-- **정답 가리기 모드**: 힌트·접근법만 제시하고 직접 정답 코드는 차단
+- **맞춤형 도움**: 프로필 연결 없이 문제를 질문하고, 프로필이 있으면 티어를 설명 난이도에 활용
+- **정답 가리기 모드**: 서버가 단계별 힌트 중심으로 답하도록 챗봇 지침을 구성
 
 ### 유저 프로필
 - **프로필 조회**: solved.ac API를 통한 유저 프로필 정보 표시
@@ -36,9 +36,9 @@
 - **테마 저장**: 설정한 테마를 localStorage에 자동 저장
 
 ### 코드 실행
-- **Python**: Pyodide를 사용한 브라우저 내 실행
-- **JavaScript, C, C++, Java**: Piston API를 사용한 서버 사이드 실행
-- **입력 파일**: `input.txt` 파일을 통한 입력 처리
+- **Python**: Pyodide를 브라우저 워커에서 실행하고 실행 중지 지원
+- **JavaScript, C, C++, Java**: Piston 호환 서버가 설정된 환경에서 원격 실행
+- **입력 파일**: 저장된 `input.txt`에서 표준 입력을 읽고 컴파일·실행 오류 및 출력 표시
 
 ### 데이터 저장
 - **자동 저장**: 파일 내용, 탭 상태, 에디터 그룹 등 자동 저장
@@ -47,8 +47,8 @@
 ## 시작하기
 
 ### 필수 요구사항
-- Node.js 18.0 이상
-- npm 또는 yarn
+- Node.js 24 LTS
+- npm
 
 ### 설치
 
@@ -60,8 +60,23 @@ git clone https://github.com/sani0928/ks-code-editor.git
 cd ks-code-editor
 
 # 의존성 설치
-npm install
+npm ci
 ```
+
+필요한 기능에 맞춰 프로젝트 루트의 `.env.local`에 값을 설정하세요. 인증 정보는 서버 환경 변수로만 지정합니다.
+
+| 환경 변수 | 용도 |
+| --- | --- |
+| `NEXT_PUBLIC_SITE_URL` | 운영 사이트 주소. 예시 `https://ks-code-editor.com` |
+| `OPENAI_API_KEY` | 옜다정답 AI 요청에 사용 |
+| `OPENAI_CHAT_MODEL` | 선택. 기본값 `gpt-4o-mini` |
+| `SOLVED_AC_CLIENT_ID`, `SOLVED_AC_CLIENT_SECRET` | solved.ac v4 앱 인증. 앱은 [solved.ac Backstage](https://backstage.solved.ac/ko/developer/apps)에서 등록 |
+| `PISTON_EXECUTE_URL` | 운영자가 제공하는 Piston 호환 실행 API의 전체 URL |
+| `PISTON_API_TOKEN` | 인증된 실행 API의 토큰. 토큰만 설정하면 Piston 공개 실행 주소를 사용 |
+| `PISTON_C_VERSION`, `PISTON_CPP_VERSION`, `PISTON_JAVA_VERSION`, `PISTON_JAVASCRIPT_VERSION` | 선택. 실행 서비스에 설치된 런타임 버전 지정 |
+
+백준 문제 조회와 Python 실행은 위 서버 인증 정보 없이 사용할 수 있습니다. 챗봇과 원격 실행을 공개 운영할 때는 호스팅 환경에서 요청량 제한을 설정하세요.
+
 
 ### 실행
 
@@ -76,7 +91,16 @@ npm run build
 npm start
 ```
 
-브라우저에서 [http://localhost:3000](http://localhost:3000)을 열어 사용할 수 있습니다.
+브라우저에서 [http://localhost:3000](http://localhost:3000)을 열어 사용할 수 있습니다. 좁은 화면에서는 문제·코드·실행 결과·힌트를 화면 위 버튼으로 전환합니다.
+
+`npm run lint`와 `npm test`로 변경 사항을 검사할 수 있습니다.
+
+### Railway 배포
+
+1. Railway에 GitHub 저장소의 배포할 브랜치를 연결합니다. 빌더는 Railpack을 사용하며, [`railpack.json`](railpack.json)의 시작 명령이 Railway가 제공하는 `PORT`에서 앱을 엽니다. Variables에 `RAILPACK_NODE_NPM_INSTALL=npm ci`를 추가하면 잠금 파일대로 설치합니다.
+2. 챗봇, solved.ac, 원격 실행에 필요한 서버 변수를 위 표에서 골라 Railway 서비스에 등록합니다. Service Settings의 Healthcheck Path는 `/api/health`로 설정합니다. 이 경로는 Next.js 응답을 확인하며 외부 API를 호출하지 않습니다.
+3. Railway에서 생성한 공개 주소에서 `/api/health`, 백준 1000번 조회, Python 실행을 확인합니다. 서비스 변수를 설정했다면 챗봇, 프로필 조회, 원격 실행도 확인합니다. `NEXT_PUBLIC_SITE_URL`을 비워두면 빌드 시점의 Railway 공개 도메인을 사이트 메타데이터에 사용합니다. 첫 배포 뒤 공개 도메인을 만들었다면 다시 배포합니다.
+4. 운영 전환 시 `NEXT_PUBLIC_SITE_URL=https://www.ks-code-editor.com`을 설정하고 배포합니다. `www.ks-code-editor.com`을 Railway에 등록하고 대시보드가 표시하는 DNS 기록을 적용합니다. 루트 주소 `ks-code-editor.com`의 `www` 리디렉션과 운영 주소의 HTTPS·주요 기능을 확인합니다. 같은 운영 주소를 쓰면 브라우저에 저장된 코드와 입력을 계속 읽을 수 있습니다.
 
 ## 키보드 단축키
 
@@ -100,14 +124,13 @@ npm start
 ### 2. 코드 작성 및 실행
 1. 파일 탐색기에서 원하는 언어 파일 선택 (예: `파이쑝.py`)
 2. 코드 작성
-3. `input.txt`에 입력 값 작성 (문제 불러오기 시 자동 입력됨)
+3. `input.txt`에 입력 값을 쓰거나 출력 패널의 예제 입력을 적용
 4. "Run" 버튼 클릭하여 코드 실행
 5. OUTPUT 패널에서 결과 확인
 
 ### 3. 백준 제출
-1. 코드 작성 완료 후 "백준 제출" 버튼 클릭
-2. 코드가 클립보드에 복사되고 백준 제출 페이지가 새 탭에서 열림
-3. 백준 제출 페이지에서 `Ctrl + V`로 코드 붙여넣기
+1. 제출할 파일을 열고 "코드 복사" 클릭
+2. "백준 제출" 링크에서 제출 페이지를 열고 코드 붙여넣기
 
 ### 4. 프로필 조회
 1. 상단 헤더의 유저 아이디 입력란에 solved.ac 아이디 입력
@@ -127,8 +150,8 @@ npm start
 
 ## 기술 스택
 
-- **프레임워크**: [Next.js](https://nextjs.org/) 14.0
-- **UI 라이브러리**: [React](https://react.dev/) 18.2
+- **프레임워크**: [Next.js](https://nextjs.org/) 16
+- **UI 라이브러리**: [React](https://react.dev/) 19
 - **에디터**: [Monaco Editor](https://microsoft.github.io/monaco-editor/)
 - **드래그 앤 드롭**: [react-dnd](https://react-dnd.github.io/react-dnd/)
 - **Python 실행**: [Pyodide](https://pyodide.org/)

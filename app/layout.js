@@ -109,7 +109,7 @@ export default function RootLayout({ children }) {
       <body>
         <DndProvider>
           {children}
-          <Analytics />
+          {process.env.VERCEL === '1' && <Analytics />}
         </DndProvider>
       </body>
     </html>

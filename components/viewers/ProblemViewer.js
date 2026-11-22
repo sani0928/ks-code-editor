@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { themeTemplates } from '../../constants/skeletonCode';
 import { extractCSSVariables } from '../../lib/theme';
+import { renderHtmlPreview } from '../../lib/htmlPreview';
 import { extractHeadStyles, extractBodyContent } from '../../lib/utils';
 
 /**
@@ -281,13 +282,7 @@ export default function ProblemViewer({ html, css, problemNumber, themeMode = 'd
     `;
     const allCSS = [cssVariablesStyle, baseStyles, containerStyles, headStyles].filter(Boolean).join('\n');
     
-    // Shadow DOM에 내용 삽입
-    shadowRoot.innerHTML = `
-      <style>${allCSS}</style>
-      <div class="html-preview-container">
-        ${bodyContent}
-      </div>
-    `;
+    renderHtmlPreview(shadowRoot, allCSS, bodyContent);
   }, [html, css, problemNumber, themeMode]);
 
   return (
