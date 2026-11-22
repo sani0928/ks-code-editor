@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { loadGoogleTagManager } from '../lib/googleTagManager.js';
+
+const origin = 'https://www.ks-code-editor.com';
+const containerId = 'GTM-TEST123';
+
+function makeBrowser(href) {
+  const scripts = [];
+  return {
+    location: new URL(href),
+    dataLayer: [{ existing: true }],
+    scripts,
+    document: {
+      referrer: 'https://search.example/path?private=123#fragment',
+      getElementById: id => scripts.find(script => script.id === id),
+      createElement: type => ({ type }),
+      head: { append: script => scripts.push(script) },
+    },
+  };
+}
+
+test('Google Tag Manager loads once and queues only the landing URL, campaign labels, and referrer origin', () => {
+  const browser = makeBrowser(`${origin}/?auth=success&code=private&utm_source=blog&utm_medium=referral&utm_campaign=%ED%85%8C%EC%8A%A4%ED%8A%B8&email=private#fragment`);
+  loadGoogleTagManager(containerId, origin, browser);
+  loadGoogleTagManager(containerId, origin, browser);
+
+  assert.equal(browser.scripts.length, 1);
+  assert.equal(browser.scripts[0].src, `https://www.googletagmanager.com/gtm.js?id=${containerId}`);
+  assert.equal(browser.scripts[0].referrerPolicy, 'origin');
+  assert.equal(browser.dataLayer.length, 3);
+  assert.deepEqual(Array.from(browser.dataLayer[1]), ['set', {
+    page_location: `${origin}/?utm_source=blog&utm_medium=referral&utm_campaign=%ED%85%8C%EC%8A%A4%ED%8A%B8`,
+    page_referrer: 'https://search.example',
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+  }]);
+  assert.equal(browser.dataLayer[2].event, 'gtm.js');
+
+  const rootDomain = makeBrowser('https://ks-code-editor.com/');
+  loadGoogleTagManager(containerId, origin, rootDomain);
+  assert.equal(rootDomain.scripts.length, 1);
+  assert.equal(Array.from(rootDomain.dataLayer[1])[1].page_location, 'https://ks-code-editor.com/');
+});
+
+test('Google Tag Manager ignores admin, development hosts, and non-container IDs', () => {
+  for (const [id, href] of [
+    [containerId, `${origin}/admin`],
+    [containerId, 'https://ks-develop.up.railway.app/'],
+    ['', origin],
+    ['G-TEST123', origin],
+  ]) {
+    const browser = makeBrowser(href);
+    loadGoogleTagManager(id, origin, browser);
+    assert.equal(browser.scripts.length, 0);
+    assert.equal(browser.dataLayer.length, 1);
+  }
+});

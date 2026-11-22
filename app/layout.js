@@ -1,5 +1,6 @@
 import './globals.css';
 import DndProvider from '../components/Providers/DndProvider';
+import GoogleTagManager from '../components/Providers/GoogleTagManager';
 import { getSiteUrl } from '../lib/env';
 
 export const metadata = {
@@ -72,6 +73,10 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   const baseUrl = getSiteUrl();
+  const railwayEnvironment = process.env.RAILWAY_ENVIRONMENT_NAME;
+  const containerId = process.env.NODE_ENV === 'production' && (!railwayEnvironment || railwayEnvironment === 'production')
+    ? process.env.NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID?.trim()
+    : undefined;
   
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -109,6 +114,7 @@ export default function RootLayout({ children }) {
         <DndProvider>
           {children}
         </DndProvider>
+        {containerId && <GoogleTagManager containerId={containerId} siteOrigin={new URL(baseUrl).origin} />}
       </body>
     </html>
   );

@@ -69,6 +69,7 @@ npm ci
 | 환경 변수 | 용도 |
 | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | 운영 사이트 주소. 예시 `https://ks-code-editor.com` |
+| `NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID` | 선택. Railway `production`에서 GA4 연결에 사용할 `GTM-` 컨테이너 ID |
 | `OPENAI_API_KEY` | 옜다정답 AI 요청에 사용 |
 | `OPENAI_CHAT_MODEL` | 챗봇에 사용할 모델 ID. 현재 사용 모델은 `gpt-6-luna` |
 | `SOLVED_AC_CLIENT_ID`, `SOLVED_AC_CLIENT_SECRET` | solved.ac v4 앱 인증. 앱은 [solved.ac Backstage](https://backstage.solved.ac/ko/developer/apps)에서 등록 |
@@ -120,6 +121,12 @@ npm start
 4. 운영 전환 시 Railway에서 `NEXT_PUBLIC_SITE_URL=https://www.ks-code-editor.com`을 설정해 배포합니다. **Public Networking → Custom Domain**에 `www.ks-code-editor.com`을 등록하고 Railway가 표시하는 `CNAME`과 소유권 검증용 `TXT`를 DNS에 추가합니다. Railway 대시보드에서 도메인 검증이 완료되면 운영 주소의 HTTPS와 주요 기능을 확인합니다. 같은 운영 주소를 쓰면 브라우저에 저장된 코드와 입력을 계속 읽을 수 있습니다. [Railway 도메인 설정](https://docs.railway.com/networking/domains/working-with-domains)
 5. 가비아 DNS 관리툴에 유지할 기존 레코드와 Railway 레코드를 등록합니다. `www`의 CNAME은 Railway 대상 하나를 등록하고 대상 값 끝에는 마침표를 붙입니다. `https://ks-code-editor.com`은 HTTPS를 지원하는 리디렉션 서비스를 사용해 경로와 쿼리 문자열을 유지한 채 `https://www.ks-code-editor.com`으로 보냅니다. 가비아 기본 포워딩은 HTTP만 지원합니다. [가비아 DNS 레코드 설정](https://customer.gabia.com/faq/detail/287/1201) · [가비아 포워딩 안내](https://customer.gabia.com/faq/detail/959/6128)
 6. 가비아 도메인 통합 관리툴에서 Vercel 네임서버를 가비아 네임서버로 변경합니다. 외부에서 새 네임서버, 운영 주소의 HTTPS 및 `/api/health`, 루트 주소의 `www` 리디렉션을 확인합니다. 검증이 끝나면 Vercel 프로젝트의 Git 연동을 해제하고 프로젝트를 정리합니다. [가비아 네임서버 변경](https://customer.gabia.com/faq/detail/963/2665)
+
+#### Google 검색 및 방문 분석
+
+1. [Search Console](https://search.google.com/search-console)에서 **도메인** 속성 `ks-code-editor.com`을 추가합니다. Google이 표시한 `google-site-verification=…` 값을 가비아 DNS의 새 `TXT` 레코드에 넣고 호스트는 `@`로 지정합니다. 소유권 확인을 마친 뒤 **Sitemaps**에서 `https://www.ks-code-editor.com/sitemap.xml`을 제출합니다. [소유권 확인](https://support.google.com/webmasters/answer/9008080?hl=ko) · [사이트맵 제출](https://support.google.com/webmasters/answer/7451001?hl=ko)
+2. [Google Analytics](https://analytics.google.com/)에서 `https://www.ks-code-editor.com`을 웹 스트림으로 추가합니다. [태그 관리자](https://tagmanager.google.com/)의 컨테이너에서 **Google 태그**를 만들고, 웹 스트림의 `G-` 측정 ID와 **초기화 - 모든 페이지** 트리거를 지정합니다. 방문과 유입 경로만 집계하려면 웹 스트림의 향상된 측정을 끈 상태에서 태그를 미리보기로 확인하고 게시합니다. [GA4 웹 스트림 설정](https://support.google.com/analytics/answer/9304153?hl=ko) · [태그 관리자 설정](https://support.google.com/tagmanager/answer/9442095?hl=ko)
+3. Google Analytics와 쿠키 사용을 사이트의 개인정보처리방침에 공개한 뒤, Railway 운영 에디터 서비스에 `NEXT_PUBLIC_SITE_URL=https://www.ks-code-editor.com`과 `NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID=GTM-…`를 설정하고 새로 빌드해 배포합니다. 개발 환경에서는 이 변수를 설정하지 않습니다. 운영 사이트를 열어 GA4 **실시간**에서 첫 방문을 확인합니다. 두 도구를 한곳에서 보려면 GA4 **관리 → 제품 링크 → Search Console 링크**에서 도메인 속성과 웹 스트림을 연결합니다. [Google Analytics 약관](https://marketingplatform.google.com/about/analytics/terms/kr/) · [Railway 변수](https://docs.railway.com/variables) · [Search Console 연결](https://support.google.com/analytics/answer/10737381?hl=ko)
 
 #### Railway에서 solved.ac 로그인 설정
 
