@@ -8,12 +8,13 @@ import { getSortedFileList, specialFiles } from '../../lib/fileManager';
  */
 export default function FileExplorer({ 
   files, 
+  profileFilename,
   currentFile, 
   onFileClick,
   currentThemeMode,
   onThemeToggle
 }) {
-  const sortedFiles = getSortedFileList(files);
+  const sortedFiles = getSortedFileList(files, profileFilename);
   
   // 구분선 위치 찾기 (첫 번째 특수 파일의 인덱스)
   const separatorIndex = sortedFiles.findIndex(f => 

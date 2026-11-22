@@ -192,6 +192,10 @@ body {
   margin: .3rem 0;
 }
 
+.workspace-cloud { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.workspace-cloud button { margin-block: .2rem; }
+.workspace-html-preview { display: block; border: 0; width: 100%; height: 100%; }
+
 .chat-workspace {
   display: flex;
   flex: 1;
@@ -287,6 +291,17 @@ body {
 
 .chat-workspace button { cursor: pointer; }
 .chat-workspace button:disabled { opacity: .5; cursor: default; }
+.chat-workspace .chat-problem-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+  overflow-wrap: anywhere;
+}
 .chat-compose { border-top: 1px solid var(--color-border-default); border-bottom: 0; }
 .chat-compose > :last-child { display: flex; gap: .5rem; align-items: flex-end; }
 .chat-compose textarea { flex: 1; min-width: 0; min-height: 3rem; resize: vertical; }
@@ -480,3 +495,42 @@ body {
   .workspace .workspace-editor-row > :not(.workspace-editor-group) { display: none !important; }
   .workspace[data-mobile-view="output"] #terminal-container { height: auto !important; flex: 1; min-height: 0; }
 }
+.admin-dashboard {
+  height: 100dvh;
+  overflow: auto;
+  max-width: 86rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 4vw, 3rem);
+  background: #151a23;
+  color: #f0f4fb;
+  color-scheme: dark;
+}
+.admin-dashboard header, .admin-member-heading, .admin-dashboard nav, .admin-dashboard form {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.admin-dashboard header, .admin-member-heading { justify-content: space-between; margin-bottom: 1rem; }
+.admin-dashboard header h1 { margin-top: .3rem; }
+.admin-dashboard a { color: #a8c9ff; }
+.admin-dashboard :is(input, button) {
+  color: inherit;
+  background: #212838;
+  border: 1px solid #48536b;
+  border-radius: .35rem;
+  padding: .45rem .6rem;
+  font: inherit;
+}
+.admin-dashboard button:not(:disabled) { cursor: pointer; }
+.admin-dashboard button:disabled { opacity: .55; }
+.admin-dashboard input[type="number"] { width: 6rem; }
+.admin-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; margin: 1.5rem 0 2rem; }
+.admin-summary > div { padding: 1rem; border: 1px solid #33405a; border-radius: .5rem; background: #1c2432; }
+.admin-summary dd { margin: .3rem 0 0; font-size: 1.5rem; font-weight: 700; }
+.admin-dashboard :is(small, p) { color: #c3cde0; }
+.admin-dashboard td small { display: block; margin-top: .25rem; }
+.admin-table-wrap { overflow-x: auto; }
+.admin-dashboard table { width: 100%; text-align: start; border-collapse: collapse; }
+.admin-dashboard :is(th, td) { padding: .7rem; border-bottom: 1px solid #33405a; text-align: start; white-space: nowrap; }
+.admin-dashboard nav { justify-content: center; margin: 1rem 0; }

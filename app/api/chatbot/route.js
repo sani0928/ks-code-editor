@@ -1,6 +1,7 @@
 import { ChatOpenAI } from '@langchain/openai';
-import { getSessionUser } from '../../../lib/memberAuth.js';
+import { getSessionUser, isSameOrigin } from '../../../lib/memberAuth.js';
 import { convertTierLevel } from '../../../lib/utils.js';
+import { quotaMessage, reserveUsage } from '../../../lib/usage.js';
 
 const purposes = {
   understand: '문제가 요구하는 조건, 입력, 출력과 작은 예제를 설명하세요.',
@@ -70,6 +71,7 @@ export async function POST(request) {
   if (!member) {
     return Response.json({ error: '챗봇을 이용하려면 solved.ac로 로그인해 주세요.' }, { status: 401 });
   }
+  if (!isSameOrigin(request)) return Response.json({ error: '요청 출처를 확인할 수 없습니다.' }, { status: 403 });
   if (member.tier == null) {
     return Response.json({ error: '프로필을 불러온 뒤 챗봇을 이용해 주세요.' }, { status: 403 });
   }
@@ -105,6 +107,16 @@ export async function POST(request) {
   const signal = AbortSignal.any([request.signal, cancellation.signal, AbortSignal.timeout(45000)]);
   const encoder = new TextEncoder();
   inFlight++;
+  try {
+    const quota = await reserveUsage(member.solved_ac_id, 'chatbot');
+    if (!quota.allowed) {
+      inFlight--;
+      return Response.json({ error: quotaMessage(quota.daily_limit), code: 'DAILY_LIMIT' }, { status: 429 });
+    }
+  } catch {
+    inFlight--;
+    return Response.json({ error: '사용량을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, { status: 503 });
+  }
 
   const stream = new ReadableStream({
     async start(controller) {

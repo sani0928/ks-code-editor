@@ -247,7 +247,7 @@ export async function POST(request) {
   </style>
 </head>
 <body>
-  <h1>문제 ${problemId}: ${escapeHtml(title || '제목 없음')}</h1>
+  <h1><a href="${url}">문제 ${problemId}: ${escapeHtml(title || '제목 없음')}</a></h1>
   ${tier ? `<div class="tier" style="background-color: ${getTierColor(tier)};">${escapeHtml(tier)}</div>` : ''}
   
   ${(problemInfo.timeLimit || problemInfo.memoryLimit || problemInfo.submissions || 

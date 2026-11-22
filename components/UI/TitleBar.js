@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import SolvedAcLogin from './SolvedAcLogin';
+import { getTierColor } from '../../lib/utils';
 
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
-  currentProblemNumber, account, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
+  currentProblemNumber, account, profileTier, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
   onCopyCode, codeAvailable,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -41,11 +43,14 @@ export default function TitleBar({
           <>
             <button type="button" onClick={onLoadProfile} disabled={isLoadingProfile || isLoggingOut}
               aria-label={`${account.handle} 프로필 열기`} title={account.handle}>
-              {isLoadingProfile ? '프로필 불러오는 중…' : `@${account.handle}`}
+              {isLoadingProfile ? '프로필 불러오는 중…' : (
+                <span style={profileTier ? { color: getTierColor(profileTier) } : undefined}>@{account.handle}</span>
+              )}
             </button>
             <button type="button" onClick={onLogout} disabled={isLoggingOut}>
               {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
             </button>
+            {account.isAdmin && <Link href="/admin">관리자</Link>}
           </>
         ) : (
           <SolvedAcLogin available={loginAvailable} pending={account === undefined} />

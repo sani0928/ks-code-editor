@@ -95,7 +95,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
   assert.equal(hash, createHash('sha256').update(cookie.split('=')[1]).digest('hex'));
   const authenticated = path => new Request(`${origin}${path}`, { headers: { cookie } });
   assert.deepEqual(await (await session(authenticated('/api/auth/session'))).json(), {
-    user: { id: '5', handle: 'fixture_user', expiresAt: member.expires_at }, loginAvailable: true,
+    user: { id: '5', handle: 'fixture_user', isAdmin: false, expiresAt: member.expires_at }, loginAvailable: true,
   });
   assert.equal((await profile(new Request(`${origin}/api/crawl-userprofile`))).status, 401);
   const result = await profile(authenticated('/api/crawl-userprofile?handle=someone_else'));

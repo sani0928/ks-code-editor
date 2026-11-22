@@ -4,7 +4,6 @@ import { useEffect, useRef } from 'react';
 import { themeTemplates } from '../../constants/skeletonCode';
 import { extractCSSVariables } from '../../lib/theme';
 import { renderHtmlPreview } from '../../lib/htmlPreview';
-import { extractHeadStyles, extractBodyContent } from '../../lib/utils';
 
 /**
  * CSS 변수를 :root 스타일 문자열로 변환
@@ -241,18 +240,6 @@ export default function ProfileViewer({ html, css, userId, themeMode = 'dark' })
   useEffect(() => {
     if (!containerRef.current) return;
 
-    // Shadow DOM 생성
-    let shadowRoot = containerRef.current.shadowRoot;
-    if (!shadowRoot) {
-      shadowRoot = containerRef.current.attachShadow({ mode: 'open' });
-    }
-
-    const headStyles = extractHeadStyles(html || '');
-    const bodyContent = extractBodyContent(html || '', {
-      linkId: userId,
-      linkType: 'profile'
-    });
-    
     // CSS 변수 주입
     const cssVariablesStyle = getCSSVariablesStyle(themeMode, css);
     
@@ -281,9 +268,8 @@ export default function ProfileViewer({ html, css, userId, themeMode = 'dark' })
         opacity: 0.6;
       }
     `;
-    const allCSS = [cssVariablesStyle, baseStyles, containerStyles, headStyles].filter(Boolean).join('\n');
-    
-    renderHtmlPreview(shadowRoot, allCSS, bodyContent);
+    const allCSS = [cssVariablesStyle, baseStyles, containerStyles].join('\n');
+    renderHtmlPreview(containerRef.current, allCSS, html || '', userId ? `프로필 ${userId}` : '프로필 미리보기');
   }, [html, css, userId, themeMode]);
 
   return (

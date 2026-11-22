@@ -1,0 +1,53 @@
+import { getDb } from '../../../lib/db.js';
+import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
+import { readJson } from '../../../lib/requestJson.js';
+import { normalizeWorkspace, workspaceMaxBytes } from '../../../lib/workspaceSnapshot.js';
+
+function reply(payload, status = 200) {
+  return Response.json(payload, { status, headers: privateHeaders });
+}
+
+async function loadWorkspace(id) {
+  const { rows: [workspace] } = await getDb().query(
+    'SELECT snapshot, revision FROM member_workspaces WHERE solved_ac_id = $1', [id],
+  );
+  return workspace ?? { snapshot: null, revision: 0 };
+}
+
+export async function GET(request) {
+  try {
+    const member = await getSessionUser(request);
+    if (!member) return reply({ error: 'solved.ac로 로그인해 주세요.' }, 401);
+    return reply({ memberId: member.solved_ac_id, ...await loadWorkspace(member.solved_ac_id) });
+  } catch {
+    return reply({ error: '저장된 작업을 불러오지 못했습니다.' }, 503);
+  }
+}
+
+export async function PUT(request) {
+  if (!isSameOrigin(request)) return reply({ error: '요청 출처를 확인할 수 없습니다.' }, 403);
+  try {
+    const member = await getSessionUser(request);
+    if (!member) return reply({ error: 'solved.ac로 로그인해 주세요.' }, 401);
+    const { status, value } = await readJson(request, workspaceMaxBytes);
+    if (status) return reply({ error: status === 413 ? '작업공간 저장 용량을 초과했습니다.' : '저장 요청을 읽지 못했습니다.' }, status);
+    if (value?.memberId !== member.solved_ac_id) return reply({ error: '로그인한 계정이 바뀌었습니다.' }, 403);
+    if (!Number.isInteger(value.revision) || value.revision < 0 || value.revision >= 2147483647) {
+      return reply({ error: '올바른 작업공간 버전이 필요합니다.' }, 400);
+    }
+    const snapshot = normalizeWorkspace(value.snapshot);
+    if (!snapshot) return reply({ error: '작업공간 형식을 확인해 주세요.' }, 400);
+    const args = [member.solved_ac_id, JSON.stringify(snapshot)];
+    const result = value.revision === 0 ? await getDb().query(`
+      INSERT INTO member_workspaces (solved_ac_id, snapshot) VALUES ($1, $2)
+      ON CONFLICT (solved_ac_id) DO NOTHING RETURNING revision
+    `, args) : await getDb().query(`
+      UPDATE member_workspaces SET snapshot = $2, revision = revision + 1, updated_at = now()
+      WHERE solved_ac_id = $1 AND revision = $3 RETURNING revision
+    `, [...args, value.revision]);
+    if (result.rows[0]) return reply(result.rows[0]);
+    return reply({ error: '다른 기기에서 작업이 저장되었습니다.', ...await loadWorkspace(member.solved_ac_id) }, 409);
+  } catch {
+    return reply({ error: '작업공간을 저장하지 못했습니다.' }, 503);
+  }
+}

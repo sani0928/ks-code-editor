@@ -51,11 +51,13 @@ test('chat requires an active member session and personalizes using the stored t
 
   let tier = null;
   let active = true;
+  let allowed = true;
   const session = Buffer.alloc(32, 1).toString('base64url');
   const validHash = createHash('sha256').update(session).digest('hex');
   t.mock.method(pg.Pool.prototype, 'query', async (sql, [hash]) => {
+    if (sql.includes('INSERT INTO member_daily_usage')) return { rows: [{ allowed, daily_limit: 50 }] };
     assert.match(sql, /s\.expires_at > now\(\)/);
-    return { rows: active && hash === validHash ? [{ handle: 'fixture_user', tier }] : [] };
+    return { rows: active && hash === validHash ? [{ solved_ac_id: '1', handle: 'fixture_user', tier }] : [] };
   });
   const prompts = [];
   const modelRequests = [];
@@ -66,7 +68,7 @@ test('chat requires an active member session and personalizes using the stored t
   });
   const ask = token => chat(new Request('http://localhost:3000/api/chatbot', {
     method: 'POST',
-    headers: token ? { cookie: `ksc-session=${token}` } : {},
+    headers: token ? { cookie: `ksc-session=${token}`, origin: 'http://localhost:3000' } : {},
     body: JSON.stringify({ messages: [{ role: 'user', content: '힌트를 주세요.' }], profile: { tier: 'Master' } }),
   }));
 
@@ -95,4 +97,7 @@ test('chat requires an active member session and personalizes using the stored t
   assert.match(prompts[1], /기초 개념/);
   assert.equal(modelRequests[1].model, 'gpt-4o-mini');
   assert.equal(modelRequests[1].max_tokens, 1400);
+  allowed = false;
+  assert.equal((await ask(session)).status, 429);
+  assert.equal(prompts.length, 2);
 });

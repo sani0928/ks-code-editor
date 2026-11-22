@@ -52,7 +52,7 @@ function Message({ content, role }) {
   );
 }
 
-export default function ChatbotViewer({ memberId, problem, profile, exampleHint, onExampleAttached }) {
+export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampleHint, onExampleAttached }) {
   const problemId = String(problem?.problemId || 'general');
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState('');
@@ -167,7 +167,14 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
   return (
     <section className="chat-workspace" aria-label="옜다정답 AI">
       <header>
-        <div><strong>옜다정답 AI</strong><p>{problem ? `${problemId}번 · ${problem.title}` : '백준 문제 풀이 도움'}{profile?.tier ? ` · ${profile.tier}` : ''}</p></div>
+        <div>
+          <strong>옜다정답 AI</strong>
+          <p>{problem?.filename ? (
+            <button type="button" className="chat-problem-link" onClick={onOpenProblem}>
+              {`문제 ${problemId}: ${problem.title}`}
+            </button>
+          ) : problem ? `문제 ${problemId}: ${problem.title}` : '백준 문제 풀이 도움'}</p>
+        </div>
         <button type="button" onClick={startNewChat} disabled={!messages.length && !pending}>새 대화</button>
       </header>
       <div className="chat-settings">

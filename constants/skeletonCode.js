@@ -431,7 +431,7 @@ KS Code Editor는 백준(https://www.acmicpc.net) 문제를 편리하게 풀 수
 
 ### 그 외
 - **README.md**: KS Code Editor 설명서
-- **profile.html**: 로그인한 solved.ac 계정의 프로필
+- **profile.html**: 로그인 후 아이디.html로 바뀌는 solved.ac 프로필
 - **problem.html**: 가져온 백준 문제
 - **input.txt**: 코드 실행 시 넣을 입력 값이 저장된 txt 파일
 - **style.css**: 세부적인 커스텀 테마 색상 설정
