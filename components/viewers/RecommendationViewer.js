@@ -11,7 +11,7 @@ const examples = [
   '시도했지만 아직 풀지 못한 문제를 추천해줘',
 ];
 const results = {
-  connected: '풀이 기록을 연결했습니다. 이제 이미 푼 문제를 제외할 수 있어요.',
+  connected: '풀이 기록을 연결했습니다. 이미 푼 문제는 제외하고 추천해드릴게요.',
   cancelled: '풀이 기록 연결을 취소했습니다.',
   failed: '풀이 기록을 연결하지 못했습니다. 다시 시도해 주세요.',
   login: '풀이 기록을 연결하려면 solved.ac로 로그인해 주세요.',
@@ -133,7 +133,10 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
           {account && (connected ? (
             <><span>풀이 기록 연결됨</span><button type="button" disabled={connectionBusy || pending} onClick={disconnect}>연결 해제</button></>
           ) : (
-            <><a href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a><span>풀이 상태와 알고리즘별 해결·시도 횟수를 추천에 사용해요.</span></>
+            <>
+              <a className="solved-ac-login" href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
+              <span>풀이 기록을 연결하면 풀이 상태와 알고리즘별 해결·시도 횟수를 바탕으로 더욱 향상된 추천을 할 수 있어요.</span>
+            </>
           ))}
           {notice && <p role="status">{notice}</p>}
         </div>}

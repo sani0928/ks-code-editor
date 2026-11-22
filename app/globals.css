@@ -454,7 +454,6 @@ body {
 }
 
 .recommendation-connection p { flex-basis: 100%; margin: 0; }
-.recommendation-connection a { color: var(--color-text-primary); text-underline-offset: .2em; }
 
 .recommendation-cards {
   display: grid;
