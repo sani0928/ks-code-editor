@@ -5,6 +5,31 @@ import { usageDate } from '../../../../lib/usage.js';
 
 const pageSize = 25;
 const last30Days = `usage_date BETWEEN (${usageDate} - 29) AND ${usageDate}`;
+const tokenRows = `
+  SELECT 'chatbot' AS feature, solved_ac_id, usage_date, model, input_tokens, cached_input_tokens, output_tokens, measured_requests
+  FROM member_daily_token_usage
+  UNION ALL
+  SELECT 'recommendation', solved_ac_id, usage_date, model, input_tokens, cached_input_tokens, output_tokens, measured_requests
+  FROM member_daily_recommendation_token_usage
+`;
+
+function counts(column) {
+  return `jsonb_build_object(
+    'today', COALESCE(SUM(${column}) FILTER (WHERE usage_date = ${usageDate}), 0)::text,
+    'last30Days', COALESCE(SUM(${column}) FILTER (WHERE ${last30Days}), 0)::text,
+    'total', COALESCE(SUM(${column}), 0)::text
+  )`;
+}
+
+const requestCounts = `jsonb_build_object(
+  'chatbot', ${counts('chatbot_count')},
+  'recommendation', ${counts('recommendation_count')}
+)`;
+
+const tokenCounts = `(${counts('input_tokens + output_tokens')}) || jsonb_build_object(
+  'input30d', COALESCE(SUM(input_tokens) FILTER (WHERE ${last30Days}), 0)::text,
+  'output30d', COALESCE(SUM(output_tokens) FILTER (WHERE ${last30Days}), 0)::text
+)`;
 
 function reply(payload, status = 200) {
   return Response.json(payload, { status, headers: privateHeaders });
@@ -34,56 +59,49 @@ export async function GET(request) {
         SELECT * FROM matches ORDER BY solved_ac_id DESC LIMIT $2 OFFSET $3
       ), member_usage AS (
         SELECT u.solved_ac_id,
-          SUM(u.chatbot_count) AS chatbot_total, SUM(u.remote_count) AS remote_total,
-          SUM(u.chatbot_count) FILTER (WHERE u.usage_date = ${usageDate}) AS chatbot_today,
+          ${requestCounts} AS ai_requests, SUM(u.remote_count) AS remote_total,
           SUM(u.remote_count) FILTER (WHERE u.usage_date = ${usageDate}) AS remote_today
         FROM member_daily_usage u JOIN selected USING (solved_ac_id)
         GROUP BY u.solved_ac_id
+      ), feature_tokens AS (
+        SELECT t.solved_ac_id, feature, ${tokenCounts} AS tokens,
+          SUM(input_tokens + output_tokens) FILTER (WHERE ${last30Days}) AS tokens_30d
+        FROM (${tokenRows}) t JOIN selected USING (solved_ac_id)
+        GROUP BY t.solved_ac_id, feature
       ), member_tokens AS (
-        SELECT t.solved_ac_id,
-          SUM(input_tokens + output_tokens) FILTER (WHERE usage_date = ${usageDate}) AS tokens_today,
-          SUM(input_tokens + output_tokens) FILTER (WHERE ${last30Days}) AS tokens_30d,
-          SUM(input_tokens + output_tokens) AS tokens_total,
-          SUM(input_tokens) FILTER (WHERE ${last30Days}) AS input_30d,
-          SUM(output_tokens) FILTER (WHERE ${last30Days}) AS output_30d
-        FROM member_daily_token_usage t JOIN selected USING (solved_ac_id)
-        GROUP BY t.solved_ac_id
+        SELECT solved_ac_id, jsonb_object_agg(feature, tokens) AS ai_tokens, SUM(tokens_30d) AS tokens_30d
+        FROM feature_tokens GROUP BY solved_ac_id
       )
       SELECT (SELECT COUNT(*)::int FROM matches) AS matches,
         COALESCE(jsonb_agg(jsonb_build_object(
           'id', selected.solved_ac_id::text, 'handle', handle, 'tier', tier, 'isAdmin', is_admin,
           'createdAt', created_at, 'lastLoginAt', last_login_at, 'dailyLimit', daily_limit,
-          'chatbotToday', COALESCE(chatbot_today, 0), 'remoteToday', COALESCE(remote_today, 0),
-          'chatbotTotal', COALESCE(chatbot_total, 0), 'remoteTotal', COALESCE(remote_total, 0),
-          'tokensToday', COALESCE(tokens_today, 0)::text, 'tokens30d', COALESCE(tokens_30d, 0)::text,
-          'tokensTotal', COALESCE(tokens_total, 0)::text,
-          'inputTokens30d', COALESCE(input_30d, 0)::text, 'outputTokens30d', COALESCE(output_30d, 0)::text
+          'aiRequests', COALESCE(ai_requests, '{}'::jsonb), 'aiTokens', COALESCE(ai_tokens, '{}'::jsonb),
+          'tokens30d', COALESCE(tokens_30d, 0)::text,
+          'remoteToday', COALESCE(remote_today, 0), 'remoteTotal', COALESCE(remote_total, 0)
         ) ORDER BY selected.solved_ac_id DESC) FILTER (WHERE selected.solved_ac_id IS NOT NULL), '[]'::jsonb) AS members
       FROM selected LEFT JOIN member_usage USING (solved_ac_id)
       LEFT JOIN member_tokens USING (solved_ac_id)
     `;
     const selectTotals = `
       SELECT ${usageDate}::text AS date, (SELECT COUNT(*)::int FROM members) AS members,
-        COALESCE(SUM(chatbot_count), 0) AS chatbot_total, COALESCE(SUM(remote_count), 0) AS remote_total,
-        COALESCE(SUM(chatbot_count) FILTER (WHERE usage_date = ${usageDate}), 0) AS chatbot_today,
+        ${requestCounts} AS "aiRequests", COALESCE(SUM(remote_count), 0) AS remote_total,
         COALESCE(SUM(remote_count) FILTER (WHERE usage_date = ${usageDate}), 0) AS remote_today
       FROM member_daily_usage
     `;
     const selectTokens = `
-      WITH models AS (
-        SELECT model, SUM(input_tokens) AS input, SUM(cached_input_tokens) AS cached,
+      WITH tokens AS NOT MATERIALIZED (${tokenRows}), models AS (
+        SELECT feature, model, SUM(input_tokens) AS input, SUM(cached_input_tokens) AS cached,
           SUM(output_tokens) AS output, SUM(measured_requests) AS requests
-        FROM member_daily_token_usage WHERE ${last30Days}
-        GROUP BY model
+        FROM tokens WHERE ${last30Days}
+        GROUP BY feature, model
       )
       SELECT
-        COALESCE(SUM(input_tokens + output_tokens) FILTER (WHERE usage_date = ${usageDate}), 0)::text AS today,
-        COALESCE(SUM(input_tokens + output_tokens) FILTER (WHERE ${last30Days}), 0)::text AS "last30Days",
-        COALESCE(SUM(input_tokens + output_tokens), 0)::text AS total,
-        (SELECT COALESCE(jsonb_agg(jsonb_build_object('model', model, 'input', input::text,
+        (SELECT COALESCE(jsonb_object_agg(feature, stats), '{}'::jsonb)
+          FROM (SELECT feature, ${tokenCounts} AS stats FROM tokens GROUP BY feature) summary) AS "byFeature",
+        (SELECT COALESCE(jsonb_agg(jsonb_build_object('feature', feature, 'model', model, 'input', input::text,
           'cached', cached::text, 'output', output::text, 'requests', requests::text)
-          ORDER BY input + output DESC, model), '[]'::jsonb) FROM models) AS models
-      FROM member_daily_token_usage
+          ORDER BY feature, input + output DESC, model), '[]'::jsonb) FROM models) AS models
     `;
     const [list, totals, tokens] = await Promise.all([
       db.query(selectMembers, [search, pageSize, (page - 1) * pageSize]),
