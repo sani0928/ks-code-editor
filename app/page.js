@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useEffectEvent, useRef, useCallback, Fragment } from "react";
+import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
 import FileExplorer from "../components/Sidebar/FileExplorer";
 import EditorGroup from "../components/Editor/EditorGroup";
@@ -10,13 +10,20 @@ import OutputPanel from "../components/Terminal/OutputPanel";
 import StatusBar from "../components/UI/StatusBar";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import { useFiles } from "../hooks/useFiles";
-import { getLanguageFromFile, isCodeFile } from "../lib/fileManager";
+import { readWorkspaceDraft, useCloudWorkspace } from "../hooks/useCloudWorkspace";
+import { useDailyUsage } from "../hooks/useDailyUsage";
+import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
+import { captureWorkspace, normalizeWorkspace } from "../lib/workspaceSnapshot";
 import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import {
   saveProblemNumber,
   loadProblemNumber,
+  loadFiles,
+  loadTheme,
+  loadCurrentFile,
+  loadOpenTabs,
   loadUserId,
   saveEditorGroups,
   loadEditorGroups,
@@ -29,21 +36,18 @@ import {
   saveProblemInfo,
   loadProblemInfo,
   loadProfileInfo,
+  loadProfilePreviewFilename,
+  saveProfilePreviewFilename,
   clearLegacyProfile,
 } from "../lib/storage";
 import { skeletonCodes, themeTemplates } from "../constants/skeletonCode";
 
-const profileFilename = "profile.html";
+const profilePlaceholder = "profile.html";
 const loginErrors = {
   cancelled: "solved.ac 로그인을 취소했습니다.",
   invalid: "로그인 요청이 만료되었거나 일치하지 않습니다. 다시 로그인해 주세요.",
   failed: "solved.ac 로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.",
 };
-
-function problemFilename(problem) {
-  const filename = problem.filename || `${(problem.title || `문제 ${problem.problemId}`).replace(/[<>:"/\\|?*]/g, "_").trim()}.html`;
-  return filename === profileFilename ? `문제 ${problem.problemId}.html` : filename;
-}
 
 async function fetchWorkspaceData(endpoint, params) {
   const response = await fetch(`/api/${endpoint}`, {
@@ -58,6 +62,92 @@ async function fetchWorkspaceData(endpoint, params) {
 }
 
 export default function Home() {
+  const [boot, setBoot] = useState(null);
+  const [loadError, setLoadError] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const setAccount = useCallback(account => setBoot(current => ({ ...current, account, workspace: null })), []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const authUrl = new URL(window.location.href);
+    const authResult = authUrl.searchParams.get("auth");
+    async function load() {
+      try {
+        const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
+        const response = await fetch("/api/auth/session", { signal: signal() });
+        if (!response.ok) throw new Error("로그인 상태를 확인하지 못했습니다.");
+        const { user, loginAvailable } = await response.json();
+        let workspace = null;
+        if (user) {
+          const saved = await fetch("/api/workspace", { signal: signal() });
+          const data = await saved.json();
+          if (!saved.ok || data.memberId !== user.id) throw new Error(data.error || "계정의 작업공간을 불러오지 못했습니다.");
+          const pending = readWorkspaceDraft(user.id);
+          const snapshot = normalizeWorkspace(data.snapshot);
+          const pendingChanged = pending && JSON.stringify(pending.snapshot) !== JSON.stringify(snapshot);
+          workspace = pendingChanged ? {
+            ...pending, pending: true, conflict: pending.revision !== data.revision ? data.revision : null,
+          } : { snapshot, revision: data.revision };
+        }
+        if (controller.signal.aborted) return;
+        if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
+        if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
+        setBoot({ account: user, loginAvailable, workspace });
+      } catch (error) {
+        if (!controller.signal.aborted) setLoadError(error.message || "작업공간을 불러오지 못했습니다.");
+      } finally {
+        if (!controller.signal.aborted && authResult !== null) {
+          authUrl.searchParams.delete("auth");
+          window.history.replaceState(null, "", authUrl);
+        }
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, []);
+
+  const account = boot?.account;
+  useEffect(() => {
+    if (!account) return;
+    const expiration = window.setTimeout(() => {
+      setAccount(null);
+      setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+    }, Math.max(0, Date.parse(account.expiresAt) - Date.now()));
+    return () => window.clearTimeout(expiration);
+  }, [account, setAccount]);
+
+  function importBrowserWorkspace() {
+    const files = loadFiles() ?? {};
+    const style = loadTheme();
+    if (style !== null) files["style.css"] = style;
+    const cached = loadProblemInfo();
+    const problem = typeof cached?.previewHtml === "string"
+      ? { ...cached, filename: getProblemPreviewFilename(cached, profilePlaceholder) } : null;
+    const snapshot = captureWorkspace({
+      files, problem, profileFilename: loadProfilePreviewFilename() ?? profilePlaceholder,
+      groups: loadEditorGroups() ?? [], activeGroupId: loadActiveGroupId(),
+      currentFile: loadCurrentFile(), openTabs: loadOpenTabs() ?? [],
+    });
+    if (snapshot) setBoot(current => ({ ...current, workspace: { snapshot, revision: 0, pending: true }, imported: true }));
+  }
+
+  if (!boot) return (
+    <main className="workspace-notices" role={loadError ? "alert" : "status"}>
+      <p>{loadError || "작업공간을 불러오는 중…"}</p>
+      {loadError && <>
+        <button type="button" onClick={() => window.location.reload()}>다시 시도</button>{" "}
+        <button type="button" onClick={() => setBoot({ account: null, loginAvailable: false, workspace: null })}>브라우저 작업 열기</button>
+      </>}
+    </main>
+  );
+
+  return <Workspace key={account ? `${account.id}:${Boolean(boot.imported)}` : "guest"} account={account} setAccount={setAccount}
+    loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
+    initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} />;
+}
+
+function Workspace({ account, setAccount, loginAvailable, loginError, setLoginError, initialWorkspace, onImportBrowser }) {
+  const initial = initialWorkspace?.snapshot;
   const {
     files,
     currentFile,
@@ -68,35 +158,38 @@ export default function Home() {
     updateFile,
     openFile,
     isInitialized,
-  } = useFiles();
+  } = useFiles(account ? initial ?? null : undefined);
 
   const [execution, setExecution] = useState(null);
   const [runPhase, setRunPhase] = useState("");
   const runController = useRef(null);
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
-  const [problemNumber, setProblemNumber] = useState("");
-  const [currentProblemNumber, setCurrentProblemNumber] = useState("");
-  const [problemInfo, setProblemInfo] = useState(null);
+  const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
+  const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
+  const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
   const [profileInfo, setProfileInfo] = useState(null);
+  const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
+  const profileFilename = profileInfo?.filename ?? profilePlaceholder;
   const [problemLoadError, setProblemLoadError] = useState("");
   const [profileLoadError, setProfileLoadError] = useState("");
   const restoredWorkspace = useRef(false);
-  const [copyMessage, setCopyMessage] = useState("");
-  const [copyFallback, setCopyFallback] = useState(null);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [copyNotice, setCopyNotice] = useState(null);
   const [mobileView, setMobileView] = useState("code");
   const [exampleHint, setExampleHint] = useState(null);
-  const lastCodeFile = useRef("파이쑝.py");
+  const [lastCodeFile, setLastCodeFile] = useState(() => {
+    const group = initial?.groups?.find(group => group.id === initial.activeGroupId);
+    return group?.tabs.findLast(file => runnableLanguages.includes(getLanguageFromFile(file))) ?? "파이쑝.py";
+  });
   const [isLoadingProblem, setIsLoadingProblem] = useState(false);
   const [problemHtmlViewMode, setProblemHtmlViewMode] = useState(true);
   const [profileHtmlViewMode, setProfileHtmlViewMode] = useState(true);
-  const [account, setAccount] = useState(undefined);
-  const [loginAvailable, setLoginAvailable] = useState(false);
-  const [loginError, setLoginError] = useState("");
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const profileRequest = useRef(null);
   const restoredProfileAccount = useRef(undefined);
   const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
+  const dailyUsage = useDailyUsage(account?.id);
   const [isMobile, setIsMobile] = useState(false);
   const styleCss = files['style.css'];
   const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
@@ -109,11 +202,15 @@ export default function Home() {
   const [isTerminalCollapsed, setIsTerminalCollapsed] = useState(false);
 
   // 에디터 그룹 관리
-  const [editorGroups, setEditorGroups] = useState([
+  const [editorGroups, setEditorGroups] = useState(initial?.groups ?? [
     { id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" },
   ]);
 
-  const [activeGroupId, setActiveGroupId] = useState(0);
+  const [activeGroupId, setActiveGroupId] = useState(initial?.activeGroupId ?? 0);
+  const snapshot = useMemo(() => account && workspaceReady ? captureWorkspace({
+    files, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
+  }) : null, [account, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
+  const cloud = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady);
 
   // 모바일 화면 감지 (768px 이하)
   useEffect(() => {
@@ -134,7 +231,7 @@ export default function Home() {
 
   // 클라이언트에서만 localStorage에서 값 로드
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (!account && typeof window !== "undefined") {
       const savedProblemNumber = loadProblemNumber();
       if (savedProblemNumber) {
         // 서버와 동일한 초기 화면을 그린 뒤 브라우저 저장소를 복원합니다.
@@ -157,48 +254,8 @@ export default function Home() {
         setActiveGroupId(savedActiveGroupId);
       }
     }
-  }, []);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function loadSession() {
-      const url = new URL(window.location.href);
-      const result = url.searchParams.get("auth");
-      try {
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
-        const response = await fetch("/api/auth/session", { signal });
-        if (!response.ok) throw new Error();
-        const { user, loginAvailable } = await response.json();
-        if (controller.signal.aborted) return;
-        setLoginAvailable(loginAvailable);
-        setAccount(user);
-        if (Object.hasOwn(loginErrors, result)) setLoginError(loginErrors[result]);
-        if (result === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
-      } catch {
-        if (controller.signal.aborted) return;
-        setAccount(null);
-        setLoginError("로그인 상태를 확인하지 못했습니다. 새로고침 후 다시 시도해 주세요.");
-      }
-      if (result !== null) {
-        url.searchParams.delete("auth");
-        window.history.replaceState(null, "", url);
-      }
-    }
-    loadSession();
-    return () => {
-      controller.abort();
-      profileRequest.current?.abort();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!account) return;
-    const expiration = window.setTimeout(() => {
-      setAccount(null);
-      setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
-    }, Math.max(0, Date.parse(account.expiresAt) - Date.now()));
-    return () => window.clearTimeout(expiration);
   }, [account]);
+  useEffect(() => () => profileRequest.current?.abort(), []);
 
   // 파일 다운로드 함수
   const handleDownloadFile = useCallback((filename, content) => {
@@ -224,27 +281,44 @@ export default function Home() {
 
   useEffect(() => () => runController.current?.abort(), []);
 
+  useEffect(() => {
+    if (!copyNotice?.copied) return;
+    const timeout = window.setTimeout(() => {
+      setCopyNotice(current => current === copyNotice ? null : current);
+    }, 5000);
+    return () => window.clearTimeout(timeout);
+  }, [copyNotice]);
+
 
   useEffect(() => {
     if (!styleCss) return;
     applyCSSVariables(styleCss);
-    saveTheme(styleCss);
-    saveThemeMode(themeMode);
+    if (!account) {
+      saveTheme(styleCss);
+      saveThemeMode(themeMode);
+    }
     if (themeMode !== 'custom') saveLastKnownTheme(themeMode);
-  }, [styleCss, themeMode]);
+  }, [account, styleCss, themeMode]);
+
+  const problemHtml = problemInfo ? files[problemInfo.filename] ?? problemInfo.previewHtml : null;
+  useEffect(() => {
+    if (!account && problemInfo && typeof problemHtml === "string") {
+      saveProblemInfo({ ...problemInfo, previewHtml: problemHtml });
+    }
+  }, [account, problemInfo, problemHtml]);
 
   // 에디터 그룹 저장
   useEffect(() => {
-    if (isInitialized) {
+    if (!account && isInitialized) {
       saveEditorGroups(editorGroups);
     }
-  }, [editorGroups, isInitialized]);
+  }, [account, editorGroups, isInitialized]);
 
   useEffect(() => {
-    if (isInitialized) {
+    if (!account && isInitialized) {
       saveActiveGroupId(activeGroupId);
     }
-  }, [activeGroupId, isInitialized]);
+  }, [account, activeGroupId, isInitialized]);
 
 
   // 키보드 단축키
@@ -371,12 +445,13 @@ export default function Home() {
     };
   }, [isTerminalCollapsed]);
 
-  const handleOpenFile = (filename) => {
+  const handleOpenFile = (filename, groupId = activeGroupId) => {
     openFile(filename);
+    setActiveGroupId(groupId);
 
     setEditorGroups((groups) =>
       groups.map((group) => {
-        if (group.id === activeGroupId) {
+        if (group.id === groupId) {
           const newTabs = group.tabs.includes(filename)
             ? group.tabs
             : [...group.tabs, filename];
@@ -712,7 +787,7 @@ export default function Home() {
   const handleRunCode = async () => {
     if (runController.current) return;
     const filename = runnableLanguages.includes(getLanguageFromFile(activeFile || "")) ? activeFile
-      : isMobile ? lastCodeFile.current : activeFile;
+      : isMobile ? lastCodeFile : activeFile;
     const code = files[filename] || "";
     const language = filename && getLanguageFromFile(filename);
     if (!filename || !runnableLanguages.includes(language) || !code.trim()) {
@@ -789,8 +864,9 @@ export default function Home() {
     setProblemLoadError("");
     try {
       const { problemInfo: data, problemHtml } = await fetchWorkspaceData("crawl-problem", { problemId: id });
-      const filename = problemFilename(data);
-      const previousFilename = problemInfo?.filename || (problemInfo && problemFilename(problemInfo)) || "problem.html";
+      const filename = getProblemPreviewFilename(data, previewNames.current.profile);
+      const previousFilename = previewNames.current.problem;
+      previewNames.current.problem = filename;
       const record = { ...data, filename, previewHtml: problemHtml };
       installPreview({
         filename, html: problemHtml, previousFilename, open,
@@ -800,8 +876,7 @@ export default function Home() {
       setCurrentProblemNumber(id);
       setProblemInfo(record);
       if (open && isMobile) setMobileView("problem");
-      saveProblemNumber(id);
-      saveProblemInfo(record);
+      if (!account) saveProblemNumber(id);
     } catch (error) {
       setProblemLoadError(error.name === "TimeoutError" ? "백준 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);
     } finally {
@@ -826,8 +901,11 @@ export default function Home() {
         return;
       }
       if (!response.ok || !data.success) throw new Error(data.error || "프로필을 불러오지 못했습니다.");
-      installPreview({ filename: profileFilename, html: data.profileHtml, open });
-      setProfileInfo(data.profileInfo);
+      const filename = getProfilePreviewFilename(data.profileInfo.handle, previewNames.current.problem);
+      const previousFilename = previewNames.current.profile;
+      previewNames.current.profile = filename;
+      installPreview({ filename, html: data.profileHtml, previousFilename, open });
+      setProfileInfo({ ...data.profileInfo, filename });
       if (open && isMobile) setMobileView("code");
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -844,16 +922,20 @@ export default function Home() {
   const restoreWorkspace = useEffectEvent(() => {
     if (restoredWorkspace.current) return;
     restoredWorkspace.current = true;
-    const cachedProblemFilename = problemInfo?.previewHtml && problemFilename(problemInfo);
-    const savedUserId = loadUserId();
-    const oldProfileFilename = loadProfileInfo()?.filename || (savedUserId && `${savedUserId}.html`);
-    if (oldProfileFilename && oldProfileFilename !== profileFilename
-      && oldProfileFilename !== (problemInfo?.filename || cachedProblemFilename)) {
-      installPreview({ filename: profileFilename, html: "", previousFilename: oldProfileFilename, open: false });
+    const cachedProblemFilename = typeof problemInfo?.previewHtml === "string"
+      ? getProblemPreviewFilename(problemInfo, profilePlaceholder) : null;
+    if (!account) {
+      const savedUserId = loadUserId();
+      const oldProfileFilename = loadProfilePreviewFilename() || loadProfileInfo()?.filename || (savedUserId && `${savedUserId}.html`);
+      if (typeof oldProfileFilename === "string" && oldProfileFilename.endsWith(".html")
+        && oldProfileFilename !== profilePlaceholder && oldProfileFilename !== (problemInfo?.filename || cachedProblemFilename)) {
+        installPreview({ filename: profilePlaceholder, html: "", previousFilename: oldProfileFilename, open: false });
+      }
+      clearLegacyProfile();
     }
-    clearLegacyProfile();
     if (currentProblemNumber) {
       if (cachedProblemFilename) {
+        previewNames.current.problem = cachedProblemFilename;
         installPreview({
           filename: cachedProblemFilename,
           html: problemInfo.previewHtml,
@@ -861,16 +943,19 @@ export default function Home() {
           placeholderFilename: "problem.html",
           open: false,
         });
-        if (problemInfo.filename === profileFilename) {
-          setProblemInfo({ ...problemInfo, filename: cachedProblemFilename });
-          saveProblemInfo({ ...problemInfo, filename: cachedProblemFilename });
-          setFiles(previous => ({ ...previous, [profileFilename]: "" }));
+        if (problemInfo.filename !== cachedProblemFilename) {
+          const restored = { ...problemInfo, filename: cachedProblemFilename };
+          setProblemInfo(restored);
+        }
+        if (problemInfo.filename === profilePlaceholder) {
+          setFiles(previous => ({ ...previous, [profilePlaceholder]: "" }));
         }
       } else {
         // 복원 요청은 초기화 완료 후 한 번만 시작합니다.
         loadProblem(currentProblemNumber, false);
       }
     }
+    setWorkspaceReady(true);
   });
 
   useEffect(() => {
@@ -887,7 +972,10 @@ export default function Home() {
       setProfileInfo(null);
       setProfileLoadError("");
       setExampleHint(null);
-      setFiles(previous => ({ ...previous, [profileFilename]: "" }));
+      const previousFilename = previewNames.current.profile;
+      previewNames.current.profile = profilePlaceholder;
+      installPreview({ filename: profilePlaceholder, html: "", previousFilename, open: false });
+      saveProfilePreviewFilename(null);
     }
   });
 
@@ -908,6 +996,13 @@ export default function Home() {
     if (isMobile) setMobileView("code");
   };
 
+  function openProblemPreview(groupId) {
+    if (!problemInfo?.filename) return;
+    handleOpenFile(problemInfo.filename, groupId);
+    setProblemHtmlViewMode(true);
+    if (isMobile) setMobileView("code");
+  }
+
   async function handleLogout() {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
@@ -924,19 +1019,17 @@ export default function Home() {
   }
 
   const handleCopyCode = async () => {
-    const filename = isCodeFile(activeFile) ? activeFile : lastCodeFile.current;
+    const filename = isCodeFile(activeFile) ? activeFile : lastCodeFile;
     const code = files[filename];
-    setCopyFallback(null);
     if (!code?.trim()) {
-      setCopyMessage("복사할 코드 파일을 열어주세요.");
+      setCopyNotice({ text: "복사할 코드 파일을 열어주세요." });
       return;
     }
     try {
       await navigator.clipboard.writeText(code);
-      setCopyMessage(`${filename} 코드를 복사했습니다.`);
+      setCopyNotice({ text: `${filename} 코드를 복사했습니다.`, copied: true });
     } catch {
-      setCopyFallback(code);
-      setCopyMessage("코드를 선택해 직접 복사해 주세요.");
+      setCopyNotice({ text: "코드를 선택해 직접 복사해 주세요.", fallbackCode: code });
     }
   };
 
@@ -984,20 +1077,20 @@ export default function Home() {
 
   const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
   const activeFile = activeGroup?.activeTab || currentFile;
+  const chatActive = activeFile === "옜다정답.ai";
   const language = getLanguageFromFile(activeFile || "");
-  useEffect(() => {
-    if (runnableLanguages.includes(language)) lastCodeFile.current = activeFile;
-  }, [activeFile, language]);
+  if (runnableLanguages.includes(language) && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
+  const codeLanguage = getLanguageFromFile(lastCodeFile);
   const clearExampleHint = useCallback(() => setExampleHint(null), []);
 
   function openMobileCode() {
-    if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile.current);
+    if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile);
     setMobileView("code");
   }
 
 
   return (
-    <div className="workspace" data-mobile-view={mobileView}
+    <div className="workspace" data-mobile-view={mobileView} data-chat-active={chatActive && !isMobile}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -1022,6 +1115,7 @@ export default function Home() {
         isLoadingProblem={isLoadingProblem}
         currentProblemNumber={currentProblemNumber}
         account={account}
+        profileTier={profileInfo?.tier}
         loginAvailable={loginAvailable}
         onLogout={handleLogout}
         isLoggingOut={isLoggingOut}
@@ -1036,23 +1130,42 @@ export default function Home() {
         </div>
       )}
 
-      {copyMessage && (
+      {copyNotice && (
         <div className="workspace-notices" role="status">
-          <p>{copyMessage} <button type="button" onClick={() => { setCopyMessage(""); setCopyFallback(null); }}>닫기</button></p>
-          {copyFallback !== null && <textarea aria-label="복사할 코드" readOnly value={copyFallback} onFocus={event => event.target.select()} />}
+          <p>{copyNotice.text} <button type="button" onClick={() => setCopyNotice(null)}>닫기</button></p>
+          {copyNotice.fallbackCode && <textarea aria-label="복사할 코드" readOnly value={copyNotice.fallbackCode} onFocus={event => event.target.select()} />}
+        </div>
+      )}
+      {account && workspaceReady && (
+        <div className="workspace-notices workspace-cloud" role="status">
+          {cloud.status.phase === "conflict" ? <>
+            <p>다른 기기에서 작업이 저장되었습니다. 이 브라우저의 초안도 보관되어 있습니다.</p>
+            <button type="button" onClick={() => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot, null, 2))}>초안 내려받기</button>
+            <button type="button" onClick={cloud.openSaved}>초안을 버리고 서버 작업 열기</button>
+            <button type="button" onClick={cloud.keepDraft}>서버 작업을 이 초안으로 교체</button>
+          </> : cloud.status.phase === "error" ? <>
+            <p>{cloud.status.message || "클라우드 저장에 실패했습니다."}</p>
+            <button type="button" onClick={cloud.retry}>다시 저장</button>
+          </> : cloud.status.phase === "idle" && cloud.revision === 0 && !initialWorkspace.pending ? <>
+            <p>이 계정의 첫 작업공간입니다.</p>
+            <button type="button" onClick={() => { if (cloud.canImport()) onImportBrowser(); }}>브라우저 작업 가져오기</button>
+          </> : (
+            <p>{cloud.status.phase === "saved" || cloud.revision > 0 && cloud.status.phase === "idle"
+              ? "클라우드에 저장됨" : "클라우드에 저장 중…"}</p>
+          )}
         </div>
       )}
       <nav className="workspace-mobile-nav" aria-label="작업공간">
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
-        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && activeFile !== "옜다정답.ai"}>코드</button>
+        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !chatActive}>코드</button>
         <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
         <button type="button" onClick={() => { handleOpenFile("옜다정답.ai"); setMobileView("code"); }}
-          aria-pressed={mobileView === "code" && activeFile === "옜다정답.ai"}>힌트</button>
+          aria-pressed={mobileView === "code" && chatActive}>힌트</button>
       </nav>
       {isMobile && mobileView === "problem" && (
         <section className="workspace-mobile-problem" aria-label="백준 문제">
-          {problemInfo?.previewHtml ? (
-            <ProblemViewer html={problemInfo.previewHtml} css={files["style.css"]} problemNumber={currentProblemNumber} themeMode={themeMode} />
+          {problemHtml !== null && problemHtml !== undefined ? (
+            <ProblemViewer html={problemHtml} css={files["style.css"]} problemNumber={currentProblemNumber} themeMode={themeMode} />
           ) : <p>위에서 백준 문제 번호를 입력하고 문제를 가져오세요.</p>}
         </section>
       )}
@@ -1092,6 +1205,7 @@ export default function Home() {
           </div>
           <FileExplorer
             files={files}
+            profileFilename={profileFilename}
             currentFile={currentFile}
             onFileClick={handleOpenFile}
             currentThemeMode={themeMode}
@@ -1144,8 +1258,11 @@ export default function Home() {
                   isLoadingProfile={isLoadingProfile}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
+                  onOpenProblem={() => openProblemPreview(group.id)}
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
+                  codeLanguage={codeLanguage}
+                  dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
                   currentThemeMode={themeMode}

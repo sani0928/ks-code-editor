@@ -13,6 +13,10 @@ const statusLabels = {
   cancelled: '실행 중지됨',
 };
 
+const clockFormatter = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+
 export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, onCollapseChange, samples, onApplySample, onAskHint }) {
   const [currentTime, setCurrentTime] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -23,7 +27,7 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
   const resultStatus = runPhase ? 'idle' : result?.status;
 
   useEffect(() => {
-    const updateTime = () => setCurrentTime(new Date().toLocaleTimeString('ko-KR', { hour12: false }));
+    const updateTime = () => setCurrentTime(clockFormatter.format(new Date()));
     updateTime();
     const interval = setInterval(updateTime, 1000);
     return () => clearInterval(interval);

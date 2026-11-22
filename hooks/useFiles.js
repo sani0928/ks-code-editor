@@ -16,52 +16,54 @@ import {
 /**
  * 파일 관리 훅
  */
-export function useFiles() {
+export function useFiles(initialSnapshot) {
   const [files, setFiles] = useState(null);
   const [currentFile, setCurrentFile] = useState('파이쑝.py');
   const [openTabs, setOpenTabs] = useState(['파이쑝.py']);
   const isInitialized = files !== null;
+  const guest = initialSnapshot === undefined;
 
   // 초기 로드: localStorage에서 파일 로드
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const savedFiles = loadFiles();
+      const savedFiles = guest ? loadFiles() : initialSnapshot?.files;
       const initialFiles = createInitialFiles();
-      const savedTheme = loadTheme();
-      if (savedTheme) initialFiles["style.css"] = addMissingLoginButtonColors(savedTheme);
-      
+      const savedTheme = guest ? loadTheme() : savedFiles?.['style.css'];
+      const restoredFiles = { ...initialFiles, ...savedFiles };
+      if (savedTheme) restoredFiles["style.css"] = addMissingLoginButtonColors(savedTheme);
+
       // 저장소는 첫 클라이언트 렌더 이후에 읽습니다.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFiles({ ...initialFiles, ...savedFiles });
+      setFiles(restoredFiles);
 
-      const savedCurrentFile = loadCurrentFile();
+      const savedCurrentFile = guest ? loadCurrentFile() : initialSnapshot?.currentFile;
       if (savedCurrentFile) {
         setCurrentFile(savedCurrentFile);
       }
       
-      const savedOpenTabs = loadOpenTabs();
-      if (savedOpenTabs && savedOpenTabs.length > 0) {
+      const savedOpenTabs = guest ? loadOpenTabs() : initialSnapshot?.openTabs;
+      if (savedOpenTabs && (!guest || savedOpenTabs.length > 0)) {
         setOpenTabs(savedOpenTabs);
       }
       
     }
-  }, []);
+  }, [guest, initialSnapshot]);
 
   useEffect(() => {
-    if (isInitialized) {
+    if (guest && isInitialized) {
       saveCurrentFile(currentFile);
     }
-  }, [currentFile, isInitialized]);
+  }, [currentFile, guest, isInitialized]);
 
   useEffect(() => {
-    if (isInitialized) {
+    if (guest && isInitialized) {
       saveOpenTabs(openTabs);
     }
-  }, [openTabs, isInitialized]);
+  }, [openTabs, guest, isInitialized]);
 
   useEffect(() => {
-    if (files !== null) saveFiles(files);
-  }, [files]);
+    if (guest && files !== null) saveFiles(files);
+  }, [files, guest]);
 
   const updateFile = (filename, content) => {
     setFiles(prev => prev?.[filename] === content ? prev : { ...prev, [filename]: content });

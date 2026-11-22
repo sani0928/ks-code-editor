@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { readChatStream } from '../../lib/chatStream';
+import { getLanguageFromFile } from '../../lib/fileManager';
+import ChatUsage from './ChatUsage';
 import { loadChatbotMessages, loadChatbotSettings, saveChatbotMessages, saveChatbotSettings } from '../../lib/storage';
 
 const purposes = [
@@ -10,7 +12,8 @@ const purposes = [
   ['counterexample', '반례 찾기'],
   ['review', '내 코드 리뷰'],
 ];
-const languages = ['Python', 'JavaScript', 'C', 'C++', 'Java'];
+const languages = { python: 'Python', javascript: 'JavaScript', c: 'C', cpp: 'C++', java: 'Java' };
+const languageOptions = Object.values(languages);
 
 function recentMessages(messages) {
   const selected = [];
@@ -21,7 +24,7 @@ function recentMessages(messages) {
     const content = message.content.slice(0, 12000);
     if (length + content.length > 18000) break;
     length += content.length;
-    selected.unshift({ role: message.role, content });
+    selected.unshift({ role: message.role, content, ...(message.interrupted === true && { interrupted: true }) });
   }
   return selected;
 }
@@ -38,10 +41,10 @@ function formatReply(text) {
   });
 }
 
-function Message({ content, role }) {
+function Message({ content, role, interrupted }) {
   return (
     <article className="chat-message" data-role={role}>
-      <strong>{role === 'user' ? '나' : '옜다정답 AI'}</strong>
+      <strong>{role === 'user' ? '나' : '옜다정답 AI'}{interrupted && ' · 중지됨'}</strong>
       {content.split(/(```[^\r\n]*\r?\n[\s\S]*?(?:```|$))/).map((part, index) => {
         if (!part) return null;
         if (index % 2 === 0) return <div key={index}>{role === 'assistant' ? formatReply(part) : part}</div>;
@@ -52,11 +55,11 @@ function Message({ content, role }) {
   );
 }
 
-export default function ChatbotViewer({ memberId, problem, profile, exampleHint, onExampleAttached }) {
+export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampleHint, onExampleAttached, dailyUsage, codeLanguage, isVisible }) {
   const problemId = String(problem?.problemId || 'general');
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState('');
-  const [language, setLanguage] = useState('Python');
+  const [languageOverride, setLanguageOverride] = useState('');
   const [purpose, setPurpose] = useState('hint');
   const [hideAnswer, setHideAnswer] = useState(true);
   const [pending, setPending] = useState(null);
@@ -64,8 +67,15 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
   const [status, setStatus] = useState('');
   const [attachedExample, setAttachedExample] = useState(null);
   const [includeCode, setIncludeCode] = useState(false);
-  const controllerRef = useRef(null);
-  const lastMessage = useRef(null);
+  const [showLatest, setShowLatest] = useState(false);
+  const requestRef = useRef(null);
+  const historyRef = useRef(null);
+  const followsLatest = useRef(true);
+  const { usage, refresh, markExhausted } = dailyUsage;
+  const quotaExhausted = usage?.remaining === 0;
+  const exampleLanguage = attachedExample && getLanguageFromFile(attachedExample.filename);
+  const autoLanguage = languages[exampleLanguage] ?? languages[codeLanguage] ?? languages.python;
+  const language = languageOverride || autoLanguage;
 
   useEffect(() => {
     const saved = loadChatbotMessages(memberId, problemId);
@@ -73,9 +83,9 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMessages(Array.isArray(saved) ? recentMessages(saved) : []);
     const settings = loadChatbotSettings();
-    if (languages.includes(settings?.language)) setLanguage(settings.language);
+    if (languageOptions.includes(settings?.language)) setLanguageOverride(settings.language);
     if (typeof settings?.hideAnswer === 'boolean') setHideAnswer(settings.hideAnswer);
-    return () => controllerRef.current?.abort();
+    return () => requestRef.current?.controller.abort();
   }, [memberId, problemId]);
 
   useEffect(() => {
@@ -89,19 +99,52 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
     onExampleAttached?.();
   }, [exampleHint, problemId, onExampleAttached]);
 
-  useEffect(() => {
-    if (pending || messages.length) lastMessage.current?.scrollIntoView({ block: 'nearest' });
-  }, [pending, messages]);
+  useLayoutEffect(() => {
+    const history = historyRef.current;
+    if (isVisible && followsLatest.current && history?.clientHeight) history.scrollTop = history.scrollHeight;
+  }, [isVisible, pending, messages]);
 
-  function cancel() {
-    controllerRef.current?.abort();
-    controllerRef.current = null;
+  function jumpToLatest() {
+    followsLatest.current = true;
+    setShowLatest(false);
+    const history = historyRef.current;
+    if (history) history.scrollTop = history.scrollHeight;
+  }
+
+  function handleHistoryScroll(event) {
+    const { clientHeight, scrollHeight, scrollTop } = event.currentTarget;
+    if (!clientHeight) return;
+    const nearBottom = scrollHeight - clientHeight - scrollTop <= 40;
+    followsLatest.current = nearBottom;
+    setShowLatest(!nearBottom);
+  }
+
+  function saveTurn(history, userMessage, reply) {
+    const updated = recentMessages([...history, userMessage, reply]);
+    setMessages(updated);
+    saveChatbotMessages(memberId, problemId, updated);
+    setQuestion('');
+    setAttachedExample(null);
+    setIncludeCode(false);
+  }
+
+  function cancel(event) {
+    event.preventDefault();
+    const request = requestRef.current;
+    if (!request) return;
+    requestRef.current = null;
+    request.controller.abort();
+    if (request.answer.trim()) {
+      saveTurn(request.history, request.question, { role: 'assistant', content: request.answer, interrupted: true });
+    }
     setPending(null);
     setStatus('답변을 중지했습니다.');
   }
 
   function startNewChat() {
-    cancel();
+    requestRef.current?.controller.abort();
+    requestRef.current = null;
+    setPending(null);
     setMessages([]);
     setQuestion('');
     setError('');
@@ -109,26 +152,29 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
     setAttachedExample(null);
     setIncludeCode(false);
     saveChatbotMessages(memberId, problemId, []);
+    jumpToLatest();
   }
 
   async function send(event) {
-    event?.preventDefault();
+    event.preventDefault();
     const content = question.trim();
-    if (!content || controllerRef.current) return;
+    if (!content || requestRef.current || quotaExhausted) return;
     const controller = new AbortController();
-    controllerRef.current = controller;
+    const history = recentMessages(messages);
+    const userMessage = { role: 'user', content };
+    const request = { controller, history, question: userMessage, answer: '' };
+    requestRef.current = request;
     setError('');
     setStatus('');
     setPending({ question: content, answer: '' });
-    const history = recentMessages(messages);
-    const userMessage = { role: 'user', content };
+    jumpToLatest();
     try {
       const response = await fetch('/api/chatbot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          messages: [...history, userMessage],
+          messages: [...history.map(({ role, content }) => ({ role, content })), userMessage],
           problem: problem ? {
             id: problemId, title: problem.title, tier: problem.tier,
             description: problem.problemText ?? '', input: problem.inputText ?? '', output: problem.outputText ?? '',
@@ -143,22 +189,25 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
           } : undefined,
         }),
       });
+      if (response.ok) void refresh();
       const answer = await readChatStream(response, (value) => {
-        if (!controller.signal.aborted) setPending({ question: content, answer: value });
+        if (controller.signal.aborted) return;
+        request.answer = value;
+        setPending({ question: content, answer: value });
       });
       if (controller.signal.aborted) return;
-      const updated = recentMessages([...history, userMessage, { role: 'assistant', content: answer }]);
-      setMessages(updated);
-      saveChatbotMessages(memberId, problemId, updated);
-      setQuestion('');
-      setAttachedExample(null);
-      setIncludeCode(false);
-      setStatus('답변이 완료됐습니다.');
+      saveTurn(history, userMessage, { role: 'assistant', content: answer });
     } catch (failure) {
-      if (!controller.signal.aborted) setError(failure.message || '답변을 받지 못했습니다.');
+      if (controller.signal.aborted) {
+        void refresh();
+      } else if (failure.quota) {
+        markExhausted(failure.quota);
+      } else {
+        setError(failure.message || '답변을 받지 못했습니다.');
+      }
     } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null;
+      if (requestRef.current === request) {
+        requestRef.current = null;
         setPending(null);
       }
     }
@@ -167,30 +216,60 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
   return (
     <section className="chat-workspace" aria-label="옜다정답 AI">
       <header>
-        <div><strong>옜다정답 AI</strong><p>{problem ? `${problemId}번 · ${problem.title}` : '백준 문제 풀이 도움'}{profile?.tier ? ` · ${profile.tier}` : ''}</p></div>
-        <button type="button" onClick={startNewChat} disabled={!messages.length && !pending}>새 대화</button>
+        <div>
+          <strong>옜다정답 AI</strong>
+          {problem && <p>{problem.filename ? (
+            <button type="button" className="chat-problem-link" onClick={onOpenProblem}>
+              {`문제 ${problemId}: ${problem.title}`}
+            </button>
+          ) : `문제 ${problemId}: ${problem.title}`}</p>}
+        </div>
+        <div className="chat-header-actions">
+          <ChatUsage dailyUsage={dailyUsage} />
+          <details className="chat-options" onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+          }} onKeyDown={event => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary').focus();
+            }
+          }}>
+            <summary>설정</summary>
+            <div className="chat-options-panel">
+              <label>도움 방식 <select value={purpose} onChange={event => setPurpose(event.target.value)}>
+                {purposes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select></label>
+              <label>언어 <select value={languageOverride} onChange={event => {
+                setLanguageOverride(event.target.value);
+                saveChatbotSettings({ language: event.target.value, hideAnswer });
+              }}>
+                <option value="">자동 ({autoLanguage})</option>
+                {languageOptions.map(value => <option key={value}>{value}</option>)}
+              </select></label>
+              <label><input type="checkbox" checked={hideAnswer} onChange={event => {
+                setHideAnswer(event.target.checked);
+                saveChatbotSettings({ language: languageOverride, hideAnswer: event.target.checked });
+              }} /> 정답 가리기</label>
+              <button type="button" onClick={event => {
+                const options = event.currentTarget.closest('details');
+                options.querySelector('summary').focus();
+                options.open = false;
+                startNewChat();
+              }} disabled={!messages.length && !pending}>새 대화</button>
+            </div>
+          </details>
+        </div>
       </header>
-      <div className="chat-settings">
-        <label>도움 방식 <select value={purpose} onChange={event => setPurpose(event.target.value)}>
-          {purposes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>
-        <label>언어 <select value={language} onChange={event => {
-          setLanguage(event.target.value);
-          saveChatbotSettings({ language: event.target.value, hideAnswer });
-        }}>{languages.map(value => <option key={value}>{value}</option>)}</select></label>
-        <label><input type="checkbox" checked={hideAnswer} onChange={event => {
-          setHideAnswer(event.target.checked);
-          saveChatbotSettings({ language, hideAnswer: event.target.checked });
-        }} /> 정답 가리기</label>
-      </div>
-      <div className="chat-history">
-        {!messages.length && !pending && <p>막힌 단계나 실행 결과를 알려주세요.</p>}
-        {messages.map((message, index) => <Message key={index} {...message} />)}
-        {pending && <>
-          <Message role="user" content={pending.question} />
-          <Message role="assistant" content={pending.answer || '답변을 준비하고 있습니다…'} />
-        </>}
-        <div ref={lastMessage} />
+      <div className="chat-transcript">
+        <div className="chat-history" ref={historyRef} onScroll={handleHistoryScroll}>
+          {!messages.length && !pending && <p>막힌 단계나 실행 결과를 알려주세요.</p>}
+          {messages.map((message, index) => <Message key={index} {...message} />)}
+          {pending && <>
+            <Message role="user" content={pending.question} />
+            <Message role="assistant" content={pending.answer || '답변을 준비하고 있습니다…'} />
+          </>}
+        </div>
+        {showLatest && <button type="button" className="chat-jump-latest" onClick={jumpToLatest}>최신 답변으로</button>}
       </div>
       <form onSubmit={send} className="chat-compose">
         {attachedExample && <div className="chat-attachment">
@@ -198,18 +277,24 @@ export default function ChatbotViewer({ memberId, problem, profile, exampleHint,
           <label><input type="checkbox" checked={includeCode} onChange={event => setIncludeCode(event.target.checked)} /> 실행한 코드도 첨부</label>
           <button type="button" onClick={() => { setAttachedExample(null); setIncludeCode(false); }}>첨부 해제</button>
         </div>}
-        {error && <p role="alert">{error}</p>}
+        {error && !quotaExhausted && <p role="alert">{error}</p>}
         {status && <p role="status">{status}</p>}
+        <div className="chat-compose-meta">
+          <span>답변 언어 · {language}</span>
+          {quotaExhausted && <span role="status">{usage.limit === 0
+            ? '이 계정의 챗봇 한도가 0회로 설정되어 있습니다.'
+            : '한국 시간 자정에 다시 이용할 수 있어요.'}</span>}
+        </div>
         <div>
           <textarea aria-label="질문" placeholder="질문을 입력하세요…" value={question} maxLength={2000}
-            disabled={Boolean(pending)}
+            readOnly={Boolean(pending)}
             onChange={event => setQuestion(event.target.value)}
             onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) send(event);
             }} />
           {pending
-            ? <button type="button" onClick={cancel}>중지</button>
-            : <button type="submit" disabled={!question.trim()}>{error ? '다시 시도' : '질문 보내기'}</button>}
+            ? <button key="stop" type="button" onClick={cancel}>중지</button>
+            : <button key="send" type="submit" disabled={!question.trim() || quotaExhausted}>{error && !quotaExhausted ? '다시 시도' : '질문 보내기'}</button>}
         </div>
       </form>
     </section>

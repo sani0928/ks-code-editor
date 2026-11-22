@@ -8,6 +8,7 @@ import ProblemViewer from '../viewers/ProblemViewer';
 import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
 import ChatbotWelcome from '../viewers/ChatbotWelcome';
+import ChatUsage from '../viewers/ChatUsage';
 import { getLanguageFromFile } from '../../lib/fileManager';
 
 const ItemTypes = {
@@ -38,8 +39,11 @@ export default function EditorGroup({
   profileFilename,
   isLoadingProfile,
   problemInfo,
+  onOpenProblem,
   profileInfo,
   chatAvailable,
+  codeLanguage,
+  dailyUsage,
   exampleHint,
   onExampleAttached,
   currentProblemNumber,
@@ -148,8 +152,7 @@ export default function EditorGroup({
     !isProfileHtml &&
     !isChatbot &&
     activeFile.endsWith('.html') && 
-    files[activeFile] && 
-    (files[activeFile].includes('<!DOCTYPE html>') || files[activeFile].includes('<html'));
+    (activeFile === problemInfo?.filename || files[activeFile]?.includes('<!DOCTYPE html>') || files[activeFile]?.includes('<html'));
 
   return (
     <div
@@ -285,8 +288,8 @@ export default function EditorGroup({
               !fileIsProfileHtml &&
               !fileIsChatbot &&
               filename.endsWith('.html') && 
-              files[filename] && 
-              (files[filename].includes('<!DOCTYPE html>') || files[filename].includes('<html'));
+              (filename === problemInfo?.filename
+                || files[filename]?.includes('<!DOCTYPE html>') || files[filename]?.includes('<html'));
 
             // 모든 탭의 에디터를 렌더링하되, 활성 탭만 표시 (undo/redo 히스토리 유지)
             const containerStyle = {
@@ -305,10 +308,16 @@ export default function EditorGroup({
               return (
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
                   {chatAvailable ? (
-                    <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id} problem={problemInfo} profile={profileInfo} exampleHint={exampleHint} onExampleAttached={onExampleAttached} />
+                    <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id}
+                      problem={problemInfo} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
+                      onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
+                      codeLanguage={codeLanguage} isVisible={isActive} />
                   ) : (
                     <section className="chat-workspace" aria-label="옜다정답 AI">
-                      <header><strong>옜다정답 AI</strong></header>
+                      <header>
+                        <strong>옜다정답 AI</strong>
+                        {account && <ChatUsage dailyUsage={dailyUsage} />}
+                      </header>
                       {account === null ? (
                         <ChatbotWelcome loginAvailable={loginAvailable} />
                       ) : (

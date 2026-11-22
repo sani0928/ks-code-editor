@@ -33,17 +33,17 @@
 ### 커스터마이징
 - **Dark/Light 테마**: 주변 환경에 맞춘 기본 테마 설정
 - **커스텀 테마**: CSS 변수를 통한 세부 테마 설정
-- **테마 저장**: 설정한 테마를 localStorage에 자동 저장
+- **테마 저장**: 로그인하면 `style.css`를 계정 작업공간에 저장합니다. 비로그인 작업은 브라우저에 저장합니다.
 
 ### 코드 실행
 - **Python**: Pyodide를 브라우저 워커에서 실행하고 실행 중지 지원
-- **JavaScript, C, C++, Java**: Piston 호환 서버가 설정된 환경에서 원격 실행
+- **JavaScript, C, C++, Java**: solved.ac 로그인 후 설정된 Piston 호환 서버에서 원격 실행
 - **입력 파일**: 저장된 `input.txt`에서 표준 입력을 읽고 컴파일·실행 오류 및 출력 표시
 
 ### 데이터 저장
 - **자동 저장**: 파일 내용, 탭 상태, 에디터 그룹 등 자동 저장
-- **브라우저 저장**: 코드와 `input.txt`는 브라우저에 저장합니다. 로그인 후 시작한 챗봇 대화는 계정과 문제별로 같은 브라우저에서 복원합니다.
-- **계정 저장**: PostgreSQL에 solved.ac 계정 ID, 핸들, 티어와 에디터 세션 정보를 저장합니다.
+- **클라우드 작업공간**: 로그인하면 코드, `input.txt`, 편집한 문제 HTML과 문제 정보, `style.css`, 열린 탭과 그룹을 PostgreSQL에 저장합니다. 계정의 첫 작업공간에서 **브라우저 작업 가져오기**를 누르면 브라우저에 있던 작업을 불러올 수 있습니다. 저장 충돌이 나면 서버 작업과 브라우저 초안 중 이어갈 작업을 고릅니다.
+- **브라우저 저장**: 비로그인 작업, 같은 브라우저에서 복원하는 챗봇 대화, 아직 서버에 저장되지 않은 계정별 초안을 보관합니다.
 
 ## 시작하기
 
@@ -73,13 +73,13 @@ npm ci
 | `OPENAI_CHAT_MODEL` | 챗봇에 사용할 모델 ID. 현재 사용 모델은 `gpt-6-luna` |
 | `SOLVED_AC_CLIENT_ID`, `SOLVED_AC_CLIENT_SECRET` | solved.ac v4 앱 인증. 앱은 [solved.ac Backstage](https://backstage.solved.ac/ko/developer/apps)에서 등록 |
 | `SOLVED_AC_REDIRECT_URI` | Backstage에 등록한 OAuth 콜백 전체 주소. 로컬 예시는 `http://localhost:3000/api/auth/solved-ac/callback` |
-| `DATABASE_URL` | 회원과 세션을 저장하는 PostgreSQL 연결 주소 |
+| `DATABASE_URL` | 회원, 세션, 계정 작업공간, 일일 사용량을 저장하는 PostgreSQL 연결 주소 |
 | `ONLINECOMPILER_API_KEY` | OnlineCompiler.io에서 발급한 서버용 키. 설정하면 JavaScript·C·C++·Java 실행에 이 서비스를 사용 |
 | `PISTON_EXECUTE_URL` | 운영자가 제공하는 Piston 호환 실행 API의 전체 URL |
 | `PISTON_API_TOKEN` | 인증된 실행 API의 토큰. 토큰만 설정하면 Piston 공개 실행 주소를 사용 |
 | `PISTON_C_VERSION`, `PISTON_CPP_VERSION`, `PISTON_JAVA_VERSION`, `PISTON_JAVASCRIPT_VERSION` | 선택. 실행 서비스에 설치된 런타임 버전 지정 |
 
-백준 문제 조회와 Python 실행은 위 서버 인증 정보 없이 사용할 수 있습니다. 챗봇과 원격 실행을 공개 운영할 때는 호스팅 환경에서 요청량 제한을 설정하세요.
+백준 문제 조회와 브라우저 Python 실행은 로그인 없이 이용할 수 있습니다. 챗봇은 계정당 기본 하루 50회까지 이용할 수 있고 한국 시간 자정에 한도가 초기화됩니다. 원격 실행은 로그인 후 횟수 제한 없이 이용할 수 있습니다. 외부 서비스에 보내기로 확정한 요청을 1회로 집계하며 실행 오류나 응답 중단도 집계에 포함됩니다.
 
 로컬에서 로그인을 검증할 때는 테스트용 PostgreSQL의 연결 주소를 설정하고 `npm run db:migrate`를 실행합니다. Backstage에 로컬 콜백을 등록하고 그 주소와 같은 호스트 및 포트에서 사이트를 엽니다. [solved.ac 개발자 문서](https://backstage.solved.ac/ko/developer/docs)
 
@@ -127,6 +127,17 @@ npm start
 2. Backstage의 OAuth Redirect URI에 Railway 개발 주소 뒤에 `/api/auth/solved-ac/callback`을 붙인 전체 주소를 등록합니다. 같은 값을 에디터의 `SOLVED_AC_REDIRECT_URI`에 저장합니다. 운영 콜백은 `https://www.ks-code-editor.com/api/auth/solved-ac/callback`입니다. 로그인은 등록한 주소의 호스트에서 시작합니다. [solved.ac 개발자 문서](https://backstage.solved.ac/ko/developer/docs)
 3. 에디터 서비스 Settings의 **Pre-deploy Command**를 `npm run db:migrate`로 지정하고 개발 환경에 배포합니다. 로그인 후 새로고침, 프로필 조회, 챗봇 답변, 로그아웃을 차례로 확인합니다. 검증 후 운영 환경에도 같은 순서로 적용합니다. [Railway Pre-deploy Command](https://docs.railway.com/deployments/pre-deploy-command)
 
+#### 관리자 대시보드
+
+1. 배포 환경에서 `npm run db:migrate`를 실행해 `002_workspace_usage.sql`을 적용합니다.
+2. 관리자 본인이 solved.ac로 가입한 뒤 PostgreSQL에서 해당 회원의 `members.is_admin`을 `true`로 설정합니다. `solved_ac_id`는 회원의 고정 숫자 ID입니다. 아래 ID는 예시입니다.
+
+   ```sql
+   UPDATE members SET is_admin = true WHERE solved_ac_id = 12345;
+   ```
+
+3. 다시 로그인하거나 새로고침 후 상단 **관리자**를 누릅니다. `/admin`에서 전체 및 회원별 누적·오늘 사용량, 회원 정보를 조회하고 회원별 챗봇 일일 한도를 저장할 수 있습니다. 한도가 0이면 해당 회원의 챗봇 이용이 중지됩니다.
+
 ## 키보드 단축키
 
 ### 편집 단축키
@@ -159,12 +170,12 @@ npm start
 
 ### 4. 로그인과 프로필 조회
 1. 상단의 **solved.ac 로그인**을 누르고 solved.ac에서 프로필 접근을 허용합니다.
-2. 상단의 계정 버튼을 누르면 `profile.html`에 내 프로필이 표시됩니다. 탭을 더블 클릭하면 HTML 소스를 볼 수 있습니다.
+2. 프로필이 로드되면 `profile.html`이 `<아이디>.html`로 바뀝니다. 상단의 계정 버튼으로 내 프로필을 열고, 탭을 더블 클릭하면 HTML 소스를 볼 수 있습니다.
 3. 세션은 7일간 유지됩니다. 상단의 **로그아웃**을 누르면 에디터 세션이 종료됩니다.
 
 ### 5. AI 챗봇 사용
 1. 상단의 **solved.ac 로그인**으로 로그인합니다.
-2. 챗봇(옜다정답 AI) 탭에서 질문을 입력하고 전송합니다.
+2. 챗봇(옜다정답 AI) 탭에서 질문을 입력하고 전송합니다. 상단의 문제 번호와 제목을 누르면 참조 중인 문제 HTML 탭을 엽니다.
 3. 답변이 실시간으로 표시됩니다.
 
 ### 6. 테마 커스터마이징
@@ -201,7 +212,7 @@ npm start
 
 ### v 1.1 (2025-12-09)
 - **에디터 그룹 너비 조절**: 두 개의 에디터 그룹 사이에 슬라이더를 추가하여 너비를 자유롭게 조절할 수 있습니다
-- **코드 자동 저장**: 코드 파일(.py, .cpp, .java, .js)이 변경될 때마다 localStorage에 자동 저장되며, 새로고침해도 코드가 유지됩니다
+- **코드 자동 저장**: 로그인한 계정의 코드는 클라우드 작업공간에 저장됩니다. 비로그인 상태에서는 같은 브라우저에서 코드를 복원합니다.
 - **디지털 시계**: OUTPUT 패널 헤더 우측에 현재 시간(AM/PM 00:00:00 형식)이 실시간으로 표시됩니다
 - **뮤직 플레이어**: 코딩을 하며 집중하기 좋은 무드의 곡들을 감상할 수 있도록 뮤직 플레이어를 추가했습니다.
 - **html 렌더링 방식 변경**: 기존 iframe 독립 컨텍스트으로 보여주던 html 미리보기 기능을 Shadow DOM 방식으로 변경하여 실제 html/css를 직접 파싱하였습니다. 이를 통해 재로딩을 거쳐야했던 iframe 오버헤드를 제거하고, Shadow DOM 업데이트로 구조를 단순화하였습니다. 또한 에디터 그룹 너비 조정 중 마우스가 iframe 영역에 들어가면 마우스 이벤트를 가로채는 문제를 해결하고, CSS 파일(`style.css`) 자동 연동으로 코드의 직관성을 향상하였습니다.
@@ -221,7 +232,7 @@ npm start
 - **옜다정답 AI**가 로그인한 solved.ac 계정의 티어에 맞춰 답변을 실시간으로 표시합니다. 문제별 대화를 복원하거나 답변 생성을 중지할 수 있습니다. 예제 실행 결과를 첨부해 힌트를 요청할 수도 있습니다.
 - **코드 실행**에서 Python을 브라우저의 웹 워커로 옮겨 실행 중에도 편집을 이어가거나 실행을 중지할 수 있습니다. JavaScript·C·C++·Java는 설정된 Piston 호환 서버에서 실행하며, 컴파일 오류와 실행 오류를 구분해 표시합니다.
 - **백준 예제**를 실행 패널에서 선택하고 기대 출력과 실제 출력을 비교할 수 있습니다. 문제 난이도와 프로필 조회는 solved.ac v4 앱 인증 방식으로 전환했습니다.
-- **HTML 미리보기**에서 외부 HTML을 DOMPurify로 정제한 후 표시합니다.
+- **HTML 미리보기**는 현재 편집한 문제·프로필 소스를 격리된 프레임에서 표시합니다. HTML 태그, 문서 내부 CSS, 인라인 스타일을 반영하며 스크립트는 실행하지 않습니다.
 - **개발 환경**을 Node.js 24 LTS, Next.js 16, React 19로 갱신하고 챗봇 응답, 코드 실행, 예제 출력 비교, solved.ac 연동을 확인하는 자동 테스트를 추가했습니다.
 - **Railway 배포**를 위해 Railpack 시작 설정과 `/api/health`를 추가하고 Vercel Analytics를 제거했습니다. `develop` 브랜치는 개발 환경에 배포해 검증하고, `main`에 병합하면 운영 환경에 배포합니다.
 

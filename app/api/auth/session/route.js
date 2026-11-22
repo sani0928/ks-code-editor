@@ -6,7 +6,7 @@ export async function GET(request) {
     const member = await getSessionUser(request, config);
     return Response.json({
       loginAvailable: Boolean(config),
-      user: member ? { id: member.solved_ac_id, handle: member.handle, expiresAt: member.expires_at } : null,
+      user: member ? { id: member.solved_ac_id, handle: member.handle, isAdmin: member.is_admin === true, expiresAt: member.expires_at } : null,
     }, { headers: privateHeaders });
   } catch {
     return unavailable();

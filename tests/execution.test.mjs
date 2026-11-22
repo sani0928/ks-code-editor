@@ -1,8 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import pg from 'pg';
 import { POST } from '../app/api/execute-code/route.js';
 
 test('execution separates stage failures, warnings, timeouts, and provider availability', async (t) => {
+  const auth = {
+    DATABASE_URL: 'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID: 'fixture-id',
+    SOLVED_AC_CLIENT_SECRET: 'fixture-secret', SOLVED_AC_REDIRECT_URI: 'http://localhost/api/auth/solved-ac/callback',
+  };
+  for (const [name, value] of Object.entries(auth)) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+  let recorded = 0;
+  t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
+    if (sql.includes('INSERT INTO member_daily_usage')) {
+      assert.deepEqual(values, ['1']);
+      assert.match(sql, /SET remote_count = usage\.remote_count \+ 1/);
+      assert.doesNotMatch(sql, /daily_limit|chatbot_count/);
+      recorded++;
+      return { rows: [] };
+    }
+    assert.match(sql, /s\.expires_at > now\(\)/);
+    return { rows: [{ solved_ac_id: '1', daily_limit: 0 }] };
+  });
   const originalFetch = globalThis.fetch;
   const originalUrl = process.env.PISTON_EXECUTE_URL;
   const originalToken = process.env.PISTON_API_TOKEN;
@@ -17,8 +42,9 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
     else process.env.ONLINECOMPILER_API_KEY = originalOnlineCompilerKey;
   });
 
-  const execute = (language = 'cpp', code = 'int main() {}') => POST(new Request('http://localhost/api/execute-code', {
+  const execute = (language = 'cpp', code = 'int main() {}', signedIn = true) => POST(new Request('http://localhost/api/execute-code', {
     method: 'POST',
+    headers: signedIn ? { origin: 'http://localhost', cookie: `ksc-session=${'a'.repeat(43)}` } : {},
     body: JSON.stringify({ language, code, inputText: 'A\n\nB' }),
   }));
 
@@ -27,6 +53,8 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
   delete process.env.ONLINECOMPILER_API_KEY;
   assert.equal((await execute()).status, 503);
   process.env.PISTON_EXECUTE_URL = 'https://runner.example/execute';
+  assert.equal((await execute(undefined, undefined, false)).status, 401);
+  assert.equal(recorded, 0);
   const cases = [
     [{ compile: { code: 1, stderr: 'syntax error' } }, 'compile_error', 1],
     [{ run: { code: 2 } }, 'runtime_error', 2],
@@ -44,6 +72,7 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
     assert.equal(response.status, 200);
     assert.deepEqual(pick(await response.json()), { status: expectedStatus, exitCode });
   }
+  assert.equal(recorded, cases.length);
 
   await t.test('OnlineCompiler runs all remote languages with its own key and keeps error output', async () => {
     process.env.ONLINECOMPILER_API_KEY = 'onlinecompiler-test-key';
