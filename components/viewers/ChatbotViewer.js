@@ -5,7 +5,7 @@ import katex from 'katex';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { readChatStream } from '../../lib/chatStream';
 import { getLanguageFromFile } from '../../lib/fileManager';
-import { problemImages } from '../../lib/problemImages';
+import { imagesFromProblem } from '../../lib/problemImages';
 import { listChatbotThreads, loadChatbotSettings, loadChatbotThread, saveChatbotSettings, saveChatbotThread } from '../../lib/storage';
 import NewChatButton from './NewChatButton';
 
@@ -61,13 +61,8 @@ function formatReply(text) {
   });
 }
 
-function imagesFromProblem(problem) {
-  if (!problem?.previewHtml) return [];
-  const template = document.createElement('template');
-  template.innerHTML = problem.previewHtml;
-  return problemImages(Array.from(template.content.querySelectorAll('img[src]'), image => ({
-    url: image.getAttribute('src'), alt: image.getAttribute('alt') || image.getAttribute('title'),
-  })));
+function clipForContext(value, length) {
+  return typeof value === 'string' && value.length > length ? value.slice(0, length) + '\n[이후 생략]' : value;
 }
 
 const Message = memo(function Message({ content, role, interrupted, preparing }) {
@@ -87,7 +82,7 @@ const Message = memo(function Message({ content, role, interrupted, preparing })
 });
 
 export default function ChatbotViewer({ memberId, problem, previousProblem, onOpenProblem, exampleHint, onExampleAttached,
-  dailyUsage, codeLanguage, isVisible }) {
+  dailyUsage, codeLanguage, currentCode, lastExecution, isVisible }) {
   const problemId = String(problem?.problemId || 'general');
   const [messages, setMessages] = useState([]);
   const [question, setQuestion] = useState('');
@@ -99,6 +94,7 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
   const [status, setStatus] = useState('');
   const [attachedExample, setAttachedExample] = useState(null);
   const [includeCode, setIncludeCode] = useState(false);
+  const [attachments, setAttachments] = useState({});
   const [showLatest, setShowLatest] = useState(false);
   const [recentThreads, setRecentThreads] = useState([]);
   const [review, setReview] = useState(null);
@@ -109,8 +105,8 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
   const followsLatest = useRef(true);
   const { usage, refresh, markExhausted } = dailyUsage;
   const quotaExhausted = usage?.remaining === 0;
-  const exampleLanguage = attachedExample && getLanguageFromFile(attachedExample.filename);
-  const autoLanguage = languages[exampleLanguage] ?? languages[codeLanguage] ?? languages.python;
+  const contextFile = attachments.code?.filename ?? attachedExample?.filename ?? attachments.run?.filename;
+  const autoLanguage = (contextFile && languages[getLanguageFromFile(contextFile)]) ?? languages[codeLanguage] ?? languages.python;
   const language = languageOverride || autoLanguage;
   const problemLabel = problem && `문제 ${problemId}`;
   const previousThread = previousProblem?.id !== problemId && recentThreads.find(thread => thread.id === previousProblem?.id);
@@ -145,6 +141,7 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
     setAttachedExample(exampleHint);
     setReview(null);
     setIncludeCode(false);
+    setAttachments({});
     setPurpose('review');
     const draft = '이 예제에서 기대 출력과 내 출력이 다른 이유를 찾을 수 있도록 힌트를 주세요.';
     setQuestion(draft);
@@ -183,6 +180,7 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
     saveChatbotThread(memberId, problemId, { messages: updated, draft: '', title: problem?.title });
     setAttachedExample(null);
     setIncludeCode(false);
+    setAttachments({});
   }
 
   function updateQuestion(draft) {
@@ -226,6 +224,7 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
     setStatus('새 대화를 시작했습니다.');
     setAttachedExample(null);
     setIncludeCode(false);
+    setAttachments({});
     saveChatbotThread(memberId, problemId, { messages: [], draft: '', title: problem?.title });
     jumpToLatest();
   }
@@ -246,6 +245,7 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
     setPending({ question: content, answer: '' });
     jumpToLatest();
     try {
+      const { images, incomplete } = imagesFromProblem(problem);
       const response = await fetch('/api/chatbot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -254,12 +254,18 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
           messages: [...history.map(({ role, content }) => ({ role, content })), userMessage],
           problem: problem ? {
             id: problemId, title: problem.title, tier: problem.tier,
-            description: problem.problemText ?? '', input: problem.inputText ?? '', output: problem.outputText ?? '',
-            images: imagesFromProblem(problem),
+            description: clipForContext(problem.problemText, 5500), input: clipForContext(problem.inputText, 1500),
+            output: clipForContext(problem.outputText, 1500), timeLimit: problem.statistics?.timeLimit,
+            memoryLimit: problem.statistics?.memoryLimit, images, imagesIncomplete: incomplete,
+            examples: problem.sampleInputs?.slice(0, 3).map((input, index) => ({
+              input: clipForContext(input, 400), output: clipForContext(problem.sampleOutputs?.[index], 400),
+            })),
           } : undefined,
           language,
           purpose,
           hideAnswer,
+          codeSnapshot: attachments.code,
+          runEvidence: attachments.run,
           sample: attachedExample ? {
             input: attachedExample.input.slice(0, 1500), expected: attachedExample.expected.slice(0, 1500),
             actual: attachedExample.actual.slice(0, 1500), filename: attachedExample.filename,
@@ -289,6 +295,21 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
         setPending(null);
       }
     }
+  }
+
+  function toggleCodeAttachment() {
+    setAttachments(current => ({ ...current, code: current.code ? undefined : {
+      filename: currentCode.filename, code: clipForContext(currentCode.code, 4000),
+    } }));
+  }
+
+  function toggleRunAttachment() {
+    setAttachments(current => ({ ...current, run: current.run ? undefined : {
+      filename: lastExecution.run.filename, status: lastExecution.status,
+      input: clipForContext(lastExecution.run.inputText, 800), stdout: clipForContext(lastExecution.stdout, 800),
+      stderr: clipForContext(lastExecution.stderr, 800), compilerOutput: clipForContext(lastExecution.compilerOutput, 800),
+      expected: clipForContext(lastExecution.comparison?.expected, 800),
+    } }));
   }
 
   return (
@@ -384,6 +405,14 @@ export default function ChatbotViewer({ memberId, problem, previousProblem, onOp
           <label><input type="checkbox" checked={includeCode} onChange={event => setIncludeCode(event.target.checked)} /> 실행한 코드도 첨부</label>
           <button type="button" onClick={() => { setAttachedExample(null); setIncludeCode(false); }}>첨부 해제</button>
         </div>}
+        {(purpose === 'review' || purpose === 'counterexample' || attachments.code || attachments.run) && (
+          <div className="chat-attachment">
+            <button type="button" aria-pressed={Boolean(attachments.code)} disabled={Boolean(pending) || (!attachments.code && !currentCode?.code?.trim())}
+              onClick={toggleCodeAttachment}>{attachments.code ? attachments.code.filename + ' 코드 첨부 해제' : '현재 코드 첨부'}</button>
+            <button type="button" aria-pressed={Boolean(attachments.run)} disabled={Boolean(pending) || (!attachments.run && !lastExecution?.run)}
+              onClick={toggleRunAttachment}>{attachments.run ? attachments.run.filename + ' 실행 결과 첨부 해제' : '마지막 실행 결과 첨부'}</button>
+          </div>
+        )}
         {error && !quotaExhausted && <p role="alert">{error}</p>}
         {status && <p role="status">{status}</p>}
         <div className="chat-compose-meta">

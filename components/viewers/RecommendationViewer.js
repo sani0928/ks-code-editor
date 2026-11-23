@@ -80,6 +80,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     try {
       const history = messages.slice(-8).map(message => ({
         role: message.role,
+        problemIds: message.problems?.map(item => item.id),
         text: message.problems?.length ? `${message.text}\n추천 목록: ${message.problems.map(
           item => `${item.id}번 ${item.title} (${item.tier})`).join(', ')}` : message.text,
       }));

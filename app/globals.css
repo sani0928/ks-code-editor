@@ -214,6 +214,7 @@ body {
 .code-evaluation-summary [data-score-band="fair"] { --evaluation-accent: var(--evaluation-amber); }
 .code-evaluation-summary [data-score-band="low"] { --evaluation-accent: var(--evaluation-red); }
 .code-evaluation-summary small, .code-evaluation-summary span { color: var(--color-text-secondary); font-size: .8rem; }
+.code-evaluation-context { margin-top: .45rem; color: var(--color-text-secondary); font-size: .8rem; }
 .code-evaluation-points { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .8rem; }
 .code-evaluation-points > div { display: flex; gap: .3rem; }
 .code-evaluation-points dt { color: var(--color-text-secondary); }
@@ -347,6 +348,7 @@ body {
   flex-wrap: wrap;
   gap: .6rem .9rem;
 }
+.chat-attachment button[aria-pressed="true"] { border-color: var(--color-accent-primary); }
 
 .chat-workspace > header {
   flex-shrink: 0;

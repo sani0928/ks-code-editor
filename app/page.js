@@ -1174,6 +1174,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
                   codeLanguage={codeLanguage}
+                  currentCode={{ filename: lastCodeFile, code: files[lastCodeFile] }}
+                  lastExecution={execution?.run?.problemId === String(problemInfo?.problemId ?? "") ? execution : null}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
