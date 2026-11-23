@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
+import { loadRecommendationMessages, saveRecommendationMessages } from '../../lib/storage';
 import SolvedAcLogin from '../UI/SolvedAcLogin';
-import ChatUsage from './ChatUsage';
 
 const examples = [
   '내 티어에 맞는 백준 문제 3개 추천해줘',
@@ -55,6 +55,11 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
+    // Restore the account's conversation once this viewer is mounted in the browser.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMessages(loadRecommendationMessages(memberId));
+  }, [memberId]);
+  useEffect(() => {
     if (isVisible && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [messages, pending, isVisible]);
 
@@ -83,15 +88,19 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       if (controller.signal.aborted) return;
       if (!response.ok) {
         if (data.code === 'DAILY_LIMIT') dailyUsage.markExhausted(data.quota);
-        throw new Error(data.error);
+        throw Object.assign(new Error(data.error), { code: data.code });
       }
       setConnected(data.connected);
-      setMessages(current => [...current, { role: 'assistant', text: data.text, problems: data.problems, notice: data.notice }]);
+      const updated = [...messages, userMessage, { role: 'assistant', text: data.text, problems: data.problems, notice: data.notice }].slice(-40);
+      setMessages(updated);
+      saveRecommendationMessages(memberId, updated);
     } catch (failure) {
       if (!controller.signal.aborted) {
         setMessages(current => current.slice(0, -1));
         setDraft(current => current || question);
-        setError(failure.name === 'TimeoutError' ? '추천 응답 시간이 초과되었습니다.' : failure.message || '추천을 가져오지 못했습니다.');
+        if (failure.code !== 'DAILY_LIMIT') {
+          setError(failure.name === 'TimeoutError' ? '추천 응답 시간이 초과되었습니다.' : failure.message || '추천을 가져오지 못했습니다.');
+        }
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -111,6 +120,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       if (!response.ok) throw new Error(data.error);
       setConnected(false);
       setMessages([]);
+      saveRecommendationMessages(memberId, []);
       setNotice(data.revocationPending ? '에디터에서 연결을 해제했습니다. solved.ac 설정에서 앱 권한도 해제할 수 있어요.'
         : '풀이 기록 연결을 해제했습니다.');
     } catch (failure) {
@@ -125,10 +135,14 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       <header>
         <strong>옜다추천 AI</strong>
         {account && <div className="chat-header-actions">
-          <ChatUsage dailyUsage={dailyUsage} />
           {connected && <button type="button" className="recommendation-disconnect"
             aria-label="풀이 기록 연결 해제" disabled={connectionBusy || pending} onClick={disconnect}>풀이 기록 연결 해제</button>}
-          {messages.length > 0 && <button type="button" disabled={pending} onClick={() => { setMessages([]); setError(''); }}>새 대화</button>}
+          {messages.length > 0 && <button type="button" disabled={pending || connectionBusy} onClick={() => {
+            setMessages([]);
+            saveRecommendationMessages(memberId, []);
+            setDraft('');
+            setError('');
+          }}>새 대화</button>}
         </div>}
       </header>
       <div className="chat-history" ref={transcript} role="log" aria-label="추천 대화">

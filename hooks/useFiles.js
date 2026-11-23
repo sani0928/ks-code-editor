@@ -77,12 +77,8 @@ export function useFiles(initialSnapshot) {
   };
 
   const openFile = (filename) => {
-    if (!files || !Object.hasOwn(files, filename)) {
-      addFile(filename);
-    }
-    if (!openTabs.includes(filename)) {
-      setOpenTabs(prev => [...prev, filename]);
-    }
+    setFiles(previous => previous && Object.hasOwn(previous, filename) ? previous : { ...previous, [filename]: '' });
+    setOpenTabs(tabs => tabs.includes(filename) ? tabs : [...tabs, filename]);
     setCurrentFile(filename);
   };
 

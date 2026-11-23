@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import SolvedAcLogin from './SolvedAcLogin';
+import AiDailyUsage from './AiDailyUsage';
 import { getTierColor } from '../../lib/utils';
 
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
-  currentProblemNumber, account, profileTier, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
+  currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
   onCopyCode, codeAvailable,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -35,7 +36,7 @@ export default function TitleBar({
         <input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder="백준 문제 번호"
           value={problemNumber} onChange={event => onProblemNumberChange(event.target.value)} maxLength={9} />
         <button type="submit" disabled={isLoadingProblem || !problemNumber.trim()}>
-          {isLoadingProblem ? '불러오는 중…' : '문제 가져오기'}
+          {isLoadingProblem ? '불러오는 중…' : '백준 문제 가져오기'}
         </button>
       </form>
       <div className="workspace-profile">
@@ -56,6 +57,7 @@ export default function TitleBar({
           <SolvedAcLogin available={loginAvailable} pending={account === undefined} />
         )}
       </div>
+      {account && <AiDailyUsage dailyUsage={dailyUsage} />}
       <div className="workspace-submit">
         <button type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}

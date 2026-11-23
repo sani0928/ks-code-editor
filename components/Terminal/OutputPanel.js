@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
 import MusicPlayer from './MusicPlayer';
+import CodeEvaluation from './CodeEvaluation';
 
 const statusLabels = {
   success: '실행 완료',
@@ -17,7 +18,7 @@ const clockFormatter = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 
-export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, onCollapseChange, samples, onApplySample, onAskHint }) {
+export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, onCollapseChange, samples, onApplySample, onAskHint, evaluation }) {
   const [currentTime, setCurrentTime] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
@@ -62,6 +63,7 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
         <button type="button" onClick={runOrStop} className="execution-run">
           {runPhase ? '중지' : '▶ 실행'}
         </button>
+        <CodeEvaluation {...evaluation} />
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
           <PiCopySimple />
         </button>
@@ -85,7 +87,7 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
               {samples.map((sample, index) => (
                 <button key={index} type="button" onClick={() => {
                   onApplySample(sample);
-                  setSampleStatus(`예제 ${index + 1} 입력을 적용했습니다.`);
+                  setSampleStatus(`input.txt에 예제 ${index + 1} 입력을 적용했습니다.`);
                 }}>
                   예제 {index + 1} 입력 적용
                 </button>
