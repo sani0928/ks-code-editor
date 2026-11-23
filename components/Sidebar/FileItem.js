@@ -2,7 +2,8 @@
 
 import { useDrag } from 'react-dnd';
 import Image from 'next/image';
-import { GoCodeReview, GoSearch } from 'react-icons/go';
+import { GoCodeReview, GoSearch, GoShield } from 'react-icons/go';
+import { adminTabId, adminTabLabel } from '../../lib/editorTabs';
 
 const ItemTypes = {
   FILE: 'file',
@@ -19,9 +20,11 @@ export default function FileItem({
   currentThemeMode,
   onThemeToggle
 }) {
+  const isAdminTab = filename === adminTabId;
   const [{ isDragging }, drag] = useDrag({
     type: ItemTypes.FILE,
     item: { filename, type: 'file' },
+    canDrag: !isAdminTab,
     collect: (monitor) => ({
       isDragging: monitor.isDragging(),
     }),
@@ -58,7 +61,8 @@ export default function FileItem({
     if (isChatbot) {
       return <GoCodeReview size={16} style={{ display: 'inline-block', color: 'white' }} />;
     }
-    if (filename === '옜다추천.ai') return <GoSearch size={16} aria-hidden="true" />;
+    if (filename === '옜다추천.ai') return <GoSearch size={16} color="#fff" aria-hidden="true" />;
+    if (isAdminTab) return <GoShield size={16} color="#b04b64" aria-hidden="true" />;
     if (isProblemHtml) return '🌐';
     if (isReadme) return '📝';
     return '📄';
@@ -101,7 +105,7 @@ export default function FileItem({
         }}>
           {getFileIcon()}
         </span>
-        <span>{filename}</span>
+        <span>{isAdminTab ? adminTabLabel : filename}</span>
       </button>
       {isStyleCss && onThemeToggle && (
         <button

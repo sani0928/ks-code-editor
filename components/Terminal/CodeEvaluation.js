@@ -28,12 +28,13 @@ function EvaluationDialog({ view, close, retry }) {
   }, []);
 
   const { filename, problem, result, fromCache, error } = view;
+  const title = problem.title.replace(/\b([A-Za-z])\s*\+\s*(?=[A-Za-z]\b)/g, '$1 + ');
   return (
     <dialog ref={dialog} className="code-evaluation-dialog" aria-labelledby="code-evaluation-title" onClose={close}>
       <header>
         <div>
-          <h2 id="code-evaluation-title">AI 코드 평가</h2>
-          <p>{problem.problemId}번 · {problem.title} · {filename}</p>
+          <h2 id="code-evaluation-title">옜다평가</h2>
+          <p>문제 {problem.problemId}번: {title} / {filename}</p>
         </div>
         <button type="button" onClick={() => dialog.current.close()}>닫기</button>
       </header>
@@ -124,7 +125,7 @@ export default function CodeEvaluation({ accountId, problem, execution, unavaila
   return <>
     <span className="execution-evaluation-control" title={unavailableReason || undefined}>
       <button type="button" className="execution-evaluation" disabled={unavailable || pending} onClick={evaluate}>
-        AI 코드 평가
+        옜다평가
       </button>
     </span>
     {open && view && <EvaluationDialog view={view} close={() => setOpen(false)}

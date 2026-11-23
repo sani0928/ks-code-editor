@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import SolvedAcLogin from './SolvedAcLogin';
 import AiDailyUsage from './AiDailyUsage';
 import { getTierColor } from '../../lib/utils';
@@ -51,7 +50,6 @@ export default function TitleBar({
             <button type="button" onClick={onLogout} disabled={isLoggingOut}>
               {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
             </button>
-            {account.isAdmin && <Link href="/admin">관리자</Link>}
           </>
         ) : (
           <SolvedAcLogin available={loginAvailable} pending={account === undefined} />

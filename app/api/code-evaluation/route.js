@@ -25,14 +25,14 @@ export async function POST(request) {
   } catch {
     return json({ error: '로그인 상태를 확인하지 못했습니다.' }, 503);
   }
-  if (!member) return json({ error: '코드 평가를 이용하려면 solved.ac로 로그인해 주세요.' }, 401);
+  if (!member) return json({ error: '옜다평가를 이용하려면 solved.ac로 로그인해 주세요.' }, 401);
 
   const { value, status } = await readJson(request, 1_200_000);
-  if (status) return json({ error: status === 413 ? '코드 평가 요청이 너무 큽니다.' : '요청을 읽지 못했습니다.' }, status);
+  if (status) return json({ error: status === 413 ? '옜다평가 요청이 너무 큽니다.' : '요청을 읽지 못했습니다.' }, status);
   const input = parseEvaluationInput(value);
   if (!input) return json({ error: '문제와 실행 결과를 확인한 뒤 다시 시도해 주세요.' }, 400);
   const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) return json({ error: '현재 코드 평가를 이용할 수 없습니다.' }, 503);
+  if (!apiKey) return json({ error: '현재 옜다평가를 이용할 수 없습니다.' }, 503);
   if (inFlight >= 8) return json({ error: '평가 요청이 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(45000)]);
