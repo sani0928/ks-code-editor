@@ -135,13 +135,20 @@ export default function Home() {
     if (snapshot) setBoot(current => ({ ...current, workspace: { snapshot, revision: 0, pending: true }, imported: true }));
   }
 
+  if (!boot && !loadError) return (
+    <main className="workspace-loading">
+      <div role="status">
+        <span className="workspace-loading-spinner" aria-hidden="true" />
+        <p>작업공간을 불러오는 중…</p>
+      </div>
+    </main>
+  );
+
   if (!boot) return (
-    <main className="workspace-notices" role={loadError ? "alert" : "status"}>
-      <p>{loadError || "작업공간을 불러오는 중…"}</p>
-      {loadError && <>
-        <button type="button" onClick={() => window.location.reload()}>다시 시도</button>{" "}
-        <button type="button" onClick={() => setBoot({ account: null, loginAvailable: false, workspace: null })}>브라우저 작업 열기</button>
-      </>}
+    <main className="workspace-notices" role="alert">
+      <p>{loadError}</p>
+      <button type="button" onClick={() => window.location.reload()}>다시 시도</button>{" "}
+      <button type="button" onClick={() => setBoot({ account: null, loginAvailable: false, workspace: null })}>브라우저 작업 열기</button>
     </main>
   );
 

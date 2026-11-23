@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { loadRecommendationMessages, saveRecommendationMessages } from '../../lib/storage';
 import SolvedAcLogin from '../UI/SolvedAcLogin';
+import NewChatButton from './NewChatButton';
 
 const examples = [
   '내 티어에 맞는 백준 문제 3개 추천해줘',
@@ -60,7 +61,9 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     setMessages(loadRecommendationMessages(memberId));
   }, [memberId]);
   useEffect(() => {
-    if (isVisible && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
+    if (isVisible && transcript.current) {
+      transcript.current.scrollTop = messages.length || pending ? transcript.current.scrollHeight : 0;
+    }
   }, [messages, pending, isVisible]);
 
   async function send(event) {
@@ -137,12 +140,12 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         {account && <div className="chat-header-actions">
           {connected && <button type="button" className="recommendation-disconnect"
             aria-label="풀이 기록 연결 해제" disabled={connectionBusy || pending} onClick={disconnect}>풀이 기록 연결 해제</button>}
-          {messages.length > 0 && <button type="button" disabled={pending || connectionBusy} onClick={() => {
+          {messages.length > 0 && <NewChatButton disabled={pending || connectionBusy} onConfirm={() => {
             setMessages([]);
             saveRecommendationMessages(memberId, []);
             setDraft('');
             setError('');
-          }}>새 대화</button>}
+          }} />}
         </div>}
       </header>
       <div className="chat-history" ref={transcript} role="log" aria-label="추천 대화">
@@ -150,7 +153,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         {!messages.length && <div className="chat-welcome">
           <h2>다음에 풀 백준 문제를 찾아보세요</h2>
           <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
-          {account ? <div className="recommendation-examples">
+          {account ? <div className="chat-prompt-examples">
             {examples.map(question => <button type="button" key={question}
               onClick={() => { setDraft(question); input.current?.focus(); }}>{question}</button>)}
           </div> : <SolvedAcLogin available={loginAvailable} connectSolves />}
