@@ -1,0 +1,126 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { evaluationInput, evaluationKey, isCodeEvaluationResult } from '../../lib/codeEvaluation';
+import { loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
+
+const evidenceLabels = {
+  match: '예제 출력 일치',
+  mismatch: '예제 출력 불일치',
+  success: '입력으로 실행 완료',
+  compile_error: '컴파일 오류',
+  runtime_error: '실행 오류',
+  timeout: '실행 시간 초과',
+};
+
+function EvaluationDialog({ view, close, retry }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element.open) element.showModal();
+  }, []);
+
+  const { filename, problem, result, fromCache, error } = view;
+  return (
+    <dialog ref={dialog} className="code-evaluation-dialog" aria-labelledby="code-evaluation-title" onClose={close}>
+      <header>
+        <div>
+          <h2 id="code-evaluation-title">AI 코드 평가</h2>
+          <p>{problem.problemId}번 · {problem.title} · {filename}</p>
+        </div>
+        <button type="button" onClick={() => dialog.current.close()}>닫기</button>
+      </header>
+      <div className="code-evaluation-content">
+        {result ? <>
+          <div className="code-evaluation-summary" role="status">
+            <strong>{result.score}<small> / 100점</small></strong>
+            <span>{evidenceLabels[result.evidence]}{fromCache && ' · 저장된 평가'}</span>
+          </div>
+          <dl className="code-evaluation-points">
+            <div><dt>실행</dt><dd>{result.points.execution}/35</dd></div>
+            <div><dt>로직</dt><dd>{result.points.logic}/40</dd></div>
+            <div><dt>효율</dt><dd>{result.points.efficiency}/15</dd></div>
+            <div><dt>가독성</dt><dd>{result.points.clarity}/10</dd></div>
+          </dl>
+          <dl className="code-evaluation-comments">
+            <div><dt>좋은 점</dt><dd>{result.strength}</dd></div>
+            <div><dt>개선할 점</dt><dd>{result.improvement}</dd></div>
+          </dl>
+        </> : error ? <>
+          <p role="alert">{error}</p>
+          {retry && <button type="button" onClick={retry}>다시 시도</button>}
+        </> : <p role="status">코드와 실행 결과를 살펴보고 있어요<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
+      </div>
+    </dialog>
+  );
+}
+
+export default function CodeEvaluation({ accountId, problem, execution, unavailableReason, dailyUsage }) {
+  const [view, setView] = useState(null);
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const request = useRef(null);
+  const unavailable = Boolean(unavailableReason || !accountId || !problem || !execution?.run);
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function evaluate() {
+    if (unavailable || request.current) return;
+    const run = execution.run;
+    const context = { filename: run.filename, problem };
+    const controller = new AbortController();
+    request.current = controller;
+    setOpen(true);
+    setPending(true);
+    setView(context);
+    let contactedServer = false;
+    try {
+      const input = evaluationInput(run, problem, execution);
+      const key = await evaluationKey(input, run, execution).catch(() => null);
+      if (controller.signal.aborted) return;
+      const cached = key && loadCodeEvaluation(accountId, key);
+      if (cached) {
+        setView({ ...context, result: cached, fromCache: true });
+        return;
+      }
+      if (dailyUsage.usage?.remaining === 0) {
+        setView({ ...context, error: '오늘의 AI 사용 한도를 모두 사용했어요.', quota: true });
+        return;
+      }
+      contactedServer = true;
+      const response = await fetch('/api/code-evaluation', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)]),
+      });
+      const result = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        if (result.code === 'DAILY_LIMIT') dailyUsage.markExhausted(result.quota);
+        setView({ ...context, error: result.error || '평가를 가져오지 못했습니다.', quota: result.code === 'DAILY_LIMIT' });
+      } else if (isCodeEvaluationResult(result)) {
+        if (key) saveCodeEvaluation(accountId, key, result);
+        setView({ ...context, result });
+      } else {
+        throw new Error('평가 결과를 읽지 못했습니다. 다시 시도해 주세요.');
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setView({ ...context,
+        error: error.name === 'TimeoutError' ? '평가 시간이 초과됐습니다.' : error.message || '평가를 가져오지 못했습니다.' });
+    } finally {
+      if (!controller.signal.aborted) {
+        request.current = null;
+        setPending(false);
+        if (contactedServer) void dailyUsage.refresh();
+      }
+    }
+  }
+
+  return <>
+    <span className="execution-evaluation-control" title={unavailableReason || undefined}>
+      <button type="button" className="execution-evaluation" disabled={unavailable || pending} onClick={evaluate}>
+        AI 코드 평가
+      </button>
+    </span>
+    {open && view && <EvaluationDialog view={view} close={() => setOpen(false)}
+      retry={view.error && !view.quota && !pending && !unavailable ? evaluate : undefined} />}
+  </>;
+}

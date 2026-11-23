@@ -6,7 +6,7 @@ import { convertTierLevel } from '../../lib/utils';
 
 const number = new Intl.NumberFormat('ko-KR');
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Seoul' });
-const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천' };
+const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천', evaluation: 'AI 코드 평가' };
 
 function usageByPeriod(usage) {
   return [usage?.today, usage?.last30Days, usage?.total].map(value => number.format(value ?? 0)).join(' / ');

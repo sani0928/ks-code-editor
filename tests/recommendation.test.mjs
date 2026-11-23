@@ -142,7 +142,7 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
     }
     assert.match(sql, /INSERT INTO member_daily_usage/);
     assert.match(sql, /SET recommendation_count = usage\.recommendation_count \+ 1/);
-    assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count < /);
+    assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count < /);
     reserved++;
     return { rows: [{ allowed: true, usageDate: '2026-11-23' }] };
   });
