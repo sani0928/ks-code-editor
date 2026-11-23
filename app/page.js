@@ -16,6 +16,7 @@ import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilena
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
 import { captureWorkspace, normalizeWorkspace } from "../lib/workspaceSnapshot";
+import { openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import {
   saveProblemNumber,
@@ -171,6 +172,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
+  const [previousChatProblem, setPreviousChatProblem] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
@@ -207,11 +209,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [isTerminalCollapsed, setIsTerminalCollapsed] = useState(false);
 
   // 에디터 그룹 관리
-  const [editorGroups, setEditorGroups] = useState(initial?.groups ?? [
-    { id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" },
-  ]);
-
-  const [activeGroupId, setActiveGroupId] = useState(initial?.activeGroupId ?? 0);
+  const [{ groups: editorGroups, activeGroupId }, setEditorLayout] = useState(() => {
+    const activeId = initial?.activeGroupId ?? 0;
+    const groups = initial?.groups ?? [{ id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" }];
+    return { groups: uniqueEditorTabs(groups, activeId), activeGroupId: activeId };
+  });
   const snapshot = useMemo(() => account && workspaceReady ? captureWorkspace({
     files, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
   }) : null, [account, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
@@ -251,12 +253,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
       const savedEditorGroups = loadEditorGroups();
       if (savedEditorGroups && savedEditorGroups.length > 0) {
-        setEditorGroups(savedEditorGroups);
-      }
-
-      const savedActiveGroupId = loadActiveGroupId();
-      if (savedActiveGroupId !== null) {
-        setActiveGroupId(savedActiveGroupId);
+        const savedActiveGroupId = loadActiveGroupId();
+        const activeId = savedEditorGroups.find(group => group.id === savedActiveGroupId)?.id ?? savedEditorGroups[0].id;
+        setEditorLayout({ groups: uniqueEditorTabs(savedEditorGroups, activeId), activeGroupId: activeId });
       }
     }
   }, [account]);
@@ -450,134 +449,54 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     };
   }, [isTerminalCollapsed]);
 
-  const handleOpenFile = (filename, groupId = activeGroupId) => {
+  const handleOpenFile = (filename, groupId) => {
     openFile(filename);
-    setActiveGroupId(groupId);
-
-    setEditorGroups((groups) =>
-      groups.map((group) => {
-        if (group.id === groupId) {
-          const newTabs = group.tabs.includes(filename)
-            ? group.tabs
-            : [...group.tabs, filename];
-          return { ...group, tabs: newTabs, activeTab: filename };
-        }
-        return group;
-      })
-    );
+    setEditorLayout(layout => openEditorTab(layout, filename, groupId));
   };
 
-  function askRecommendation(text, groupId = activeGroupId) {
-    setRecommendationSuggestion({ text, groupId });
+  function askRecommendation(text, groupId) {
+    setRecommendationSuggestion({ text });
     handleOpenFile("옜다추천.ai", groupId);
     setMobileView("code");
   }
 
-  // 빈 그룹 삭제 후 처리 헬퍼 함수
-  const handleEmptyGroupCleanup = (groups, deletedGroupId) => {
-    if (groups.length === 0) {
-      return [
-        { id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" },
-      ];
-    }
-
-    // 삭제된 그룹이 활성 그룹이었으면 다른 그룹 활성화
-    if (activeGroupId === deletedGroupId) {
-      const nextGroup = groups[0];
-      setActiveGroupId(nextGroup.id);
-      setCurrentFile(nextGroup.activeTab);
-    }
-
-    // 그룹이 1개만 남으면 너비를 100%로
-    if (groups.length === 1) {
-      groups[0].width = "100%";
-    }
-
-    return groups;
-  };
-
-  // 탭 배열에서 특정 인덱스에 삽입하는 헬퍼 함수
   const insertTabAtIndex = (tabs, filename, insertIndex) => {
-    const newTabs = [...tabs];
-    const currentIndex = newTabs.indexOf(filename);
-
-    if (currentIndex !== -1) {
-      // 이미 있는 경우 순서만 변경
-      newTabs.splice(currentIndex, 1);
-      // insertIndex가 null이거나 유효하지 않은 경우 처리
-      let finalIndex = insertIndex;
-      if (
-        insertIndex === null ||
-        insertIndex === undefined ||
-        insertIndex < 0
-      ) {
-        finalIndex = newTabs.length;
-      } else {
-        finalIndex = insertIndex > currentIndex ? insertIndex - 1 : insertIndex;
-      }
-      // 인덱스 범위 체크
-      finalIndex = Math.max(0, Math.min(finalIndex, newTabs.length));
-      newTabs.splice(finalIndex, 0, filename);
-    } else {
-      // 새로 추가하는 경우
-      let finalIndex = insertIndex;
-      if (
-        insertIndex === null ||
-        insertIndex === undefined ||
-        insertIndex < 0
-      ) {
-        finalIndex = newTabs.length;
-      }
-      // 인덱스 범위 체크
-      finalIndex = Math.max(0, Math.min(finalIndex, newTabs.length));
-      newTabs.splice(finalIndex, 0, filename);
-    }
-
+    const newTabs = tabs.filter(tab => tab !== filename);
+    const currentIndex = tabs.indexOf(filename);
+    const offset = currentIndex >= 0 && insertIndex > currentIndex ? 1 : 0;
+    const position = Number.isInteger(insertIndex) && insertIndex >= 0 ? insertIndex - offset : newTabs.length;
+    newTabs.splice(position, 0, filename);
     return newTabs;
   };
 
   const handleCloseTab = (filename, e, groupId) => {
     e.stopPropagation();
 
-    setEditorGroups((groups) => {
-      const targetGroup = groups.find((g) => g.id === groupId);
-      if (!targetGroup) return groups;
-
-      const updatedGroups = groups
-        .map((group) => {
-          if (group.id === groupId) {
-            const newTabs = group.tabs.filter((tab) => tab !== filename);
-
-            // 탭이 없으면 null 반환 (나중에 필터링)
-            if (newTabs.length === 0) {
-              return null;
-            }
-
-            const currentIndex = group.tabs.indexOf(filename);
-            const nextFile =
-              newTabs[currentIndex === 0 ? 0 : currentIndex - 1] || newTabs[0];
-
-            return { ...group, tabs: newTabs, activeTab: nextFile };
-          }
-          return group;
-        })
-        .filter((group) => group !== null);
-
-      // 빈 그룹이 삭제된 경우 처리
-      if (updatedGroups.length < groups.length) {
-        return handleEmptyGroupCleanup(updatedGroups, groupId);
-      }
-
-      return updatedGroups;
+    setEditorLayout(layout => {
+      const groups = layout.groups.flatMap(group => {
+        if (group.id !== groupId) return [group];
+        const tabs = group.tabs.filter(tab => tab !== filename);
+        if (!tabs.length) return [];
+        const previousIndex = Math.max(0, group.tabs.indexOf(filename) - 1);
+        const activeTab = group.activeTab === filename ? tabs[previousIndex] ?? tabs[0] : group.activeTab;
+        return [{ ...group, tabs, activeTab }];
+      });
+      if (!groups.length) return {
+        groups: [{ id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" }],
+        activeGroupId: 0,
+      };
+      return {
+        groups: groups.length === 1 ? [{ ...groups[0], width: "100%" }] : groups,
+        activeGroupId: groups.find(group => group.id === layout.activeGroupId)?.id ?? groups[0].id,
+      };
     });
 
-    const newTabs = openTabs.filter((tab) => tab !== filename);
-    setOpenTabs(newTabs);
-
+    setOpenTabs(tabs => tabs.filter(tab => tab !== filename));
     if (currentFile === filename) {
-      const currentIndex = openTabs.indexOf(filename);
-      const nextFile = newTabs[currentIndex === 0 ? 0 : currentIndex - 1];
-      setCurrentFile(nextFile);
+      const group = editorGroups.find(entry => entry.id === groupId);
+      const index = group?.tabs.indexOf(filename) ?? -1;
+      setCurrentFile(group?.tabs[index - 1] ?? group?.tabs[index + 1]
+        ?? editorGroups.find(entry => entry.id !== groupId)?.activeTab ?? "파이쑝.py");
     }
   };
 
@@ -586,182 +505,78 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       return;
     }
 
-    setEditorGroups((groups) => {
-      const newGroups = groups
-        .map((group) => {
-          if (group.id === item.groupId) {
-            // 원본 그룹에서 탭 제거
-            const newTabs = group.tabs.filter((tab) => tab !== item.filename);
-            // 탭이 없으면 null 반환 (나중에 필터링)
-            if (newTabs.length === 0) {
-              return null;
-            }
-            const nextActiveTab = newTabs[0] || null;
-            return { ...group, tabs: newTabs, activeTab: nextActiveTab };
-          } else if (group.id === targetGroupId) {
-            // 대상 그룹에 탭 추가
-            const newTabs = insertTabAtIndex(
-              group.tabs,
-              item.filename,
-              insertIndex
-            );
-            return { ...group, tabs: newTabs, activeTab: item.filename };
-          }
-          return group;
-        })
-        .filter((group) => group !== null);
-
-      // 빈 그룹이 삭제된 경우 처리
-      if (newGroups.length < groups.length) {
-        if (newGroups.length === 0) {
-          // 그룹이 하나도 없으면 기본 그룹 생성 (드롭된 탭 포함)
-          const defaultGroup = [
-            {
-              id: 0,
-              tabs: [item.filename],
-              activeTab: item.filename,
-              width: "100%",
-            },
-          ];
-          setActiveGroupId(0);
-          setCurrentFile(item.filename);
-          return defaultGroup;
+    setCurrentFile(item.filename);
+    setEditorLayout(layout => {
+      if (!layout.groups.some(group => group.id === targetGroupId)) return layout;
+      const groups = layout.groups.flatMap(group => {
+        if (group.id === targetGroupId) {
+          const tabs = insertTabAtIndex(group.tabs, item.filename, insertIndex);
+          return [{ ...group, tabs, activeTab: item.filename }];
         }
-
-        // 삭제된 그룹이 활성 그룹이었으면 대상 그룹 활성화
-        const wasActiveGroup = activeGroupId === item.groupId;
-        const cleanedGroups = handleEmptyGroupCleanup(newGroups, item.groupId);
-
-        if (wasActiveGroup) {
-          const nextGroup =
-            cleanedGroups.find((g) => g.id === targetGroupId) ||
-            cleanedGroups[0];
-          setActiveGroupId(nextGroup.id);
-          setCurrentFile(item.filename);
-        }
-
-        return cleanedGroups;
-      }
-
-      // 빈 그룹이 삭제되지 않은 경우에도 활성 그룹 업데이트
-      setCurrentFile(item.filename);
-      setActiveGroupId(targetGroupId);
-
-      return newGroups;
+        if (!group.tabs.includes(item.filename)) return [group];
+        const tabs = group.tabs.filter(tab => tab !== item.filename);
+        const activeTab = group.activeTab === item.filename ? tabs[0] : group.activeTab;
+        return tabs.length ? [{ ...group, tabs, activeTab }] : [];
+      });
+      return {
+        groups: groups.length === 1 ? [{ ...groups[0], width: "100%" }] : groups,
+        activeGroupId: targetGroupId,
+      };
     });
   };
 
   const handleTabReorder = (filename, groupId, newIndex) => {
-    setEditorGroups((groups) => {
-      return groups.map((group) => {
+    setEditorLayout(layout => ({
+      ...layout,
+      groups: layout.groups.map((group) => {
         if (group.id === groupId) {
           const tabs = insertTabAtIndex(group.tabs, filename, newIndex);
           return { ...group, tabs };
         }
         return group;
-      });
-    });
+      }),
+    }));
   };
 
   const handleFileDrop = (filename, targetGroupId, insertIndex = null) => {
-    // 파일이 이미 열려있는지 확인
-    if (!openTabs.includes(filename)) {
-      setOpenTabs([...openTabs, filename]);
-    }
-
-    setEditorGroups((groups) =>
-      groups.map((group) => {
-        if (group.id === targetGroupId) {
-          // 파일이 이미 있으면 순서만 변경, 없으면 새로 추가
-          const newTabs = insertTabAtIndex(group.tabs, filename, insertIndex);
-          return { ...group, tabs: newTabs, activeTab: filename };
-        }
-        return group;
-      })
-    );
-
-    setCurrentFile(filename);
-    setActiveGroupId(targetGroupId);
+    openFile(filename);
+    setEditorLayout(layout => {
+      const opened = openEditorTab(layout, filename, targetGroupId);
+      if (opened.activeGroupId !== targetGroupId) return opened;
+      return { ...opened, groups: opened.groups.map(group => group.id === targetGroupId ? {
+        ...group, tabs: insertTabAtIndex(layout.groups.find(entry => entry.id === targetGroupId).tabs, filename, insertIndex),
+      } : group) };
+    });
   };
 
   const handleNewGroupDrop = (item) => {
     if (editorGroups.length >= 2) return;
-
-    const filename = item.filename;
-
-    // 안전한 그룹 ID 생성
-    const maxId =
-      editorGroups.length > 0 ? Math.max(...editorGroups.map((g) => g.id)) : -1;
-    const newGroupId = maxId + 1;
-
-    setEditorGroups((groups) => {
-      const newGroups = groups.map((group) => ({
-        ...group,
-        width: "50%",
-      }));
-
-      // 탭인 경우에만 원본 그룹에서 제거
-      if (item.type === "tab" && item.groupId !== undefined) {
-        const sourceGroupIndex = newGroups.findIndex(
-          (g) => g.id === item.groupId
-        );
-        if (sourceGroupIndex !== -1) {
-          const sourceGroup = newGroups[sourceGroupIndex];
-          const newTabs = sourceGroup.tabs.filter((tab) => tab !== filename);
-
-          // 빈 그룹이 되는 경우 처리
-          if (newTabs.length === 0) {
-            // 빈 그룹은 제거하지 않고 유지 (새 그룹이 생성되므로)
-            // 하지만 실제로는 새 그룹이 생성되므로 빈 그룹을 제거해야 함
-            newGroups.splice(sourceGroupIndex, 1);
-          } else {
-            const nextActiveTab = newTabs[0] || null;
-            newGroups[sourceGroupIndex] = {
-              ...sourceGroup,
-              tabs: newTabs,
-              activeTab: nextActiveTab,
-            };
-          }
-        }
-      }
-
-      // 새 그룹 추가
-      newGroups.push({
-        id: newGroupId,
-        tabs: [filename],
-        activeTab: filename,
-        width: "50%",
-      });
-
-      // 그룹이 1개만 남은 경우 너비 조정
-      if (newGroups.length === 1) {
-        newGroups[0].width = "100%";
-      }
-
-      return newGroups;
+    const { filename } = item;
+    openFile(filename);
+    setEditorLayout(layout => {
+      const [group] = layout.groups;
+      if (!group || layout.groups.length >= 2) return layout;
+      if (item.type !== "tab" && group.tabs.includes(filename)) return openEditorTab(layout, filename);
+      const tabs = group.tabs.filter(tab => tab !== filename);
+      const activeTab = tabs.includes(group.activeTab) ? group.activeTab : tabs[0];
+      const newGroup = { id: group.id + 1, tabs: [filename], activeTab: filename, width: tabs.length ? "50%" : "100%" };
+      return { groups: tabs.length ? [{ ...group, tabs, activeTab, width: "50%" }, newGroup] : [newGroup], activeGroupId: newGroup.id };
     });
-
-    // 파일이 탭에 없으면 추가
-    if (!openTabs.includes(filename)) {
-      setOpenTabs([...openTabs, filename]);
-    }
-
-    setCurrentFile(filename);
-    setActiveGroupId(newGroupId);
   };
 
   const handleGroupResize = useCallback(
     (leftGroupId, rightGroupId, leftPercent, rightPercent) => {
-      setEditorGroups((groups) =>
-        groups.map((group) => {
+      setEditorLayout(layout => ({
+        ...layout,
+        groups: layout.groups.map((group) => {
           if (group.id === leftGroupId) {
             return { ...group, width: `${leftPercent}%` };
           } else if (group.id === rightGroupId) {
             return { ...group, width: `${rightPercent}%` };
           }
           return group;
-        })
-      );
+        }),
+      }));
     },
     []
   );
@@ -842,7 +657,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setExecution({ status: "cancelled" });
   };
 
-  function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open, groupId = activeGroupId }) {
+  function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open, groupId }) {
     const replacedFiles = new Set([previousFilename, placeholderFilename].filter(name => name && name !== filename));
     const rename = name => replacedFiles.has(name) ? filename : name;
     setFiles(previous => {
@@ -859,14 +674,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       return [...new Set(add ? [...mapped, filename] : mapped)];
     };
     setOpenTabs(tabs => updateTabs(tabs, open));
-    setEditorGroups(groups => groups.map(group => {
-      const activate = open && group.id === groupId;
-      return {
-        ...group,
-        tabs: updateTabs(group.tabs, activate),
-        activeTab: activate ? filename : rename(group.activeTab),
-      };
-    }));
+    setEditorLayout(layout => replaceEditorTab(layout, filename, replacedFiles, open, groupId));
     setCurrentFile(file => open ? filename : rename(file));
   }
 
@@ -887,8 +695,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       setCurrentProblemNumber(id);
       setProblemInfo(record);
       if (open) {
+        const previousId = String(problemInfo?.problemId || "general");
+        if (previousId !== String(record.problemId)) {
+          setPreviousChatProblem({ id: previousId, title: problemInfo?.title });
+        }
         setProblemNumber(id);
-        setActiveGroupId(groupId);
         setProblemHtmlViewMode(true);
       }
       if (open && isMobile) setMobileView("problem");
@@ -1067,15 +878,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const handleTabClick = (filename, groupId) => {
     setCurrentFile(filename);
-    setActiveGroupId(groupId);
-    setEditorGroups((groups) =>
-      groups.map((g) => (g.id === groupId ? { ...g, activeTab: filename } : g))
-    );
+    setEditorLayout(layout => openEditorTab(layout, filename, groupId));
   };
 
   const handleEditorClick = (filename, groupId) => {
     setCurrentFile(filename);
-    setActiveGroupId(groupId);
+    setEditorLayout(layout => layout.activeGroupId === groupId ? layout : { ...layout, activeGroupId: groupId });
   };
 
   const handleTabDoubleClick = (filename) => {
@@ -1136,6 +944,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         isLoadingProblem={isLoadingProblem}
         currentProblemNumber={currentProblemNumber}
         account={account}
+        dailyUsage={dailyUsage}
         profileTier={profileInfo?.tier}
         loginAvailable={loginAvailable}
         onLogout={handleLogout}
@@ -1281,10 +1090,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   isLoadingProfile={isLoadingProfile}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
+                  previousChatProblem={previousChatProblem}
                   onOpenProblem={() => openProblemPreview(group.id)}
                   onLoadRecommendedProblem={id => !isLoadingProblem && loadProblem(id, true, group.id)}
                   onAskRecommendation={text => askRecommendation(text, group.id)}
-                  recommendationSuggestion={recommendationSuggestion?.groupId === group.id ? recommendationSuggestion : null}
+                  recommendationSuggestion={recommendationSuggestion}
                   recommendationConnection={recommendationConnection}
                   isLoadingProblem={isLoadingProblem}
                   profileInfo={profileInfo}

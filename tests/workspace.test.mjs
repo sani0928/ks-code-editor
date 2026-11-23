@@ -4,6 +4,7 @@ import { compareExample } from '../lib/exampleComparison.js';
 import { getBojProblem } from '../lib/solvedAc.js';
 import { getProblemPreviewFilename, getProfilePreviewFilename, getSortedFileList } from '../lib/fileManager.js';
 import { captureWorkspace, normalizeWorkspace } from '../lib/workspaceSnapshot.js';
+import { openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
 
 test('workspace captures edited problem source and restores tabs without persisting profile HTML', () => {
   const files = {
@@ -34,6 +35,45 @@ test('profile and problem previews use distinct filenames regardless of load ord
   assert.equal(getProfilePreviewFilename('problem', 'problem.html'), 'problem (프로필).html');
   assert.equal(getProblemPreviewFilename({ ...problem, filename: 'profile.html' }), '문제 1741.html');
   assert.deepEqual(getSortedFileList({ 'a.html': '', [profileFirst]: '' }, profileFirst), [profileFirst, 'a.html']);
+});
+
+test('opening a tab or updating a problem preview focuses its existing pane', () => {
+  const layout = {
+    activeGroupId: 9,
+    groups: [
+      { id: 7, tabs: ['input.txt', 'problem.html', '옜다추천.ai'], activeTab: 'input.txt' },
+      { id: 9, tabs: ['main.py'], activeTab: 'main.py' },
+    ],
+  };
+  const recommendation = openEditorTab(layout, '옜다추천.ai', 9);
+  assert.equal(recommendation.activeGroupId, 7);
+  assert.equal(recommendation.groups[0].activeTab, '옜다추천.ai');
+  assert.deepEqual(recommendation.groups[1].tabs, ['main.py']);
+
+  const problem = replaceEditorTab(layout, '새 문제.html', new Set(['problem.html']), true, 9);
+  assert.equal(problem.activeGroupId, 7);
+  assert.equal(problem.groups[0].activeTab, '새 문제.html');
+  assert.deepEqual(problem.groups[0].tabs, ['input.txt', '새 문제.html', '옜다추천.ai']);
+  assert.deepEqual(problem.groups[1].tabs, ['main.py']);
+
+  const background = replaceEditorTab(layout, '새 문제.html', new Set(['problem.html']), false, 9);
+  assert.equal(background.activeGroupId, 9);
+  assert.equal(background.groups[0].activeTab, 'input.txt');
+  assert.equal(openEditorTab(layout, 'README.md', 99).activeGroupId, 9);
+});
+
+test('workspaces restored from older saves keep one copy of each tab', () => {
+  const workspace = normalizeWorkspace({
+    files: {},
+    activeGroupId: 1,
+    groups: [
+      { tabs: ['옜다추천.ai', 'README.md'], activeTab: '옜다추천.ai' },
+      { tabs: ['옜다추천.ai'], activeTab: '옜다추천.ai' },
+    ],
+  });
+  assert.deepEqual(workspace.groups.map(group => group.tabs), [['README.md'], ['옜다추천.ai']]);
+  assert.equal(workspace.groups[0].activeTab, 'README.md');
+  assert.equal(workspace.activeGroupId, 1);
 });
 
 test('example comparison preserves significant whitespace and checks matched input only', () => {

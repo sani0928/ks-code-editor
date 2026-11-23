@@ -85,7 +85,7 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
               {samples.map((sample, index) => (
                 <button key={index} type="button" onClick={() => {
                   onApplySample(sample);
-                  setSampleStatus(`예제 ${index + 1} 입력을 적용했습니다.`);
+                  setSampleStatus(`input.txt에 예제 ${index + 1} 입력을 적용했습니다.`);
                 }}>
                   예제 {index + 1} 입력 적용
                 </button>
