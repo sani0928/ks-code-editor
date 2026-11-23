@@ -143,8 +143,16 @@ body {
 }
 
 .code-evaluation-dialog {
+  --evaluation-green: var(--color-output-success, #1b894b);
+  --evaluation-blue: #257ccb;
+  --evaluation-amber: #b57819;
+  --evaluation-red: var(--color-output-error, #d34550);
+  position: fixed;
+  inset: 0;
   width: min(34rem, calc(100% - 2rem));
+  height: fit-content;
   max-height: calc(100% - 2rem);
+  margin: auto;
   padding: 0;
   border: 1px solid var(--color-border-default);
   border-radius: 8px;
@@ -179,7 +187,16 @@ body {
 .code-evaluation-content { padding: 1rem; }
 .code-evaluation-content > button { margin-top: .6rem; }
 .code-evaluation-summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .7rem; }
-.code-evaluation-summary strong { font-size: 2.15rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.code-evaluation-summary strong {
+  color: color-mix(in srgb, var(--evaluation-accent) 66%, var(--color-text-primary));
+  font-size: 2.15rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.code-evaluation-summary [data-score-band="excellent"] { --evaluation-accent: var(--evaluation-green); }
+.code-evaluation-summary [data-score-band="good"] { --evaluation-accent: var(--evaluation-blue); }
+.code-evaluation-summary [data-score-band="fair"] { --evaluation-accent: var(--evaluation-amber); }
+.code-evaluation-summary [data-score-band="low"] { --evaluation-accent: var(--evaluation-red); }
 .code-evaluation-summary small, .code-evaluation-summary span { color: var(--color-text-secondary); font-size: .8rem; }
 .code-evaluation-points { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .8rem; }
 .code-evaluation-points > div { display: flex; gap: .3rem; }
@@ -189,10 +206,17 @@ body {
 .code-evaluation-comments > div {
   padding: .65rem .75rem;
   border: 1px solid var(--color-border-default);
+  border-inline-start: 3px solid var(--evaluation-accent);
   border-radius: 5px;
-  background: var(--color-bg-sidebar);
+  background: color-mix(in srgb, var(--evaluation-accent) 9%, var(--color-bg-sidebar));
 }
-.code-evaluation-comments dt { margin-bottom: .2rem; font-weight: 700; }
+.code-evaluation-comments [data-feedback="strength"] { --evaluation-accent: var(--evaluation-green); }
+.code-evaluation-comments [data-feedback="improvement"] { --evaluation-accent: var(--evaluation-red); }
+.code-evaluation-comments dt {
+  margin-bottom: .2rem;
+  color: color-mix(in srgb, var(--evaluation-accent) 65%, var(--color-text-primary));
+  font-weight: 700;
+}
 .code-evaluation-comments dd { overflow-wrap: anywhere; }
 
 .execution-toolbar [data-result="success"] {

@@ -64,10 +64,10 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
           {runPhase ? '중지' : '▶ 실행'}
         </button>
         <CodeEvaluation {...evaluation} />
+        <span role="status" data-result={resultStatus}>{statusLabel}</span>
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
           <PiCopySimple />
         </button>
-        <span role="status" data-result={resultStatus}>{statusLabel}</span>
         <div className="execution-tools">
           <div className="execution-music"><MusicPlayer /></div>
           <time>{currentTime}</time>
