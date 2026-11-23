@@ -43,6 +43,16 @@ test('the same review scores differently for matching, mismatching, and failed r
   assert.equal(scoreEvaluation(input(result), { ...fullReview, logic: 41 }), null);
 });
 
+test('perfect evaluations preserve the model comment and vary missing comments between submissions', () => {
+  const input = parseEvaluationInput(evaluationInput(run, problem, result));
+  const comment = '이 코드는 쓸데없는 줄이 없어서 줄 번호도 기분이 좋겠어요.';
+  assert.equal(scoreEvaluation(input, { ...fullReview, improvement: comment }).improvement, comment);
+  const fallbacks = Array.from({ length: 5 }, (_, index) =>
+    scoreEvaluation({ ...input, code: `${input.code}\n# ${index}` }, fullReview));
+  assert.ok(fallbacks.every(evaluation => evaluation.score === 100 && evaluation.improvement));
+  assert.ok(new Set(fallbacks.map(evaluation => evaluation.improvement)).size > 1);
+});
+
 test('an identical rerun shares its cache key, and changes to the evidence invalidate it', async () => {
   const keyFor = (snapshot, evidence = result) => evaluationKey(evaluationInput(snapshot, problem, evidence), snapshot, evidence);
   const key = await keyFor(run);
