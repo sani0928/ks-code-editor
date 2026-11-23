@@ -8,7 +8,6 @@ import ProblemViewer from '../viewers/ProblemViewer';
 import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
 import ChatbotWelcome from '../viewers/ChatbotWelcome';
-import ChatUsage from '../viewers/ChatUsage';
 import RecommendationViewer from '../viewers/RecommendationViewer';
 import ProblemSolveStatus from '../viewers/ProblemSolveStatus';
 import { getLanguageFromFile } from '../../lib/fileManager';
@@ -41,6 +40,7 @@ export default function EditorGroup({
   profileFilename,
   isLoadingProfile,
   problemInfo,
+  previousChatProblem,
   onOpenProblem,
   onLoadRecommendedProblem,
   onAskRecommendation,
@@ -266,7 +266,7 @@ export default function EditorGroup({
           overflow: 'hidden',
           position: 'relative'
         }}
-        onClick={() => {
+        onClickCapture={() => {
           if (onEditorClick && group.activeTab) {
             onEditorClick(group.activeTab, group.id);
           }
@@ -314,14 +314,13 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
                   {chatAvailable ? (
                     <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id}
-                      problem={problemInfo} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
+                      problem={problemInfo} previousProblem={previousChatProblem} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
                       codeLanguage={codeLanguage} isVisible={isActive} />
                   ) : (
                     <section className="chat-workspace" aria-label="옜다정답 AI">
                       <header>
                         <strong>옜다정답 AI</strong>
-                        {account && <ChatUsage dailyUsage={dailyUsage} />}
                       </header>
                       {account === null ? (
                         <ChatbotWelcome loginAvailable={loginAvailable} />
@@ -338,7 +337,7 @@ export default function EditorGroup({
             } else if (filename === '옜다추천.ai') {
               return (
                 <div key={filename} {...panelProps}>
-                  <RecommendationViewer account={account} loginAvailable={loginAvailable} dailyUsage={dailyUsage}
+                  <RecommendationViewer key={account?.id ?? 'guest'} account={account} loginAvailable={loginAvailable} dailyUsage={dailyUsage}
                     suggestion={recommendationSuggestion} connectionResult={recommendationConnection}
                     onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={isActive} />
                 </div>

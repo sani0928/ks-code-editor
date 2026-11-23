@@ -233,7 +233,7 @@ body {
   margin-inline-start: auto;
 }
 
-.chat-workspace .chat-usage {
+.workspace-ai-usage {
   color: var(--color-text-secondary);
   font-size: .8rem;
   font-variant-numeric: tabular-nums;
@@ -270,6 +270,22 @@ body {
 .chat-options-panel input[type="checkbox"] { margin: 0; }
 .chat-options-panel .chat-hide-answer { justify-self: end; }
 .chat-options-panel button { justify-self: end; }
+.chat-recent-threads { max-width: min(18rem, 70vw); }
+.chat-recent-threads button { justify-self: stretch; text-align: start; overflow-wrap: anywhere; }
+
+.chat-thread-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .65rem;
+  padding: .45rem .8rem;
+  border-bottom: 1px solid var(--color-border-default);
+  color: var(--color-text-secondary);
+  font-size: .8rem;
+}
+
+.chat-saved-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-saved-draft strong { display: block; margin-bottom: .3rem; }
 .chat-options-panel .chat-new-conversation[data-confirming="true"] {
   background: color-mix(in srgb, var(--color-button-primary-bg, #007acc) 76%, black);
   color: #fff;
