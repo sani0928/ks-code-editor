@@ -15,14 +15,11 @@ export default function StatusBar({ cursorPosition, language, filename }) {
     'javascript': 'JavaScript'
   };
 
-  // '옜다정답.ai' 파일인 경우 'AI'로 표시
   let displayLanguage;
   if (isAdminTab) {
     displayLanguage = '관리자 대시보드';
-  } else if (filename === '옜다정답.ai') {
-    displayLanguage = '옜다정답 AI';
-  } else if (filename === '옜다추천.ai') {
-    displayLanguage = '옜다추천 AI';
+  } else if (filename?.endsWith('.ai')) {
+    displayLanguage = 'AI';
   } else {
     // 매핑된 이름이 있으면 사용, 없으면 첫 글자만 대문자로 변환
     displayLanguage = languageDisplayMap[language] || 

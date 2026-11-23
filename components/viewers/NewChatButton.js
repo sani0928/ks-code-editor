@@ -1,13 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import { GoPlus } from 'react-icons/go';
 
-export default function NewChatButton({ disabled, onConfirm }) {
+export function ConfirmChatButton({ className, label, confirmLabel, disabled, onConfirm, children }) {
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <button type="button" className="chat-new-conversation" data-confirming={confirming}
-      aria-label={confirming ? '새 대화 시작 확인' : undefined} disabled={disabled}
+    <button type="button" className={`chat-confirm-action ${className}`}
+      data-confirming={confirming} title={label}
+      aria-label={confirming ? confirmLabel : label} disabled={disabled}
       onBlur={() => setConfirming(false)}
       onKeyDown={event => {
         if (event.repeat && event.key === 'Enter') event.preventDefault();
@@ -20,6 +22,15 @@ export default function NewChatButton({ disabled, onConfirm }) {
           setConfirming(true);
           event.currentTarget.focus();
         }
-      }}>새 대화</button>
+      }}>{children}</button>
+  );
+}
+
+export default function NewChatButton({ disabled, onConfirm }) {
+  return (
+    <ConfirmChatButton className="chat-new-conversation chat-header-icon" label="새 대화" confirmLabel="새 대화 시작 확인"
+      disabled={disabled} onConfirm={onConfirm}>
+      <GoPlus aria-hidden="true" />
+    </ConfirmChatButton>
   );
 }

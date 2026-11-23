@@ -194,7 +194,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
-  const [previousChatProblem, setPreviousChatProblem] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
@@ -748,10 +747,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       setCurrentProblemNumber(id);
       setProblemInfo(record);
       if (open) {
-        const previousId = String(problemInfo?.problemId || "general");
-        if (previousId !== String(record.problemId)) {
-          setPreviousChatProblem({ id: previousId, title: problemInfo?.title });
-        }
         setProblemNumber(id);
         setProblemHtmlViewMode(true);
       }
@@ -1164,7 +1159,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   isLoadingProfile={isLoadingProfile}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
-                  previousChatProblem={previousChatProblem}
                   onOpenProblem={() => openProblemPreview(group.id)}
                   onLoadRecommendedProblem={id => !isLoadingProblem && loadProblem(id, true, group.id)}
                   onAskRecommendation={text => askRecommendation(text, group.id)}

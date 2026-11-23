@@ -43,7 +43,6 @@ export default function EditorGroup({
   profileFilename,
   isLoadingProfile,
   problemInfo,
-  previousChatProblem,
   onOpenProblem,
   onLoadRecommendedProblem,
   onAskRecommendation,
@@ -326,7 +325,7 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
                   {chatAvailable ? (
                     <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id}
-                      problem={problemInfo} previousProblem={previousChatProblem} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
+                      problem={problemInfo} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
                       codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={isActive} />
                   ) : (
