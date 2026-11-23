@@ -31,10 +31,20 @@ test('tier defaults stay within an explicitly requested upper or lower bound', (
   const stats = [{ key: 'dp', solved: 4, rating: 80 }, { key: 'graphs', solved: 20, rating: 90 }];
   const catalog = new Map([['dp', '다이나믹 프로그래밍'], ['graphs', '그래프 이론']]);
   const easy = recommendationPlan({ action: 'search', focus: 'practice', maxLevel: 6 }, stats, catalog, 15);
-  assert.deepEqual([easy.min, easy.max, easy.practice.key], [4, 6, 'dp']);
+  assert.deepEqual([easy.min, easy.max, easy.practice.key], [1, 6, 'dp']);
   const hard = recommendationPlan({ action: 'search', minLevel: 22 }, stats, catalog, 6);
-  assert.deepEqual([hard.min, hard.max], [22, 24]);
+  assert.deepEqual([hard.min, hard.max], [22, 30]);
   assert.equal(recommendationPlan({ action: 'search', tags: ['#injected'] }, stats, catalog, 6).action, 'clarify');
+  const explicit = recommendationPlan({ action: 'search', minLevel: 9, maxLevel: 14 }, stats, catalog, 15,
+    { question: '골드 V 이하에서 추천해줘' });
+  assert.deepEqual([explicit.min, explicit.max], [1, 11]);
+  const defaults = recommendationPlan({ action: 'search', difficulty: 'explicit', minLevel: 14, maxLevel: 14 }, stats, catalog, 12,
+    { question: '덜 푼 알고리즘을 연습하고 싶어' });
+  assert.deepEqual([defaults.min, defaults.max], [10, 13]);
+  const followup = recommendationPlan({ action: 'search', tags: [], excludePrevious: true }, stats, catalog, 15, {
+    question: '같은 조건에서 다른 문제를 줘', previousQuestion: '골드 V 이하 DP 문제 추천해줘', previous: ['1000'],
+  });
+  assert.deepEqual([followup.min, followup.max, followup.tags, followup.omit], [1, 11, ['dp'], ['1000']]);
 });
 
 test('solves authorization keeps the login and prevents another solved.ac account from attaching a grant', async t => {
@@ -160,12 +170,14 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
       case '/api/v4/users/member':
         return Response.json({ id: 5, tier: 15, tagRatings: [{ key: 'dp', rating: 70, solvedCount: 4 }] });
       case '/api/v4/tags':
-        return Response.json({ tags: [{ key: 'dp', names: { ko: '다이나믹 프로그래밍' }, isMeta: false }] });
+        return Response.json({ tags: [
+          { key: 'dp', names: { ko: '다이나믹 프로그래밍' }, isMeta: false }, { key: 'bfs' }, { key: 'dfs' },
+        ] });
       case '/api/v4/me/tag-progress':
         assert.equal(options.headers.Authorization, 'Bearer access');
         return Response.json({ items: [{ key: 'dp', solved: 4, tried: 3 }] });
       case '/api/v4/problems':
-        assert.equal(endpoint.searchParams.get('q'), '*s2..g5 #dp');
+        assert.equal(endpoint.searchParams.get('q'), '*b5..g5 #dp');
         assert.equal(options.headers.Authorization, undefined);
         return Response.json({ problems: [item('1000'), item('1001'), item('9999', 'other'), item('1002', 'boj', 23)] });
       case '/api/v4/problems/1000':
@@ -200,6 +212,47 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
   assert.deepEqual(data.problems.map(({ id, status }) => [id, status]), [['1001', 'tried']]);
   assert.equal(data.connected, true);
   assert.equal(reserved, 1);
-  assert.equal(languageModel.mock.callCount(), 2);
-  assert.deepEqual(usageEntries, [['5', '2026-11-23', 'gpt-6-luna', 24, 4, 6]]);
+  assert.equal(languageModel.mock.callCount(), 1);
+  assert.deepEqual(usageEntries, [['5', '2026-11-23', 'gpt-6-luna', 12, 2, 3]]);
+});
+
+test('recommendations unite alternative tags, exclude previous cards, and use the verified rating', async t => {
+  configure(t);
+  const lookup = [];
+  t.mock.method(pg.Pool.prototype, 'query', async sql => ({
+    rows: sql.includes('FROM member_sessions') ? [member]
+      : sql.includes('INSERT INTO member_daily_usage') ? [{ allowed: true, usageDate: '2026-11-23' }] : [],
+  }));
+  const problem = (id, key, level = 5) => ({
+    level, judgeIds: [{ ojId: 'boj', problemId: id }], tags: [{ key }],
+    titles: [{ language: 'ko', title: id }],
+  });
+  t.mock.method(globalThis, 'fetch', async url => {
+    const endpoint = new URL(url);
+    if (endpoint.pathname.endsWith('/users/member')) return Response.json({ id: 5, tier: 15, rating: 1427 });
+    if (endpoint.pathname.endsWith('/tags')) return Response.json({ tags: [{ key: 'dfs' }, { key: 'bfs' }] });
+    const q = endpoint.searchParams.get('q');
+    lookup.push(q);
+    return Response.json({ problems: q.endsWith('#bfs') ? [problem('2000', 'bfs'), problem('2001', 'bfs')]
+      : [problem('2002', 'dfs'), problem('2003', 'dfs', 12)] });
+  });
+  const model = t.mock.method(ChatOpenAI.prototype, 'invoke', async messages => ({
+    content: JSON.stringify(JSON.parse(messages.at(-1).content).question.includes('레이팅')
+      ? { action: 'profile', profileMetric: 'rating' }
+      : { action: 'search', tags: ['bfs', 'dfs'], tagMatch: 'all', count: 3, omit: ['9999'] }),
+  }));
+  const ask = async (question, history) => (await recommend(new Request(origin + '/api/recommendation', {
+    method: 'POST', headers: { origin, cookie: sessionCookie }, body: JSON.stringify({ question, history }),
+  }))).json();
+
+  const result = await ask('방금 추천한 것은 빼고 BFS 또는 DFS, 골드 V 이하로 추천해줘',
+    [{ role: 'assistant', text: '추천', problemIds: ['2000'] }]);
+  assert.deepEqual(lookup, ['*b5..g5 #bfs', '*b5..g5 #dfs']);
+  assert.deepEqual(result.problems.map(card => [card.id, card.reason]), [
+    ['2001', '알고리즘 · bfs'], ['2002', '알고리즘 · dfs'],
+  ]);
+  assert.match(result.text, /제외했어요.*2개/);
+  const rating = await ask('내 레이팅 숫자가 궁금해');
+  assert.equal(rating.text, '현재 solved.ac 레이팅은 1,427입니다.');
+  assert.equal(model.mock.callCount(), 2);
 });

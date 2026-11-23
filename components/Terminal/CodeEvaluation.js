@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { evaluationInput, evaluationKey, isCodeEvaluationResult } from '../../lib/codeEvaluation';
+import { codeEvaluationPoints, evaluationInput, evaluationKey, isCodeEvaluationResult } from '../../lib/codeEvaluation';
 import { loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
 
 const evidenceLabels = {
-  match: '예제 출력 일치',
+  match: '예제 1건 출력 일치',
   mismatch: '예제 출력 불일치',
-  success: '입력으로 실행 완료',
+  success: '직접 입력 실행 완료 · 기대 출력 미확인',
   compile_error: '컴파일 오류',
   runtime_error: '실행 오류',
   timeout: '실행 시간 초과',
@@ -28,12 +28,13 @@ function EvaluationDialog({ view, close, retry }) {
   }, []);
 
   const { filename, problem, result, fromCache, error } = view;
+  const title = problem.title.replace(/\b([A-Za-z])\s*\+\s*(?=[A-Za-z]\b)/g, '$1 + ');
   return (
     <dialog ref={dialog} className="code-evaluation-dialog" aria-labelledby="code-evaluation-title" onClose={close}>
       <header>
         <div>
-          <h2 id="code-evaluation-title">AI 코드 평가</h2>
-          <p>{problem.problemId}번 · {problem.title} · {filename}</p>
+          <h2 id="code-evaluation-title">옜다평가</h2>
+          <p>문제 {problem.problemId}번: {title} / {filename}</p>
         </div>
         <button type="button" onClick={() => dialog.current.close()}>닫기</button>
       </header>
@@ -44,11 +45,12 @@ function EvaluationDialog({ view, close, retry }) {
             <span>{evidenceLabels[result.evidence]}{fromCache && ' · 저장된 평가'}</span>
           </div>
           <dl className="code-evaluation-points">
-            <div><dt>실행</dt><dd>{result.points.execution}/35</dd></div>
-            <div><dt>로직</dt><dd>{result.points.logic}/40</dd></div>
-            <div><dt>효율</dt><dd>{result.points.efficiency}/15</dd></div>
-            <div><dt>가독성</dt><dd>{result.points.clarity}/10</dd></div>
+            <div><dt>실행</dt><dd>{result.points.execution}/{codeEvaluationPoints.execution}</dd></div>
+            <div><dt>로직</dt><dd>{result.points.logic}/{codeEvaluationPoints.logic}</dd></div>
+            <div><dt>효율</dt><dd>{result.points.efficiency}/{codeEvaluationPoints.efficiency}</dd></div>
+            <div><dt>가독성</dt><dd>{result.points.clarity}/{codeEvaluationPoints.clarity}</dd></div>
           </dl>
+          {result.contextLimited && <p className="code-evaluation-context">일부 문제 자료를 확인하지 못해 확인 가능한 내용으로 평가했어요.</p>}
           <dl className="code-evaluation-comments">
             <div data-feedback="strength"><dt>좋은 점</dt><dd>{result.strength}</dd></div>
             <div data-feedback="improvement"><dt>개선할 점</dt><dd>{result.improvement}</dd></div>
@@ -104,7 +106,7 @@ export default function CodeEvaluation({ accountId, problem, execution, unavaila
         if (result.code === 'DAILY_LIMIT') dailyUsage.markExhausted(result.quota);
         setView({ ...context, error: result.error || '평가를 가져오지 못했습니다.', quota: result.code === 'DAILY_LIMIT' });
       } else if (isCodeEvaluationResult(result)) {
-        if (key) saveCodeEvaluation(accountId, key, result);
+        if (key && (!result.contextLimited || input.problem.contextLimited)) saveCodeEvaluation(accountId, key, result);
         setView({ ...context, result });
       } else {
         throw new Error('평가 결과를 읽지 못했습니다. 다시 시도해 주세요.');
@@ -124,7 +126,7 @@ export default function CodeEvaluation({ accountId, problem, execution, unavaila
   return <>
     <span className="execution-evaluation-control" title={unavailableReason || undefined}>
       <button type="button" className="execution-evaluation" disabled={unavailable || pending} onClick={evaluate}>
-        AI 코드 평가
+        옜다평가
       </button>
     </span>
     {open && view && <EvaluationDialog view={view} close={() => setOpen(false)}

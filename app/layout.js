@@ -1,7 +1,7 @@
 import './globals.css';
 import 'katex/dist/katex.min.css';
 import DndProvider from '../components/Providers/DndProvider';
-import GoogleTagManager from '../components/Providers/GoogleTagManager';
+import { GoogleTagManagerProvider } from '../components/Providers/GoogleTagManager';
 import { getSiteUrl } from '../lib/env';
 
 const shareImage = {
@@ -113,10 +113,9 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
-        <DndProvider>
-          {children}
-        </DndProvider>
-        {containerId && <GoogleTagManager containerId={containerId} siteOrigin={new URL(baseUrl).origin} />}
+        <GoogleTagManagerProvider containerId={containerId} siteOrigin={new URL(baseUrl).origin}>
+          <DndProvider>{children}</DndProvider>
+        </GoogleTagManagerProvider>
       </body>
     </html>
   );

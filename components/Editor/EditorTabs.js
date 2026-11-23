@@ -1,13 +1,16 @@
 'use client';
 
 import { useDrag } from 'react-dnd';
+import { adminTabId, adminTabLabel } from '../../lib/editorTabs';
 
 export const editorTabId = (groupId, filename) => `tab-${groupId}-${encodeURIComponent(filename)}`;
 
 export default function DraggableTab({ filename, groupId, isActive, onClose, onClick, onDoubleClick }) {
+  const label = filename === adminTabId ? adminTabLabel : filename;
   const [{ isDragging }, drag] = useDrag({
     type: 'tab',
     item: { filename, groupId, type: 'tab' },
+    canDrag: filename !== adminTabId,
     collect: monitor => ({ isDragging: monitor.isDragging() }),
   });
   const id = editorTabId(groupId, filename);
@@ -43,9 +46,9 @@ export default function DraggableTab({ filename, groupId, isActive, onClose, onC
     <div ref={drag} className="workspace-tab" data-active={isActive} style={{ opacity: isDragging ? .5 : 1 }}>
       <button type="button" role="tab" id={id} aria-controls={`${id}-panel`} aria-selected={isActive}
         tabIndex={isActive ? 0 : -1} onClick={onClick} onDoubleClick={onDoubleClick} onKeyDown={navigate}>
-        {filename}
+        {label}
       </button>
-      <button className="workspace-tab-close" type="button" aria-label={`${filename} 닫기`}
+      <button className="workspace-tab-close" type="button" aria-label={`${label} 닫기`}
         tabIndex={isActive ? 0 : -1} onClick={close}>×</button>
     </div>
   );

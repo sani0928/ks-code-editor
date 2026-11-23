@@ -8,7 +8,9 @@ import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
 import OutputPanel from "../components/Terminal/OutputPanel";
 import StatusBar from "../components/UI/StatusBar";
+import WorkspaceFileImport from "../components/UI/WorkspaceFileImport";
 import ProblemViewer from "../components/viewers/ProblemViewer";
+import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
 import { readWorkspaceDraft, useCloudWorkspace } from "../hooks/useCloudWorkspace";
 import { useDailyUsage } from "../hooks/useDailyUsage";
@@ -17,7 +19,7 @@ import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { captureWorkspace, normalizeWorkspace } from "../lib/workspaceSnapshot";
-import { openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
+import { adminTabId, adminTabLabel, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import {
   saveProblemNumber,
@@ -68,6 +70,15 @@ export default function Home() {
   const [loadError, setLoadError] = useState("");
   const [loginError, setLoginError] = useState("");
   const setAccount = useCallback(account => setBoot(current => ({ ...current, account, workspace: null })), []);
+  const revokeAdminAccess = useCallback(status => {
+    if (status === 401) {
+      setAccount(null);
+      setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
+    } else {
+      setBoot(current => current?.account ? { ...current, account: { ...current.account, isAdmin: false } } : current);
+      setLoginError("관리자 권한이 필요합니다.");
+    }
+  }, [setAccount]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,7 +106,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
-        setBoot({ account: user, loginAvailable, workspace, recommendationConnection });
+        setBoot({ account: user, loginAvailable, workspace, recommendationConnection, trackVisit: user?.isAdmin !== true });
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(error.message || "작업공간을 불러오지 못했습니다.");
       } finally {
@@ -132,7 +143,36 @@ export default function Home() {
       groups: loadEditorGroups() ?? [], activeGroupId: loadActiveGroupId(),
       currentFile: loadCurrentFile(), openTabs: loadOpenTabs() ?? [],
     });
-    if (snapshot) setBoot(current => ({ ...current, workspace: { snapshot, revision: 0, pending: true }, imported: true }));
+    if (snapshot) openWorkspace({ snapshot, revision: 0, pending: true });
+  }
+
+  function openWorkspace(workspace) {
+    const memberId = account?.id;
+    setBoot(current => memberId && current?.account?.id === memberId ? {
+      ...current, workspace, workspaceVersion: (current.workspaceVersion ?? 0) + 1,
+    } : current);
+  }
+
+  async function restoreWorkspaceFile(snapshot, discardDraft) {
+    let response;
+    let data;
+    try {
+      response = await fetch("/api/workspace", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+      data = await response.json();
+    } catch {
+      throw new Error("클라우드 작업을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+    if (!response.ok || data.memberId !== account?.id) {
+      throw new Error(data.error || "클라우드 작업을 확인하지 못했어요.");
+    }
+    const saved = normalizeWorkspace(data.snapshot);
+    if (JSON.stringify(saved) === JSON.stringify(snapshot)) {
+      discardDraft();
+      openWorkspace({ snapshot: saved, revision: data.revision });
+    } else {
+      // The file has no known base revision. Keep it as a draft until an existing cloud copy is explicitly replaced.
+      openWorkspace({ snapshot, revision: 0, pending: true, conflict: data.revision > 0 ? data.revision : null });
+    }
   }
 
   if (!boot && !loadError) return (
@@ -152,14 +192,17 @@ export default function Home() {
     </main>
   );
 
-  return <Workspace key={account ? `${account.id}:${Boolean(boot.imported)}` : "guest"} account={account} setAccount={setAccount}
-    loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
-    initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace}
-    recommendationConnection={boot.recommendationConnection} />;
+  return <>
+    {boot.trackVisit && <GoogleTagManager />}
+    <Workspace key={account ? `${account.id}:${boot.workspaceVersion ?? 0}` : "guest"} account={account} setAccount={setAccount}
+      loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
+      initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} onRestoreWorkspaceFile={restoreWorkspaceFile}
+      recommendationConnection={boot.recommendationConnection} onAdminAccessDenied={revokeAdminAccess} />
+  </>;
 }
 
 function Workspace({ account, setAccount, loginAvailable, loginError, setLoginError, initialWorkspace, onImportBrowser,
-  recommendationConnection }) {
+  onRestoreWorkspaceFile, recommendationConnection, onAdminAccessDenied }) {
   const initial = initialWorkspace?.snapshot;
   const {
     files,
@@ -181,7 +224,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
-  const [previousChatProblem, setPreviousChatProblem] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
@@ -192,6 +234,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [workspaceReady, setWorkspaceReady] = useState(false);
   const [copyNotice, setCopyNotice] = useState(null);
   const [mobileView, setMobileView] = useState("code");
+  const [adminTab, setAdminTab] = useState(null);
+  const canAdmin = account?.isAdmin === true;
   const [exampleHint, setExampleHint] = useState(null);
   const [lastCodeFile, setLastCodeFile] = useState(() => {
     const group = initial?.groups?.find(group => group.id === initial.activeGroupId);
@@ -292,6 +336,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     }
   }, []);
 
+  const downloadWorkspace = () => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot, null, 2));
+
   useEffect(() => () => runController.current?.abort(), []);
 
   useEffect(() => {
@@ -337,6 +383,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   // 키보드 단축키
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (canAdmin && adminTab?.active) return;
       const isMonacoFocused =
         document.activeElement &&
         (document.activeElement.closest(".monaco-editor") ||
@@ -401,7 +448,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeGroupId, editorGroups, files, updateFile, handleDownloadFile]);
+  }, [activeGroupId, editorGroups, files, updateFile, handleDownloadFile, canAdmin, adminTab]);
 
   // 터미널 접기/펼치기 핸들러
   const handleTerminalCollapse = useCallback((collapsed) => {
@@ -458,7 +505,19 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     };
   }, [isTerminalCollapsed]);
 
+  function handleOpenAdmin() {
+    if (!canAdmin) return;
+    setAdminTab(tab => ({ groupId: tab?.groupId ?? activeGroupId, active: true }));
+    setMobileView("code");
+  }
+
+  function leaveAdminTab() {
+    setAdminTab(tab => tab?.active ? { ...tab, active: false } : tab);
+  }
+
   const handleOpenFile = (filename, groupId) => {
+    if (filename === adminTabId) return handleOpenAdmin();
+    leaveAdminTab();
     openFile(filename);
     setEditorLayout(layout => openEditorTab(layout, filename, groupId));
   };
@@ -480,6 +539,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const handleCloseTab = (filename, e, groupId) => {
     e.stopPropagation();
+    if (filename === adminTabId) {
+      setAdminTab(null);
+      return;
+    }
 
     setEditorLayout(layout => {
       const groups = layout.groups.flatMap(group => {
@@ -514,6 +577,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       return;
     }
 
+    leaveAdminTab();
     setCurrentFile(item.filename);
     setEditorLayout(layout => {
       if (!layout.groups.some(group => group.id === targetGroupId)) return layout;
@@ -548,6 +612,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   };
 
   const handleFileDrop = (filename, targetGroupId, insertIndex = null) => {
+    leaveAdminTab();
     openFile(filename);
     setEditorLayout(layout => {
       const opened = openEditorTab(layout, filename, targetGroupId);
@@ -561,6 +626,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const handleNewGroupDrop = (item) => {
     if (editorGroups.length >= 2) return;
     const { filename } = item;
+    leaveAdminTab();
     openFile(filename);
     setEditorLayout(layout => {
       const [group] = layout.groups;
@@ -675,6 +741,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   };
 
   function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open, groupId }) {
+    if (open) leaveAdminTab();
     const replacedFiles = new Set([previousFilename, placeholderFilename].filter(name => name && name !== filename));
     const rename = name => replacedFiles.has(name) ? filename : name;
     setFiles(previous => {
@@ -712,10 +779,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       setCurrentProblemNumber(id);
       setProblemInfo(record);
       if (open) {
-        const previousId = String(problemInfo?.problemId || "general");
-        if (previousId !== String(record.problemId)) {
-          setPreviousChatProblem({ id: previousId, title: problemInfo?.title });
-        }
         setProblemNumber(id);
         setProblemHtmlViewMode(true);
       }
@@ -894,6 +957,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   };
 
   const handleTabClick = (filename, groupId) => {
+    if (filename === adminTabId) return handleOpenAdmin();
+    leaveAdminTab();
     setCurrentFile(filename);
     setEditorLayout(layout => openEditorTab(layout, filename, groupId));
   };
@@ -922,6 +987,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
   const activeFile = activeGroup?.activeTab || currentFile;
+  const adminGroupId = canAdmin && adminTab
+    ? editorGroups.find(group => group.id === adminTab.groupId)?.id ?? activeGroup?.id
+    : undefined;
+  const adminActive = adminGroupId !== undefined && adminTab?.active === true;
+  const adminVisible = adminActive && (!isMobile || mobileView === "code");
   const chatActive = activeFile === "옜다정답.ai";
   const recommendationActive = activeFile === "옜다추천.ai";
   const language = getLanguageFromFile(activeFile || "");
@@ -933,21 +1003,22 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     problemId: String(problemInfo?.problemId ?? ""),
   });
   const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
-    : !account ? "solved.ac로 로그인하면 코드 평가를 이용할 수 있어요."
-    : runPhase ? "실행이 끝나면 코드 평가를 이용할 수 있어요."
+    : !account ? "solved.ac로 로그인하면 옜다평가를 이용할 수 있어요."
+    : runPhase ? "실행이 끝나면 옜다평가를 이용할 수 있어요."
     : !canEvaluate ? "현재 문제에서 이 코드를 실행한 뒤 평가할 수 있어요."
     : execution.run.code.length > maxEvaluationCodeLength ? "코드가 너무 길어 평가할 수 없어요."
     : "";
   const clearExampleHint = useCallback(() => setExampleHint(null), []);
 
   function openMobileCode() {
+    leaveAdminTab();
     if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile);
     setMobileView("code");
   }
 
 
   return (
-    <div className="workspace" data-mobile-view={mobileView}
+    <div className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -997,30 +1068,35 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       {account && workspaceReady && (
         <div className="workspace-notices workspace-cloud" role="status">
           {cloud.status.phase === "conflict" ? <>
-            <p>다른 기기에서 작업이 저장되었습니다. 이 브라우저의 초안도 보관되어 있습니다.</p>
-            <button type="button" onClick={() => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot, null, 2))}>초안 내려받기</button>
-            <button type="button" onClick={cloud.openSaved}>초안을 버리고 서버 작업 열기</button>
-            <button type="button" onClick={cloud.keepDraft}>서버 작업을 이 초안으로 교체</button>
+            <p><strong>이어갈 작업을 선택해 주세요.</strong>{" "}
+              지금 화면의 작업과 클라우드에 저장된 작업이 달라 자동 저장을 잠시 멈췄어요.</p>
+            <button type="button" onClick={cloud.keepDraft} title="지금 화면의 작업으로 클라우드 저장본을 교체합니다.">현재 작업으로 덮어쓰기</button>
+            <button type="button" onClick={cloud.openSaved} title="지금 화면의 초안을 버리고 클라우드 저장본을 엽니다.">클라우드 작업 열기</button>
+            <button type="button" onClick={downloadWorkspace}>현재 작업 내려받기</button>
           </> : cloud.status.phase === "error" ? <>
             <p>{cloud.status.message || "클라우드 저장에 실패했습니다."}</p>
             <button type="button" onClick={cloud.retry}>다시 저장</button>
           </> : cloud.status.phase === "idle" && cloud.revision === 0 && !initialWorkspace.pending ? <>
             <p>이 계정의 첫 작업공간입니다.</p>
             <button type="button" onClick={() => { if (cloud.canImport()) onImportBrowser(); }}>브라우저 작업 가져오기</button>
-          </> : (
-            <p>{cloud.status.phase === "saved" || cloud.revision > 0 && cloud.status.phase === "idle"
-              ? "클라우드에 저장됨" : "클라우드에 저장 중…"}</p>
-          )}
+          </> : cloud.hasPendingSave || cloud.status.phase === "saving" ? (
+            <p className="workspace-cloud-saving">
+              클라우드에 자동 저장중
+              <span className="workspace-loading-spinner workspace-cloud-spinner" aria-hidden="true" />
+            </p>
+          ) : <p>클라우드에 자동 저장됨</p>}
+          <WorkspaceFileImport memberId={account.id} onRestore={backup => onRestoreWorkspaceFile(backup, cloud.discardDraft)}
+            onDownloadCurrent={cloud.hasPendingSave && cloud.status.phase !== "conflict" ? downloadWorkspace : undefined} />
         </div>
       )}
       <nav className="workspace-mobile-nav" aria-label="작업공간">
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
-        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !chatActive && !recommendationActive}>코드</button>
+        <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !adminActive && !chatActive && !recommendationActive}>코드</button>
         <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
         <button type="button" onClick={() => { handleOpenFile("옜다정답.ai"); setMobileView("code"); }}
-          aria-pressed={mobileView === "code" && chatActive}>힌트</button>
+          aria-pressed={mobileView === "code" && !adminActive && chatActive}>힌트</button>
         <button type="button" onClick={() => { handleOpenFile("옜다추천.ai"); setMobileView("code"); }}
-          aria-pressed={mobileView === "code" && recommendationActive}>추천</button>
+          aria-pressed={mobileView === "code" && !adminActive && recommendationActive}>추천</button>
       </nav>
       {isMobile && mobileView === "problem" && (
         <section className="workspace-mobile-problem" aria-label="백준 문제">
@@ -1066,7 +1142,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           <FileExplorer
             files={files}
             profileFilename={profileFilename}
-            currentFile={currentFile}
+            currentFile={adminActive ? adminTabId : currentFile}
+            canAdmin={canAdmin}
             onFileClick={handleOpenFile}
             currentThemeMode={themeMode}
             onThemeToggle={handleThemeToggle}
@@ -1087,9 +1164,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           }}
         >
           <label className="workspace-mobile-file">
-            파일 <select value={activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
+            파일 <select value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
               {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
               {Object.keys(files).map(file => <option key={file}>{file}</option>)}
+              {canAdmin && <option value={adminTabId}>{adminTabLabel}</option>}
             </select>
           </label>
           <div className="workspace-editor-row"
@@ -1106,7 +1184,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             {/* 새 그룹 생성 영역 */}
             <NewGroupDropZone
               onDrop={handleNewGroupDrop}
-              isVisible={editorGroups.length === 1}
+              isVisible={!adminActive && editorGroups.length === 1}
             />
 
             {editorGroups.map((group, groupIndex) => (
@@ -1118,7 +1196,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   isLoadingProfile={isLoadingProfile}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
-                  previousChatProblem={previousChatProblem}
                   onOpenProblem={() => openProblemPreview(group.id)}
                   onLoadRecommendedProblem={id => !isLoadingProblem && loadProblem(id, true, group.id)}
                   onAskRecommendation={text => askRecommendation(text, group.id)}
@@ -1128,11 +1205,15 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
                   codeLanguage={codeLanguage}
+                  currentCode={{ filename: lastCodeFile, code: files[lastCodeFile] }}
+                  lastExecution={execution?.run?.problemId === String(problemInfo?.problemId ?? "") ? execution : null}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
                   currentThemeMode={themeMode}
-                  group={group}
+                  group={group.id === adminGroupId ? {
+                    ...group, tabs: [...group.tabs, adminTabId], activeTab: adminActive ? adminTabId : group.activeTab,
+                  } : group}
                   files={files}
                   onEditorChange={handleEditorChange}
                   onEditorMount={handleEditorMount}
@@ -1143,10 +1224,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   onTabReorder={handleTabReorder}
                   onFileDrop={handleFileDrop}
                   onEditorClick={handleEditorClick}
-                  isActive={activeGroupId === group.id}
+                  onAdminAccessDenied={onAdminAccessDenied}
+                  isActive={(adminActive ? adminGroupId : activeGroupId) === group.id}
                   problemHtmlViewMode={problemHtmlViewMode}
                   profileHtmlViewMode={profileHtmlViewMode}
-                  isNewGroupDropZoneVisible={editorGroups.length === 1}
+                  isNewGroupDropZoneVisible={!adminActive && editorGroups.length === 1}
                 />
                 {/* 두 그룹 사이에 리사이저 추가 */}
                 {groupIndex < editorGroups.length - 1 && (
@@ -1199,7 +1281,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       </div>
 
-      <StatusBar cursorPosition={cursorPosition} language={language} filename={activeFile} />
+      <StatusBar cursorPosition={cursorPosition} language={language} filename={adminVisible ? adminTabId : activeFile} />
     </div>
   );
 }

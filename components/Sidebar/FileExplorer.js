@@ -2,6 +2,7 @@
 
 import FileItem from './FileItem';
 import { getSortedFileList, specialFiles } from '../../lib/fileManager';
+import { adminTabId } from '../../lib/editorTabs';
 
 /**
  * 파일 탐색기 컴포넌트
@@ -11,6 +12,7 @@ export default function FileExplorer({
   profileFilename,
   currentFile, 
   onFileClick,
+  canAdmin,
   currentThemeMode,
   onThemeToggle
 }) {
@@ -23,6 +25,7 @@ export default function FileExplorer({
   
   const regularFiles = separatorIndex >= 0 ? sortedFiles.slice(0, separatorIndex) : sortedFiles;
   const special = separatorIndex >= 0 ? sortedFiles.slice(separatorIndex) : [];
+  if (canAdmin) special.push(adminTabId);
 
   return (
     <div style={{

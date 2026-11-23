@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { compareExample } from '../lib/exampleComparison.js';
 import { getBojProblem } from '../lib/solvedAc.js';
 import { getProblemPreviewFilename, getProfilePreviewFilename, getSortedFileList } from '../lib/fileManager.js';
-import { captureWorkspace, normalizeWorkspace } from '../lib/workspaceSnapshot.js';
-import { openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
+import { captureWorkspace, normalizeWorkspace, parseWorkspaceBackup, workspaceMaxBytes } from '../lib/workspaceSnapshot.js';
+import { adminTabId, openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
 
 test('workspace captures edited problem source and restores tabs without persisting profile HTML', () => {
   const files = {
@@ -21,7 +21,15 @@ test('workspace captures edited problem source and restores tabs without persist
   assert.equal(snapshot.groups[0].activeTab, 'profile.html');
   assert.equal(snapshot.currentFile, 'profile.html');
   assert.deepEqual(normalizeWorkspace(snapshot), snapshot);
+  assert.deepEqual(parseWorkspaceBackup(`\uFEFF${JSON.stringify(snapshot, null, 2)}`, '42'), { snapshot });
   assert.equal(normalizeWorkspace({ ...snapshot, files: { '../main.py': 'print(2)' } }), null);
+});
+
+test('workspace backup import rejects invalid files and oversized UTF-8 snapshots', () => {
+  assert.ok(parseWorkspaceBackup('{broken', '42').error);
+  assert.ok(parseWorkspaceBackup(JSON.stringify({ files: { '../main.py': 'print(2)' } }), '42').error);
+  const oversized = { files: { 'input.txt': '가'.repeat(Math.ceil(workspaceMaxBytes / 3)) } };
+  assert.match(parseWorkspaceBackup(JSON.stringify(oversized), '42').error, /저장 용량/);
 });
 
 test('profile and problem previews use distinct filenames regardless of load order', () => {
@@ -35,6 +43,21 @@ test('profile and problem previews use distinct filenames regardless of load ord
   assert.equal(getProfilePreviewFilename('problem', 'problem.html'), 'problem (프로필).html');
   assert.equal(getProblemPreviewFilename({ ...problem, filename: 'profile.html' }), '문제 1741.html');
   assert.deepEqual(getSortedFileList({ 'a.html': '', [profileFirst]: '' }, profileFirst), [profileFirst, 'a.html']);
+});
+
+test('the admin tab name is reserved and its internal ID cannot be restored as a workspace tab', () => {
+  assert.equal(getProblemPreviewFilename({ problemId: 1741, title: 'Admin' }), '문제 1741.html');
+  assert.equal(getProfilePreviewFilename('admin'), 'admin (프로필).html');
+  const snapshot = normalizeWorkspace({
+    files: { 'main.py': 'print(1)' },
+    groups: [{ tabs: ['main.py', adminTabId], activeTab: adminTabId }],
+    currentFile: adminTabId,
+    openTabs: ['main.py', adminTabId],
+  });
+  assert.deepEqual(snapshot.groups[0].tabs, ['main.py']);
+  assert.equal(snapshot.groups[0].activeTab, 'main.py');
+  assert.equal(snapshot.currentFile, 'main.py');
+  assert.deepEqual(snapshot.openTabs, ['main.py']);
 });
 
 test('opening a tab or updating a problem preview focuses its existing pane', () => {

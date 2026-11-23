@@ -82,6 +82,7 @@ test('chat requires an active member session and personalizes using the stored t
   const modelRequests = [];
   const userInputs = [];
   let rejectImages = false;
+  let reply = '힌트';
   t.mock.method(ChatOpenAI.prototype, 'stream', async function* (messages) {
     prompts.push(messages[0].content);
     modelRequests.push(this.invocationParams());
@@ -90,13 +91,14 @@ test('chat requires an active member session and personalizes using the stored t
     if (rejectImages && Array.isArray(input)) {
       throw Object.assign(new Error('Unsupported image input'), { status: 400 });
     }
-    yield { content: '힌트' };
+    const responseText = typeof reply === 'function' ? reply() : reply;
+    for (const content of typeof responseText === 'string' ? [responseText] : responseText) yield { content };
     yield { content: '', usage_metadata: { input_tokens: 70, output_tokens: 18, input_token_details: { cache_read: 24 } } };
   });
-  const ask = (token, problem) => chat(new Request('http://localhost:3000/api/chatbot', {
+  const ask = (token, problem, context) => chat(new Request('http://localhost:3000/api/chatbot', {
     method: 'POST',
     headers: token ? { cookie: `ksc-session=${token}`, origin: 'http://localhost:3000' } : {},
-    body: JSON.stringify({ messages: [{ role: 'user', content: '힌트를 주세요.' }], profile: { tier: 'Master' }, problem }),
+    body: JSON.stringify({ messages: [{ role: 'user', content: '힌트를 주세요.' }], profile: { tier: 'Master' }, problem, ...context }),
   }));
 
   assert.equal((await ask()).status, 401);
@@ -149,4 +151,40 @@ test('chat requires an active member session and personalizes using the stored t
   assert.match(await readChatStream(await ask(session, problem), () => {}), /문제 이미지를 불러오지 못해[\s\S]+힌트/);
   assert.equal(userInputs.at(-1), userInputs[2][0].text);
   assert.equal(tokenRecords.length, 4);
+
+  const attachments = {
+    codeSnapshot: { filename: 'example.py', code: 'print(current)' },
+    runEvidence: { filename: 'example.py', status: 'runtime_error', stderr: 'previous run error' },
+  };
+  assert.equal(await readChatStream(await ask(session, {
+    description: 'A'.repeat(6000), timeLimit: '1초', memoryLimit: '128 MB', examples: [{ input: '1', output: '2' }],
+  }, { purpose: 'review', ...attachments }), () => {}), '힌트');
+  assert.match(prompts.at(-1), /코드 위치/);
+  assert.match(userInputs.at(-1), /이후 생략/);
+  const data = JSON.parse(userInputs.at(-1).split('\n')[1]);
+  assert.equal(data.problem.timeLimit, '1초');
+  assert.equal(data.problem.memoryLimit, '128 MB');
+  assert.deepEqual(data.problem.examples, [{ input: '1', output: '2' }]);
+  assert.deepEqual(data.codeSnapshot, attachments.codeSnapshot);
+  assert.deepEqual(data.runEvidence, attachments.runEvidence);
+  await readChatStream(await ask(session, null, { purpose: 'counterexample' }), () => {});
+  assert.match(prompts.at(-1), /입력·기대 출력·코드를 따라 계산한 출력/);
+  const marker = String.fromCharCode(96).repeat(3);
+  reply = [marker.slice(0, 2), marker.slice(2) + 'python\nprint(input())\n', marker];
+  const items = [];
+  const guarded = await readChatStream(await ask(session, null, { hideAnswer: true }), value => items.push(value));
+  assert.match(guarded, /제출용 코드는 숨겼어요/);
+  assert.doesNotMatch(items.join(' '), /print\(/);
+  assert.match(await readChatStream(await ask(session, null, { hideAnswer: false }), () => {}), /print\(input\(\)\)/);
+  reply = marker + 'text\n1 -2\n' + marker;
+  assert.equal(await readChatStream(await ask(session, null, { purpose: 'counterexample' }), () => {}), reply);
+  let modelAttempts = 0;
+  reply = () => ++modelAttempts === 1 ? '입력: -3 2\n기대 출력: -1\n실제 출력: 5'
+    : '**입력:** 1 -2\n기대 출력: -1\n실제 출력: 3';
+  const counterexample = await readChatStream(await ask(session, null, {
+    purpose: 'counterexample', sample: { input: '-3 2', code: 'print(abs(a)+abs(b))' },
+  }), () => {});
+  assert.equal(modelAttempts, 2);
+  assert.match(counterexample, /1 -2/);
+  assert.doesNotMatch(counterexample, /-3 2/);
 });
