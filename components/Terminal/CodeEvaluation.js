@@ -13,6 +13,13 @@ const evidenceLabels = {
   timeout: '실행 시간 초과',
 };
 
+function scoreBand(score) {
+  if (score >= 90) return 'excellent';
+  if (score >= 70) return 'good';
+  if (score >= 40) return 'fair';
+  return 'low';
+}
+
 function EvaluationDialog({ view, close, retry }) {
   const dialog = useRef(null);
   useEffect(() => {
@@ -33,7 +40,7 @@ function EvaluationDialog({ view, close, retry }) {
       <div className="code-evaluation-content">
         {result ? <>
           <div className="code-evaluation-summary" role="status">
-            <strong>{result.score}<small> / 100점</small></strong>
+            <strong data-score-band={scoreBand(result.score)}>{result.score}<small> / 100점</small></strong>
             <span>{evidenceLabels[result.evidence]}{fromCache && ' · 저장된 평가'}</span>
           </div>
           <dl className="code-evaluation-points">
@@ -43,13 +50,13 @@ function EvaluationDialog({ view, close, retry }) {
             <div><dt>가독성</dt><dd>{result.points.clarity}/10</dd></div>
           </dl>
           <dl className="code-evaluation-comments">
-            <div><dt>좋은 점</dt><dd>{result.strength}</dd></div>
-            <div><dt>개선할 점</dt><dd>{result.improvement}</dd></div>
+            <div data-feedback="strength"><dt>좋은 점</dt><dd>{result.strength}</dd></div>
+            <div data-feedback="improvement"><dt>개선할 점</dt><dd>{result.improvement}</dd></div>
           </dl>
         </> : error ? <>
           <p role="alert">{error}</p>
           {retry && <button type="button" onClick={retry}>다시 시도</button>}
-        </> : <p role="status">코드와 실행 결과를 살펴보고 있어요<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
+        </> : <p role="status">코드와 실행 결과를 종합해서 평가중이에요<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
       </div>
     </dialog>
   );
