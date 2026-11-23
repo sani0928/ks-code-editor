@@ -8,6 +8,7 @@ import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
 import OutputPanel from "../components/Terminal/OutputPanel";
 import StatusBar from "../components/UI/StatusBar";
+import WorkspaceFileImport from "../components/UI/WorkspaceFileImport";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
@@ -142,7 +143,36 @@ export default function Home() {
       groups: loadEditorGroups() ?? [], activeGroupId: loadActiveGroupId(),
       currentFile: loadCurrentFile(), openTabs: loadOpenTabs() ?? [],
     });
-    if (snapshot) setBoot(current => ({ ...current, workspace: { snapshot, revision: 0, pending: true }, imported: true }));
+    if (snapshot) openWorkspace({ snapshot, revision: 0, pending: true });
+  }
+
+  function openWorkspace(workspace) {
+    const memberId = account?.id;
+    setBoot(current => memberId && current?.account?.id === memberId ? {
+      ...current, workspace, workspaceVersion: (current.workspaceVersion ?? 0) + 1,
+    } : current);
+  }
+
+  async function restoreWorkspaceFile(snapshot, discardDraft) {
+    let response;
+    let data;
+    try {
+      response = await fetch("/api/workspace", { cache: "no-store", signal: AbortSignal.timeout(12000) });
+      data = await response.json();
+    } catch {
+      throw new Error("클라우드 작업을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+    }
+    if (!response.ok || data.memberId !== account?.id) {
+      throw new Error(data.error || "클라우드 작업을 확인하지 못했어요.");
+    }
+    const saved = normalizeWorkspace(data.snapshot);
+    if (JSON.stringify(saved) === JSON.stringify(snapshot)) {
+      discardDraft();
+      openWorkspace({ snapshot: saved, revision: data.revision });
+    } else {
+      // The file has no known base revision. Keep it as a draft until an existing cloud copy is explicitly replaced.
+      openWorkspace({ snapshot, revision: 0, pending: true, conflict: data.revision > 0 ? data.revision : null });
+    }
   }
 
   if (!boot && !loadError) return (
@@ -164,15 +194,15 @@ export default function Home() {
 
   return <>
     {boot.trackVisit && <GoogleTagManager />}
-    <Workspace key={account ? `${account.id}:${Boolean(boot.imported)}` : "guest"} account={account} setAccount={setAccount}
+    <Workspace key={account ? `${account.id}:${boot.workspaceVersion ?? 0}` : "guest"} account={account} setAccount={setAccount}
       loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
-      initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace}
+      initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} onRestoreWorkspaceFile={restoreWorkspaceFile}
       recommendationConnection={boot.recommendationConnection} onAdminAccessDenied={revokeAdminAccess} />
   </>;
 }
 
 function Workspace({ account, setAccount, loginAvailable, loginError, setLoginError, initialWorkspace, onImportBrowser,
-  recommendationConnection, onAdminAccessDenied }) {
+  onRestoreWorkspaceFile, recommendationConnection, onAdminAccessDenied }) {
   const initial = initialWorkspace?.snapshot;
   const {
     files,
@@ -194,7 +224,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
-  const [previousChatProblem, setPreviousChatProblem] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
@@ -306,6 +335,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       console.error("파일 다운로드 오류:", error);
     }
   }, []);
+
+  const downloadWorkspace = () => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot, null, 2));
 
   useEffect(() => () => runController.current?.abort(), []);
 
@@ -748,10 +779,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       setCurrentProblemNumber(id);
       setProblemInfo(record);
       if (open) {
-        const previousId = String(problemInfo?.problemId || "general");
-        if (previousId !== String(record.problemId)) {
-          setPreviousChatProblem({ id: previousId, title: problemInfo?.title });
-        }
         setProblemNumber(id);
         setProblemHtmlViewMode(true);
       }
@@ -1041,20 +1068,25 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       {account && workspaceReady && (
         <div className="workspace-notices workspace-cloud" role="status">
           {cloud.status.phase === "conflict" ? <>
-            <p>다른 기기에서 작업이 저장되었습니다. 이 브라우저의 초안도 보관되어 있습니다.</p>
-            <button type="button" onClick={() => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot, null, 2))}>초안 내려받기</button>
-            <button type="button" onClick={cloud.openSaved}>초안을 버리고 서버 작업 열기</button>
-            <button type="button" onClick={cloud.keepDraft}>서버 작업을 이 초안으로 교체</button>
+            <p><strong>이어갈 작업을 선택해 주세요.</strong>{" "}
+              지금 화면의 작업과 클라우드에 저장된 작업이 달라 자동 저장을 잠시 멈췄어요.</p>
+            <button type="button" onClick={cloud.keepDraft} title="지금 화면의 작업으로 클라우드 저장본을 교체합니다.">현재 작업으로 덮어쓰기</button>
+            <button type="button" onClick={cloud.openSaved} title="지금 화면의 초안을 버리고 클라우드 저장본을 엽니다.">클라우드 작업 열기</button>
+            <button type="button" onClick={downloadWorkspace}>현재 작업 내려받기</button>
           </> : cloud.status.phase === "error" ? <>
             <p>{cloud.status.message || "클라우드 저장에 실패했습니다."}</p>
             <button type="button" onClick={cloud.retry}>다시 저장</button>
           </> : cloud.status.phase === "idle" && cloud.revision === 0 && !initialWorkspace.pending ? <>
             <p>이 계정의 첫 작업공간입니다.</p>
             <button type="button" onClick={() => { if (cloud.canImport()) onImportBrowser(); }}>브라우저 작업 가져오기</button>
-          </> : (
-            <p>{cloud.status.phase === "saved" || cloud.revision > 0 && cloud.status.phase === "idle"
-              ? "클라우드에 저장됨" : "클라우드에 저장 중…"}</p>
-          )}
+          </> : cloud.hasPendingSave || cloud.status.phase === "saving" ? (
+            <p className="workspace-cloud-saving">
+              클라우드에 자동 저장중
+              <span className="workspace-loading-spinner workspace-cloud-spinner" aria-hidden="true" />
+            </p>
+          ) : <p>클라우드에 자동 저장됨</p>}
+          <WorkspaceFileImport memberId={account.id} onRestore={backup => onRestoreWorkspaceFile(backup, cloud.discardDraft)}
+            onDownloadCurrent={cloud.hasPendingSave && cloud.status.phase !== "conflict" ? downloadWorkspace : undefined} />
         </div>
       )}
       <nav className="workspace-mobile-nav" aria-label="작업공간">
@@ -1164,7 +1196,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   isLoadingProfile={isLoadingProfile}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
-                  previousChatProblem={previousChatProblem}
                   onOpenProblem={() => openProblemPreview(group.id)}
                   onLoadRecommendedProblem={id => !isLoadingProblem && loadProblem(id, true, group.id)}
                   onAskRecommendation={text => askRecommendation(text, group.id)}
@@ -1174,6 +1205,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
                   codeLanguage={codeLanguage}
+                  currentCode={{ filename: lastCodeFile, code: files[lastCodeFile] }}
+                  lastExecution={execution?.run?.problemId === String(problemInfo?.problemId ?? "") ? execution : null}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}

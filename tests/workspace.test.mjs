@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { compareExample } from '../lib/exampleComparison.js';
 import { getBojProblem } from '../lib/solvedAc.js';
 import { getProblemPreviewFilename, getProfilePreviewFilename, getSortedFileList } from '../lib/fileManager.js';
-import { captureWorkspace, normalizeWorkspace } from '../lib/workspaceSnapshot.js';
+import { captureWorkspace, normalizeWorkspace, parseWorkspaceBackup, workspaceMaxBytes } from '../lib/workspaceSnapshot.js';
 import { adminTabId, openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
 
 test('workspace captures edited problem source and restores tabs without persisting profile HTML', () => {
@@ -21,7 +21,15 @@ test('workspace captures edited problem source and restores tabs without persist
   assert.equal(snapshot.groups[0].activeTab, 'profile.html');
   assert.equal(snapshot.currentFile, 'profile.html');
   assert.deepEqual(normalizeWorkspace(snapshot), snapshot);
+  assert.deepEqual(parseWorkspaceBackup(`\uFEFF${JSON.stringify(snapshot, null, 2)}`, '42'), { snapshot });
   assert.equal(normalizeWorkspace({ ...snapshot, files: { '../main.py': 'print(2)' } }), null);
+});
+
+test('workspace backup import rejects invalid files and oversized UTF-8 snapshots', () => {
+  assert.ok(parseWorkspaceBackup('{broken', '42').error);
+  assert.ok(parseWorkspaceBackup(JSON.stringify({ files: { '../main.py': 'print(2)' } }), '42').error);
+  const oversized = { files: { 'input.txt': '가'.repeat(Math.ceil(workspaceMaxBytes / 3)) } };
+  assert.match(parseWorkspaceBackup(JSON.stringify(oversized), '42').error, /저장 용량/);
 });
 
 test('profile and problem previews use distinct filenames regardless of load order', () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { loadRecommendationMessages, saveRecommendationMessages } from '../../lib/storage';
 import SolvedAcLogin from '../UI/SolvedAcLogin';
-import NewChatButton from './NewChatButton';
+import NewChatButton, { ConfirmChatButton } from './NewChatButton';
 
 const examples = [
   '내 티어에 맞는 백준 문제 3개 추천해줘',
@@ -36,6 +36,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
   const transcript = useRef(null);
   const input = useRef(null);
   const memberId = account?.id;
+  const quotaExhausted = dailyUsage.usage?.remaining === 0;
 
   if (suggestion && suggestion !== appliedSuggestion) {
     setAppliedSuggestion(suggestion);
@@ -66,10 +67,9 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     }
   }, [messages, pending, isVisible]);
 
-  async function send(event) {
-    event.preventDefault();
-    const question = draft.trim();
-    if (!question || request.current || connectionBusy || dailyUsage.usage?.remaining === 0) return;
+  async function send(text) {
+    const question = text.trim();
+    if (!question || request.current || connectionBusy || quotaExhausted) return;
     const controller = new AbortController();
     request.current = controller;
     setError('');
@@ -80,6 +80,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     try {
       const history = messages.slice(-8).map(message => ({
         role: message.role,
+        problemIds: message.problems?.map(item => item.id),
         text: message.problems?.length ? `${message.text}\n추천 목록: ${message.problems.map(
           item => `${item.id}번 ${item.title} (${item.tier})`).join(', ')}` : message.text,
       }));
@@ -138,14 +139,17 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       <header>
         <strong>옜다추천 AI</strong>
         {account && <div className="chat-header-actions">
-          {connected && <button type="button" className="recommendation-disconnect"
-            aria-label="풀이 기록 연결 해제" disabled={connectionBusy || pending} onClick={disconnect}>풀이 기록 연결 해제</button>}
-          {messages.length > 0 && <NewChatButton disabled={pending || connectionBusy} onConfirm={() => {
+          {connected && <ConfirmChatButton className="recommendation-disconnect" label="풀이 기록 연결 해제"
+            confirmLabel="풀이 기록 연결 해제 확인" disabled={connectionBusy || pending} onConfirm={disconnect}>
+            풀이 기록 연결 해제
+          </ConfirmChatButton>}
+          <NewChatButton disabled={pending || connectionBusy || (!messages.length && !draft.trim())} onConfirm={() => {
             setMessages([]);
             saveRecommendationMessages(memberId, []);
             setDraft('');
             setError('');
-          }} />}
+            input.current?.focus();
+          }} />
         </div>}
       </header>
       <div className="chat-history" ref={transcript} role="log" aria-label="추천 대화">
@@ -154,8 +158,10 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
           <h2>다음에 풀 백준 문제를 찾아보세요</h2>
           <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
           {account ? <div className="chat-prompt-examples">
-            {examples.map(question => <button type="button" key={question}
-              onClick={() => { setDraft(question); input.current?.focus(); }}>{question}</button>)}
+            {examples.map(question => <button type="button" key={question} disabled={pending || connectionBusy || quotaExhausted} onClick={() => {
+              input.current?.focus();
+              void send(question);
+            }}>{question}</button>)}
           </div> : <SolvedAcLogin available={loginAvailable} connectSolves />}
         </div>}
         {account && !connected && <div className="recommendation-connection">
@@ -178,13 +184,16 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         </article>)}
         {pending && <p role="status">조건에 맞는 문제를 찾고 있어요<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
       </div>
-      {account && <form className="chat-compose" onSubmit={send}>
+      {account && <form className="chat-compose" onSubmit={event => {
+        event.preventDefault();
+        void send(draft);
+      }}>
         {error && <p role="alert">{error}</p>}
         <div>
           <textarea ref={input} aria-label="추천 질문" placeholder="원하는 문제나 연습 목표를 말해 주세요"
             maxLength={500} value={draft} onChange={event => setDraft(event.target.value)}
             onKeyDown={handleChatInputKeyDown} />
-          <button type="submit" disabled={!draft.trim() || pending || connectionBusy || dailyUsage.usage?.remaining === 0}>보내기</button>
+          <button type="submit" disabled={!draft.trim() || pending || connectionBusy || quotaExhausted}>보내기</button>
         </div>
       </form>}
     </section>

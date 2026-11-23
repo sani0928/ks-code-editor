@@ -46,7 +46,7 @@ export async function PUT(request) {
       WHERE solved_ac_id = $1 AND revision = $3 RETURNING revision
     `, [...args, value.revision]);
     if (result.rows[0]) return reply(result.rows[0]);
-    return reply({ error: '다른 기기에서 작업이 저장되었습니다.', ...await loadWorkspace(member.solved_ac_id) }, 409);
+    return reply({ error: '현재 작업과 클라우드 저장본이 다릅니다.', ...await loadWorkspace(member.solved_ac_id) }, 409);
   } catch {
     return reply({ error: '작업공간을 저장하지 못했습니다.' }, 503);
   }

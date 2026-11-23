@@ -43,7 +43,6 @@ export default function EditorGroup({
   profileFilename,
   isLoadingProfile,
   problemInfo,
-  previousChatProblem,
   onOpenProblem,
   onLoadRecommendedProblem,
   onAskRecommendation,
@@ -53,6 +52,8 @@ export default function EditorGroup({
   profileInfo,
   chatAvailable,
   codeLanguage,
+  currentCode,
+  lastExecution,
   dailyUsage,
   exampleHint,
   onExampleAttached,
@@ -324,9 +325,9 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
                   {chatAvailable ? (
                     <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id}
-                      problem={problemInfo} previousProblem={previousChatProblem} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
+                      problem={problemInfo} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
-                      codeLanguage={codeLanguage} isVisible={isActive} />
+                      codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={isActive} />
                   ) : (
                     <section className="chat-workspace" aria-label="옜다정답 AI">
                       <header>

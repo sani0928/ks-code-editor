@@ -11,7 +11,7 @@ const run = {
 };
 const problem = { title: 'A+B', problemText: '두 수를 더한다.' };
 const result = { status: 'success', stdout: '3\r\n', comparison: { number: 1, expected: '3' } };
-const fullReview = { logic: 40, efficiency: 15, clarity: 10, strength: '간결합니다!', improvement: '' };
+const fullReview = { logic: 45, efficiency: 20, clarity: 10, finding: 'none', strength: '간결합니다!', improvement: '' };
 
 test('evaluation requires the same executed file, exact code, revision, problem, and a runner result', () => {
   assert.equal(canEvaluateRun(run, run), true);
@@ -31,16 +31,28 @@ test('the same review scores differently for matching, mismatching, and failed r
   const input = (execution) => parseEvaluationInput(evaluationInput(run, problem, execution));
   assert.equal(scoreEvaluation(input(result), fullReview).score, 100);
   const mismatch = scoreEvaluation(input({ ...result, stdout: '3 ' }), fullReview);
-  assert.equal(mismatch.score, 70);
+  assert.equal(mismatch.score, 45);
   assert.equal(mismatch.evidence, 'mismatch');
   assert.match(mismatch.improvement, /기대 출력/);
-  assert.equal(scoreEvaluation(input({ ...result, comparison: null }), fullReview).score, 85);
+  assert.equal(scoreEvaluation(input({ ...result, comparison: null }), fullReview).score, 90);
   const runtime = scoreEvaluation(input({ status: 'runtime_error', stdout: '', stderr: 'error' }),
     { logic: 0, efficiency: 0, clarity: 0 });
   assert.equal(runtime.score, 0);
   assert.match(runtime.strength, /시작이 중요한/);
   assert.match(runtime.improvement, /표준 오류/);
   assert.equal(scoreEvaluation(input(result), { ...fullReview, logic: 41 }), null);
+});
+
+test('a passing example cannot award a full code score to fixed output or a material logic error', () => {
+  const input = parseEvaluationInput(evaluationInput(run, problem, result));
+  const fixed = scoreEvaluation(input, { ...fullReview, finding: 'fixed_output' });
+  assert.deepEqual(fixed.points, { execution: 25, logic: 10, efficiency: 0, clarity: 10 });
+  assert.equal(fixed.score, 45);
+  const boundary = scoreEvaluation(input, { ...fullReview, finding: 'material_error' });
+  assert.equal(boundary.score, 65);
+  const compile = scoreEvaluation({ ...input, execution: { status: 'compile_error' }, sample: null }, fullReview);
+  assert.equal(compile.points.logic, 45);
+  assert.equal(compile.points.execution, 0);
 });
 
 test('perfect evaluations preserve the model comment and vary missing comments between submissions', () => {
