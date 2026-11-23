@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { useDrop } from 'react-dnd';
 import MonacoEditor from './MonacoEditor';
 import EditorTabs, { editorTabId } from './EditorTabs';
+import AdminDashboard from './AdminDashboard';
 import ProblemViewer from '../viewers/ProblemViewer';
 import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
@@ -11,6 +12,7 @@ import ChatbotWelcome from '../viewers/ChatbotWelcome';
 import RecommendationViewer from '../viewers/RecommendationViewer';
 import ProblemSolveStatus from '../viewers/ProblemSolveStatus';
 import { getLanguageFromFile } from '../../lib/fileManager';
+import { adminTabId } from '../../lib/editorTabs';
 
 const ItemTypes = {
   TAB: 'tab',
@@ -32,6 +34,7 @@ export default function EditorGroup({
   onTabReorder,
   onFileDrop,
   onEditorClick,
+  onAdminAccessDenied,
   isActive,
   problemHtmlViewMode,
   profileHtmlViewMode,
@@ -267,7 +270,7 @@ export default function EditorGroup({
           position: 'relative'
         }}
         onClickCapture={() => {
-          if (onEditorClick && group.activeTab) {
+          if (onEditorClick && group.activeTab && group.activeTab !== adminTabId) {
             onEditorClick(group.activeTab, group.id);
           }
         }}
@@ -309,6 +312,13 @@ export default function EditorGroup({
 
             const tabId = editorTabId(group.id, filename);
             const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': tabId, style: containerStyle };
+            if (filename === adminTabId) {
+              return account?.isAdmin === true ? (
+                <div key={filename} {...panelProps}>
+                  <AdminDashboard onAccessDenied={onAdminAccessDenied} themeMode={currentThemeMode} />
+                </div>
+              ) : null;
+            }
             if (fileIsChatbot) {
               return (
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>

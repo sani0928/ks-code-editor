@@ -1,9 +1,12 @@
 'use client';
 
+import { adminTabId } from '../../lib/editorTabs';
+
 /**
  * 하단 상태바 컴포넌트
  */
 export default function StatusBar({ cursorPosition, language, filename }) {
+  const isAdminTab = filename === adminTabId;
   // 언어 표시 이름 매핑
   const languageDisplayMap = {
     'cpp': 'C++',
@@ -14,7 +17,9 @@ export default function StatusBar({ cursorPosition, language, filename }) {
 
   // '옜다정답.ai' 파일인 경우 'AI'로 표시
   let displayLanguage;
-  if (filename === '옜다정답.ai') {
+  if (isAdminTab) {
+    displayLanguage = '관리자 대시보드';
+  } else if (filename === '옜다정답.ai') {
     displayLanguage = '옜다정답 AI';
   } else if (filename === '옜다추천.ai') {
     displayLanguage = '옜다추천 AI';
@@ -36,15 +41,17 @@ export default function StatusBar({ cursorPosition, language, filename }) {
       color: 'var(--color-text-statusbar)'
     }}>
       <div style={{ display: 'flex', alignItems: 'center' }}>
-        <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
-          {cursorPosition}
-        </div>
-        <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
-          Spaces: 4
-        </div>
-        <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
-          UTF-8
-        </div>
+        {!isAdminTab && <>
+          <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
+            {cursorPosition}
+          </div>
+          <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
+            Spaces: 4
+          </div>
+          <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
+            UTF-8
+          </div>
+        </>}
         <div style={{ marginRight: '15px', display: 'flex', alignItems: 'center' }}>
           {displayLanguage}
         </div>

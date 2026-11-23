@@ -9,7 +9,7 @@ export default function AiDailyUsage({ dailyUsage }) {
   }
 
   return (
-    <span className="workspace-ai-usage" role="status" title="옜다정답, 옜다추천, AI 코드 평가가 공유하며 한국 시간 자정에 초기화됩니다.">
+    <span className="workspace-ai-usage" role="status" title="옜다정답, 옜다추천, 옜다평가가 공유하며 한국 시간 자정에 초기화됩니다.">
       {usage ? `일일 AI 한도: ${number.format(usage.remaining)} / ${number.format(usage.limit)}회 남음` : '일일 AI 한도 확인 중…'}
     </span>
   );
