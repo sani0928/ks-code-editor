@@ -129,17 +129,30 @@ body {
   cursor: default;
 }
 
-.execution-toolbar .execution-run {
-  color: var(--color-text-button);
-  background: var(--color-button-primary-bg);
+.execution-actions {
+  display: inline-grid;
+  flex-shrink: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: .5rem;
+}
+
+.execution-actions :is(.execution-run, .execution-evaluation) {
+  min-block-size: 1.75rem;
+  font: inherit;
   white-space: nowrap;
 }
 
-.execution-evaluation-control { display: inline-flex; flex-shrink: 0; }
+.execution-toolbar .execution-run {
+  color: var(--color-text-button);
+  background: var(--color-button-primary-bg);
+}
+
+.execution-evaluation-control { display: flex; }
 .execution-toolbar .execution-evaluation {
+  inline-size: 100%;
   border-color: var(--color-border-default);
   background: var(--color-bg-input, var(--color-bg-sidebar));
-  white-space: nowrap;
 }
 
 .code-evaluation-dialog {
@@ -265,6 +278,34 @@ body {
   }
 }
 
+.workspace-loading {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+}
+
+.workspace-loading [role="status"] {
+  display: grid;
+  justify-items: center;
+  gap: .85rem;
+  font-size: .9rem;
+}
+
+.workspace-loading-spinner {
+  width: 2.25rem;
+  aspect-ratio: 1;
+  border: 3px solid var(--color-border-default, #3e3e42);
+  border-top-color: var(--color-accent-primary, #007acc);
+  border-radius: 50%;
+  animation: workspace-loading-spin .85s linear infinite;
+}
+
+@keyframes workspace-loading-spin {
+  to { transform: rotate(1turn); }
+}
+
 .workspace-notices {
   padding: 0 .75rem;
   border-bottom: 1px solid var(--color-border-default);
@@ -305,13 +346,25 @@ body {
 }
 
 .chat-workspace > header {
+  flex-shrink: 0;
+  block-size: 2.75rem;
+  flex-wrap: nowrap;
   justify-content: space-between;
   gap: .35rem .75rem;
   border-bottom: 1px solid var(--color-border-default);
+  white-space: nowrap;
+}
+
+.chat-header-title {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  gap: .6rem;
 }
 
 .chat-header-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: .65rem;
   margin-inline-start: auto;
@@ -370,12 +423,11 @@ body {
 
 .chat-saved-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-saved-draft strong { display: block; margin-bottom: .3rem; }
-.chat-options-panel .chat-new-conversation[data-confirming="true"] {
+.chat-workspace .chat-new-conversation[data-confirming="true"] {
   background: color-mix(in srgb, var(--color-button-primary-bg, #007acc) 76%, black);
   color: #fff;
 }
 
-.chat-workspace > header p,
 .chat-compose p {
   margin: .2rem 0;
 }
@@ -500,6 +552,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .chat-loading-dots { animation: none; }
+  .workspace-loading-spinner { animation: none; }
 }
 
 .chat-message pre { overflow: auto; padding: .6rem; background: var(--color-bg-sidebar); border-radius: 5px; }
@@ -515,16 +568,18 @@ body {
 .chat-workspace button { cursor: pointer; }
 .chat-workspace button:disabled { opacity: .5; cursor: default; }
 .chat-workspace .chat-problem-link {
+  min-inline-size: 0;
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: start;
-  text-decoration: underline;
-  text-underline-offset: .15em;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.chat-workspace button.chat-problem-link { text-decoration: underline; text-underline-offset: .15em; }
 .chat-compose { border-top: 1px solid var(--color-border-default); }
 .chat-compose-meta {
   display: flex;
@@ -539,12 +594,13 @@ body {
 .chat-compose textarea { flex: 1; min-width: 0; min-height: 3rem; resize: vertical; }
 .chat-compose [role="alert"] { color: var(--color-output-error, #e46b5b); }
 
-.recommendation-examples {
+.chat-prompt-examples {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .45rem .65rem;
 }
+.chat-prompt-examples button { text-align: start; }
 
 .recommendation-connection {
   width: min(100%, 38rem);
