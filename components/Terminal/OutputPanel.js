@@ -60,10 +60,12 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
     <section className="execution-panel" aria-label="실행 결과">
       <div className="execution-toolbar">
         <strong>OUTPUT</strong>
-        <button type="button" onClick={runOrStop} className="execution-run">
-          {runPhase ? '중지' : '▶ 실행'}
-        </button>
-        <CodeEvaluation {...evaluation} />
+        <div className="execution-actions">
+          <button type="button" onClick={runOrStop} className="execution-run">
+            {runPhase ? '중지' : '▶ 실행'}
+          </button>
+          <CodeEvaluation {...evaluation} />
+        </div>
         <span role="status" data-result={resultStatus}>{statusLabel}</span>
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
           <PiCopySimple />
