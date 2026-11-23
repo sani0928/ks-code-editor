@@ -31,17 +31,18 @@ export function useCloudWorkspace(id, initial, snapshot, ready) {
   const [revision, setRevision] = useState(initial?.revision ?? 0);
   const [status, setStatus] = useState({ phase: initial?.conflict != null ? 'conflict' : 'idle' });
   const [remoteRevision, setRemoteRevision] = useState(initial?.conflict);
-  const saved = useRef(undefined);
+  const [saved, setSaved] = useState(undefined);
   const currentDraft = useRef(null);
   const controllerRef = useRef(null);
   const json = useMemo(() => ready && snapshot ? JSON.stringify(snapshot) : null, [ready, snapshot]);
+  if (json !== null && saved === undefined) setSaved(initial.pending ? null : json);
+  const hasPendingSave = json !== null && json !== saved;
 
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   useEffect(() => {
-    if (!id || json === null) return;
-    if (saved.current === undefined) saved.current = initial.pending ? null : json;
-    if (json === saved.current) {
+    if (!id || json === null || saved === undefined) return;
+    if (json === saved) {
       if (currentDraft.current && !controllerRef.current) {
         forgetDraft(id, currentDraft.current);
         currentDraft.current = null;
@@ -70,7 +71,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready) {
           return;
         }
         if (!response.ok && response.status !== 409) throw new Error(result.error);
-        saved.current = json;
+        setSaved(json);
         forgetDraft(id, body);
         setRevision(result.revision);
         setStatus({ phase: 'saved' });
@@ -81,21 +82,25 @@ export function useCloudWorkspace(id, initial, snapshot, ready) {
       }
     }, 650);
     return () => clearTimeout(timer);
-  }, [id, json, revision, status, initial]);
+  }, [id, json, revision, status, saved]);
 
   function keepDraft() {
     setRevision(remoteRevision);
     setStatus({ phase: 'idle' });
   }
 
-  function openSaved() {
+  function discardDraft() {
     forgetDraft(id, currentDraft.current);
+  }
+
+  function openSaved() {
+    discardDraft();
     window.location.reload();
   }
 
   return {
-    status, revision, keepDraft, openSaved,
-    canImport: () => saved.current === json && !controllerRef.current,
+    status, revision, hasPendingSave, keepDraft, openSaved, discardDraft,
+    canImport: () => saved === json && !controllerRef.current,
     retry: () => setStatus({ phase: 'idle' }),
   };
 }

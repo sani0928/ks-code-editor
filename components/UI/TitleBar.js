@@ -55,8 +55,8 @@ export default function TitleBar({
           <SolvedAcLogin available={loginAvailable} pending={account === undefined} />
         )}
       </div>
-      {account && <AiDailyUsage dailyUsage={dailyUsage} />}
       <div className="workspace-submit">
+        {account && <AiDailyUsage dailyUsage={dailyUsage} />}
         <button type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
           target="_blank" rel="noopener noreferrer">백준 제출</a>}
