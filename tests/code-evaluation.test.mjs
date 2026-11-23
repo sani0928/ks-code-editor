@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ChatOpenAI } from '@langchain/openai';
+import pg from 'pg';
+import { POST } from '../app/api/code-evaluation/route.js';
+import { canEvaluateRun, evaluationInput, evaluationKey, parseEvaluationInput, scoreEvaluation } from '../lib/codeEvaluation.js';
+
+const run = {
+  filename: 'main.py', language: 'python', code: 'print(sum(map(int, input().split())))', inputText: '1 2',
+  status: 'success', problemId: '1000', revision: 3,
+};
+const problem = { title: 'A+B', problemText: '두 수를 더한다.' };
+const result = { status: 'success', stdout: '3\r\n', comparison: { number: 1, expected: '3' } };
+const fullReview = { logic: 40, efficiency: 15, clarity: 10, strength: '간결합니다!', improvement: '' };
+
+test('evaluation requires the same executed file, exact code, revision, problem, and a runner result', () => {
+  assert.equal(canEvaluateRun(run, run), true);
+  for (const state of [{ filename: 'other.py' }, { revision: 4 }, { code: run.code + '\n' }, { problemId: '1001' }]) {
+    assert.equal(canEvaluateRun(run, { ...run, ...state }), false);
+  }
+  for (const status of ['compile_error', 'runtime_error', 'timeout']) {
+    assert.equal(canEvaluateRun({ ...run, status }, run), true);
+  }
+  for (const status of ['cancelled', 'idle', 'service_error']) {
+    assert.equal(canEvaluateRun({ ...run, status }, run), false);
+  }
+  assert.equal(canEvaluateRun({ ...run, problemId: '' }, { ...run, problemId: '' }), false);
+});
+
+test('the same review scores differently for matching, mismatching, and failed runs', () => {
+  const input = (execution) => parseEvaluationInput(evaluationInput(run, problem, execution));
+  assert.equal(scoreEvaluation(input(result), fullReview).score, 100);
+  const mismatch = scoreEvaluation(input({ ...result, stdout: '3 ' }), fullReview);
+  assert.equal(mismatch.score, 70);
+  assert.equal(mismatch.evidence, 'mismatch');
+  assert.match(mismatch.improvement, /기대 출력/);
+  assert.equal(scoreEvaluation(input({ ...result, comparison: null }), fullReview).score, 85);
+  const runtime = scoreEvaluation(input({ status: 'runtime_error', stdout: '', stderr: 'error' }),
+    { logic: 0, efficiency: 0, clarity: 0 });
+  assert.equal(runtime.score, 0);
+  assert.match(runtime.strength, /시작이 중요한/);
+  assert.match(runtime.improvement, /표준 오류/);
+  assert.equal(scoreEvaluation(input(result), { ...fullReview, logic: 41 }), null);
+});
+
+test('an identical rerun shares its cache key, and changes to the evidence invalidate it', async () => {
+  const keyFor = (snapshot, evidence = result) => evaluationKey(evaluationInput(snapshot, problem, evidence), snapshot, evidence);
+  const key = await keyFor(run);
+  assert.match(key, /^[a-f0-9]{64}$/);
+  assert.equal(await keyFor({ ...run, revision: 4 }), key);
+  assert.notEqual(await keyFor({ ...run, problemId: '1001' }), key);
+  assert.notEqual(await keyFor({ ...run, inputText: '1 3' }), key);
+  assert.notEqual(await keyFor(run, { ...result, stdout: '4' }), key);
+});
+
+test('evaluation authenticates, charges one shared quota use, and records Luna tokens separately', async t => {
+  const origin = 'http://localhost:3000';
+  const variables = {
+    DATABASE_URL: 'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID: 'fixture', SOLVED_AC_CLIENT_SECRET: 'fixture',
+    SOLVED_AC_REDIRECT_URI: origin + '/api/auth/solved-ac/callback', OPENAI_API_KEY: 'fixture',
+    OPENAI_CHAT_MODEL: 'unrelated-model',
+  };
+  for (const [key, value] of Object.entries(variables)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  }
+  const usage = [];
+  let reservations = 0;
+  let allowed = true;
+  t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
+    if (sql.includes('FROM member_sessions')) return { rows: [{ solved_ac_id: '5' }] };
+    if (sql.includes('INSERT INTO member_daily_usage')) {
+      assert.match(sql, /SET evaluation_count = usage\.evaluation_count \+ 1/);
+      assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count/);
+      reservations++;
+      return { rows: [{ allowed, daily_limit: 50, usageDate: '2026-11-23', resetsAt: '2026-11-24' }] };
+    }
+    assert.match(sql, /INSERT INTO member_daily_evaluation_token_usage/);
+    usage.push(values);
+    return { rows: [] };
+  });
+  const invoke = t.mock.method(ChatOpenAI.prototype, 'invoke', async function (messages, options) {
+    assert.equal(this.invocationParams().model, 'gpt-6-luna');
+    assert.equal(options.response_format.type, 'json_object');
+    const input = JSON.parse(messages[1].content);
+    assert.equal(input.code, run.code);
+    assert.equal(input.sample.matches, true);
+    return { content: JSON.stringify(fullReview), usage_metadata: { input_tokens: 50, output_tokens: 15 } };
+  });
+  const ask = (body, authenticated = true) => POST(new Request(origin + '/api/code-evaluation', {
+    method: 'POST', body: JSON.stringify(body),
+    headers: { origin, ...(authenticated && { cookie: 'ksc-session=' + 'a'.repeat(43) }) },
+  }));
+  const input = evaluationInput(run, problem, result);
+  assert.equal((await ask(input, false)).status, 401);
+  assert.equal((await ask({ ...input, problem: null })).status, 400);
+  assert.equal(reservations, 0);
+
+  const response = await ask(input);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).score, 100);
+  assert.equal(reservations, 1);
+  assert.deepEqual(usage, [['5', '2026-11-23', 'gpt-6-luna', 50, 0, 15]]);
+  allowed = false;
+  const exhausted = await ask(input);
+  assert.equal(exhausted.status, 429);
+  assert.equal((await exhausted.json()).code, 'DAILY_LIMIT');
+  assert.equal(invoke.mock.callCount(), 1);
+});

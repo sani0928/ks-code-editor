@@ -11,6 +11,9 @@ const tokenRows = `
   UNION ALL
   SELECT 'recommendation', solved_ac_id, usage_date, model, input_tokens, cached_input_tokens, output_tokens, measured_requests
   FROM member_daily_recommendation_token_usage
+  UNION ALL
+  SELECT 'evaluation', solved_ac_id, usage_date, model, input_tokens, cached_input_tokens, output_tokens, measured_requests
+  FROM member_daily_evaluation_token_usage
 `;
 
 function counts(column) {
@@ -23,7 +26,8 @@ function counts(column) {
 
 const requestCounts = `jsonb_build_object(
   'chatbot', ${counts('chatbot_count')},
-  'recommendation', ${counts('recommendation_count')}
+  'recommendation', ${counts('recommendation_count')},
+  'evaluation', ${counts('evaluation_count')}
 )`;
 
 const tokenCounts = `(${counts('input_tokens + output_tokens')}) || jsonb_build_object(

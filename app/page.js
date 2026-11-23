@@ -15,6 +15,7 @@ import { useDailyUsage } from "../hooks/useDailyUsage";
 import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
+import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { captureWorkspace, normalizeWorkspace } from "../lib/workspaceSnapshot";
 import { openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
@@ -168,6 +169,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [execution, setExecution] = useState(null);
   const [runPhase, setRunPhase] = useState("");
   const runController = useRef(null);
+  const [codeRevisions, setCodeRevisions] = useState(() => new Map());
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
@@ -583,6 +585,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const handleEditorChange = (value, filename) => {
     if (value === undefined) return;
+    if (value !== files[filename] && runnableLanguages.includes(getLanguageFromFile(filename))) {
+      setCodeRevisions(previous => new Map(previous).set(filename, (previous.get(filename) ?? 0) + 1));
+    }
     updateFile(filename, value);
     if (filename === "style.css") applyCSSVariables(value);
   };
@@ -612,8 +617,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const handleRunCode = async () => {
     if (runController.current) return;
-    const filename = runnableLanguages.includes(getLanguageFromFile(activeFile || "")) ? activeFile
-      : isMobile || chatActive ? lastCodeFile : activeFile;
+    const filename = runFilename;
     const code = files[filename] || "";
     const language = filename && getLanguageFromFile(filename);
     if (!filename || !runnableLanguages.includes(language) || !code.trim()) {
@@ -627,6 +631,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     const controller = new AbortController();
     const { signal } = controller;
     const inputText = files["input.txt"] ?? "";
+    const run = {
+      filename, language, code, inputText,
+      revision: codeRevisions.get(filename) ?? 0,
+      problemId: String(problemInfo?.problemId ?? ""),
+    };
     runController.current = controller;
     setExecution(null);
     setRunPhase(language === "python" ? "Python 준비 중…" : "실행 중…");
@@ -636,7 +645,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         : await runRemoteCode(language, code, inputText, signal);
       if (!signal.aborted) {
         const comparison = result.status === "success" ? compareExample(problemInfo, inputText, result.stdout ?? "") : null;
-        setExecution(comparison ? { ...result, comparison: { ...comparison, filename, code } } : result);
+        setExecution({ ...result, run: { ...run, status: result.status },
+          ...(comparison && { comparison: { ...comparison, filename, code } }) });
       }
     } catch {
       if (!signal.aborted) {
@@ -910,6 +920,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const language = getLanguageFromFile(activeFile || "");
   if (runnableLanguages.includes(language) && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
   const codeLanguage = getLanguageFromFile(lastCodeFile);
+  const runFilename = runnableLanguages.includes(language) ? activeFile : isMobile || chatActive ? lastCodeFile : activeFile;
+  const canEvaluate = canEvaluateRun(execution?.run, {
+    filename: runFilename, code: files[runFilename], revision: codeRevisions.get(runFilename) ?? 0,
+    problemId: String(problemInfo?.problemId ?? ""),
+  });
+  const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
+    : !account ? "solved.ac로 로그인하면 코드 평가를 이용할 수 있어요."
+    : runPhase ? "실행이 끝나면 코드 평가를 이용할 수 있어요."
+    : !canEvaluate ? "현재 문제에서 이 코드를 실행한 뒤 평가할 수 있어요."
+    : execution.run.code.length > maxEvaluationCodeLength ? "코드가 너무 길어 평가할 수 없어요."
+    : "";
   const clearExampleHint = useCallback(() => setExampleHint(null), []);
 
   function openMobileCode() {
@@ -1159,6 +1180,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               result={execution}
               runPhase={runPhase}
               onRunCode={handleRunCode}
+              evaluation={{ accountId: account?.id, problem: problemInfo, execution,
+                unavailableReason: evaluationUnavailableReason, dailyUsage }}
               onCollapseChange={handleTerminalCollapse}
               onStopCode={handleStopCode}
               samples={problemInfo?.sampleInputs}
