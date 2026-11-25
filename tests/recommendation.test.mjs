@@ -6,7 +6,7 @@ import { GET as startOAuth } from '../app/api/auth/solved-ac/route.js';
 import { GET as completeOAuth } from '../app/api/auth/solved-ac/callback/route.js';
 import { POST as recommend } from '../app/api/recommendation/route.js';
 import { getAuthConfig } from '../lib/memberAuth.js';
-import { recommendationPlan } from '../lib/problemRecommendations.js';
+import { findRecommendations, recommendationPlan } from '../lib/problemRecommendations.js';
 import { saveSolvesGrant } from '../lib/solvesGrant.js';
 
 const origin = 'https://editor.example';
@@ -140,8 +140,10 @@ test('recommendations require a valid solves grant and honor the solved-problem 
   configure(t);
   let grant;
   let revoked = false;
+  let detailUnavailable = false;
   let reserved = 0;
   const usageEntries = [];
+  const searches = [];
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('FROM member_sessions')) return { rows: [member] };
     if (sql.includes('INSERT INTO solved_ac_solves_grants')) {
@@ -186,12 +188,13 @@ test('recommendations require a valid solves grant and honor the solved-problem 
         if (revoked) return new Response(null, { status: 401 });
         return Response.json({ items: [{ key: 'dp', solved: 4, tried: 3 }] });
       case '/api/v4/problems':
-        assert.equal(endpoint.searchParams.get('q'), '*b5..g5 #dp');
+        searches.push(endpoint.searchParams.get('q'));
         assert.equal(options.headers.Authorization, undefined);
         return Response.json({ problems: [item('1000'), item('1001'), item('9999', 'other'), item('1002', 'boj', 23)] });
       case '/api/v4/problems/1000':
       case '/api/v4/problems/1001': {
         assert.equal(options.headers.Authorization, 'Bearer access');
+        if (detailUnavailable) return new Response(null, { status: 503 });
         const id = endpoint.pathname.split('/').at(-1);
         return Response.json({ ...item(id), userStatus: id === '1000' ? 'solved' : 'tried' });
       }
@@ -242,14 +245,61 @@ test('recommendations require a valid solves grant and honor the solved-problem 
   const tried = await (await ask(false)).json();
   assert.deepEqual(tried.problems.map(({ id }) => id), ['1001']);
 
+  detailUnavailable = true;
+  const unavailable = await (await ask()).json();
+  assert.deepEqual(unavailable.problems, []);
+  assert.match(unavailable.text, /풀이 상태를 일부 확인하지 못했어요/);
+  assert.deepEqual(searches, ['*b5..g5 #dp -@member', '*b5..g5 #dp', '*b5..g5 #dp t@member -@member', '*b5..g5 #dp t@member -@member']);
+
   revoked = true;
   const disconnected = await ask();
   assert.equal(disconnected.status, 403);
   assert.equal((await disconnected.json()).code, 'SOLVES_REQUIRED');
   assert.equal(grant, undefined);
-  assert.equal(reserved, 3);
-  assert.equal(languageModel.mock.callCount(), 3);
-  assert.equal(usageEntries.length, 3);
+  assert.equal(reserved, 4);
+  assert.equal(languageModel.mock.callCount(), 4);
+  assert.equal(usageEntries.length, 4);
+});
+
+test('recommendations find unsolved candidates beyond the former per-page cutoff', async t => {
+  configure(t);
+  const candidates = Array.from({ length: 50 }, (_, index) => {
+    const id = String(2000 + index);
+    return {
+      level: 10, judgeIds: [{ ojId: 'boj', problemId: id }],
+      titles: [{ language: 'ko', title: id }], tags: [{ key: 'bfs' }],
+      userStatus: index < 18 ? 'solved' : null,
+    };
+  });
+  const queries = [];
+  const checked = [];
+  let handleFilterAvailable = true;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const endpoint = new URL(url);
+    if (endpoint.pathname.endsWith('/problems')) {
+      const q = endpoint.searchParams.get('q');
+      queries.push(q);
+      if (!q.endsWith('-@member')) return Response.json({ problems: candidates, total: 50, pageSize: 50 });
+      if (!handleFilterAvailable) return Response.json({ problems: [], diagnostics: [{ severity: 'warning', code: 'unknown-handle' }] });
+      return Response.json({ problems: candidates.slice(18), total: 32, pageSize: 50 });
+    }
+    assert.equal(options.headers.Authorization, 'Bearer access');
+    const id = endpoint.pathname.split('/').at(-1);
+    checked.push(id);
+    return Response.json(candidates[Number(id) - 2000]);
+  });
+  const search = () => findRecommendations({ tags: ['bfs'], min: 1, max: 11, status: 'unsolved', number: 3, omit: [] },
+    new Map([['bfs', 'BFS']]), { token: 'access', handle: 'member' }, AbortSignal.timeout(1000));
+  assert.deepEqual((await search()).problems.map(({ id }) => id), ['2018', '2019', '2020']);
+  assert.equal(checked.length, 6);
+  assert.deepEqual(queries, ['*b5..g5 #bfs -@member']);
+
+  handleFilterAvailable = false;
+  checked.length = 0;
+  queries.length = 0;
+  assert.deepEqual((await search()).problems.map(({ id }) => id), ['2018', '2019', '2020']);
+  assert.equal(checked.length, 24);
+  assert.deepEqual(queries, ['*b5..g5 #bfs -@member', '*b5..g5 #bfs']);
 });
 
 test('recommendations unite alternative tags, exclude previous cards, and use the verified rating', async t => {

@@ -142,14 +142,19 @@ export async function POST(request) {
     if (plan.status === 'auto' || (excludeSolved && plan.status === 'any')) {
       plan.status = excludeSolved ? 'unsolved' : 'any';
     }
-    const result = plan.action === 'search' ? await findRecommendations(plan, catalog, access, signal) : { problems: [] };
+    const result = plan.action === 'search'
+      ? await findRecommendations(plan, catalog, { token: access.token, handle: member.handle }, signal)
+      : { problems: [] };
     let text;
     if (result.referenceUnavailable) text = '기준 문제에서 알고리즘 분류를 가져오지 못했습니다. 연습할 알고리즘이나 다른 문제 번호를 알려주세요.';
     else if (plan.action === 'search') {
       const count = result.problems.length;
       const excluded = plan.omit.length ? '앞서 추천한 문제는 목록에서 제외했어요. ' : '';
-      text = excluded + (count === 0 ? '확인한 목록에서 조건에 맞는 문제를 찾지 못했어요. 검색 조건을 바꿔볼까요?'
-        : count < plan.number ? `확인한 목록에서는 조건에 맞는 문제를 ${count}개 찾았어요.`
+      const noMatch = result.incomplete ? '후보 문제의 풀이 상태를 일부 확인하지 못했어요. 잠시 후 다시 시도해 주세요.'
+        : plan.status === 'tried' ? '확인한 범위에서 시도했지만 아직 풀지 못한 문제를 찾지 못했어요. 난이도나 알고리즘 범위를 넓혀볼까요?'
+        : plan.status === 'unsolved' ? '확인한 범위에서 조건에 맞는 미해결 문제가 없어요. 난이도나 알고리즘 범위를 넓혀볼까요?'
+        : '확인한 범위에서 조건에 맞는 문제를 찾지 못했어요. 난이도나 알고리즘 범위를 넓혀볼까요?';
+      text = excluded + (count === 0 ? noMatch : count < plan.number ? `확인한 목록에서는 조건에 맞는 문제를 ${count}개 찾았어요.`
           : `조건에 맞는 문제 ${count}개를 골랐어요.`);
     } else if (plan.action === 'profile' && (plan.profileMetric === 'rating' || /레이팅|\brating\b/i.test(question))) {
       text = hasNumber(profile.rating) ? `현재 solved.ac 레이팅은 ${formatNumber(profile.rating)}입니다.`
@@ -170,7 +175,7 @@ export async function POST(request) {
       ]).catch(() => '');
       text = text.slice(0, 1500) || fallback;
     } else text = '연습할 알고리즘이나 원하는 난이도를 알려주세요.';
-    const notice = result.incomplete ? '풀이 상태를 확인할 수 없었던 일부 문제는 목록에서 뺐습니다.' : null;
+    const notice = result.incomplete && result.problems.length ? '풀이 상태를 확인할 수 없었던 일부 문제는 목록에서 뺐습니다.' : null;
     const problems = result.problems.map(({ id, title, tier: problemTier, solvedCount, status, keys }) => {
       const matchedTags = result.tags.filter(key => keys.includes(key)).map(key => catalog.get(key) ?? key).join(' · ');
       const practice = plan.practice && keys.includes(plan.practice.key) ? plan.practice : null;
