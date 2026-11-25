@@ -5,7 +5,9 @@ import pg from 'pg';
 import { GET as startOAuth } from '../app/api/auth/solved-ac/route.js';
 import { GET as completeOAuth } from '../app/api/auth/solved-ac/callback/route.js';
 import { POST as recommend } from '../app/api/recommendation/route.js';
+import { getAuthConfig } from '../lib/memberAuth.js';
 import { recommendationPlan } from '../lib/problemRecommendations.js';
+import { saveSolvesGrant } from '../lib/solvesGrant.js';
 
 const origin = 'https://editor.example';
 const sessionCookie = `__Host-ksc-session=${'a'.repeat(43)}`;
@@ -134,15 +136,21 @@ test('recommendation login requests both permissions and keeps the session when 
   assert.equal(await complete(), 'connection-failed');
 });
 
-test('recommendations use solved.ac candidates, omit solved problems with consent, and count one question', async t => {
+test('recommendations require a valid solves grant and honor the solved-problem filter', async t => {
   configure(t);
   let grant;
+  let revoked = false;
   let reserved = 0;
   const usageEntries = [];
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('FROM member_sessions')) return { rows: [member] };
     if (sql.includes('INSERT INTO solved_ac_solves_grants')) {
       grant = { access_token: values[1], access_valid: true };
+      return {};
+    }
+    if (sql.includes('DELETE FROM solved_ac_solves_grants')) {
+      assert.deepEqual(values, ['5', grant.access_token]);
+      grant = undefined;
       return {};
     }
     if (sql.includes('FROM solved_ac_solves_grants')) return { rows: grant ? [grant] : [] };
@@ -160,7 +168,7 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
     return { level, judgeIds: [{ ojId: judge, problemId: id, subId: '' }],
       titles: [{ language: 'ko', title: `문제 ${id}` }], tags: [{ key: 'dp', isMeta: false }] };
   }
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
+  const solvedAc = t.mock.method(globalThis, 'fetch', async (url, options) => {
     const endpoint = new URL(url);
     switch (endpoint.pathname) {
       case '/api/v4/oauth/token':
@@ -175,6 +183,7 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
         ] });
       case '/api/v4/me/tag-progress':
         assert.equal(options.headers.Authorization, 'Bearer access');
+        if (revoked) return new Response(null, { status: 401 });
         return Response.json({ items: [{ key: 'dp', solved: 4, tried: 3 }] });
       case '/api/v4/problems':
         assert.equal(endpoint.searchParams.get('q'), '*b5..g5 #dp');
@@ -189,6 +198,26 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
       default: throw new Error(`Unexpected endpoint ${endpoint.pathname}`);
     }
   });
+  let status = 'any';
+  const languageModel = t.mock.method(ChatOpenAI.prototype, 'invoke', async (_, options) => {
+    assert.equal(options.response_format.type, 'json_object');
+    return {
+      content: JSON.stringify({ action: 'search', tags: ['dp'], maxLevel: 11, count: 2, status }),
+      usage_metadata: { input_tokens: 12, output_tokens: 3, input_token_details: { cache_read: 2 } },
+    };
+  });
+  const ask = excludeSolved => recommend(new Request(`${origin}/api/recommendation`, {
+    method: 'POST', headers: { origin, cookie: sessionCookie },
+    body: JSON.stringify({ question: '골드 V 이하 DP 문제 추천해줘', excludeSolved }),
+  }));
+
+  const blocked = await ask(false);
+  assert.equal(blocked.status, 403);
+  assert.equal((await blocked.json()).code, 'SOLVES_REQUIRED');
+  assert.equal(solvedAc.mock.callCount(), 0);
+  assert.equal(languageModel.mock.callCount(), 0);
+  assert.equal(reserved, 0);
+
   const start = await startOAuth(new Request(`${origin}/api/auth/solved-ac?purpose=solves`, { headers: { cookie: sessionCookie } }));
   const authorization = new URL(start.headers.get('location'));
   const flowCookie = start.headers.get('set-cookie').split(';')[0];
@@ -196,17 +225,7 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
     { headers: { cookie: `${flowCookie}; ${sessionCookie}` } }));
   assert.equal(new URL(callback.headers.get('location')).searchParams.get('recommendation'), 'connected');
 
-  const languageModel = t.mock.method(ChatOpenAI.prototype, 'invoke', async (_, options) => ({
-    content: options.response_format
-      ? JSON.stringify({ action: 'search', tags: ['dp'], maxLevel: 11, count: 2 })
-      : '이전에 시도했던 다이나믹 프로그래밍 문제를 다시 풀어보세요.',
-    usage_metadata: { input_tokens: 12, output_tokens: 3, input_token_details: { cache_read: 2 } },
-  }));
-  const request = new Request(`${origin}/api/recommendation`, {
-    method: 'POST', headers: { origin, cookie: sessionCookie },
-    body: JSON.stringify({ question: '골드 V 이하 DP 문제 추천해줘' }),
-  });
-  const response = await recommend(request);
+  const response = await ask();
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.deepEqual(data.problems.map(({ id, status }) => [id, status]), [['1001', 'tried']]);
@@ -214,15 +233,36 @@ test('recommendations use solved.ac candidates, omit solved problems with consen
   assert.equal(reserved, 1);
   assert.equal(languageModel.mock.callCount(), 1);
   assert.deepEqual(usageEntries, [['5', '2026-11-23', 'gpt-6-luna', 12, 2, 3]]);
+
+  status = 'auto';
+  const unfiltered = await (await ask(false)).json();
+  assert.deepEqual(unfiltered.problems.map(({ id }) => id), ['1000', '1001']);
+
+  status = 'tried';
+  const tried = await (await ask(false)).json();
+  assert.deepEqual(tried.problems.map(({ id }) => id), ['1001']);
+
+  revoked = true;
+  const disconnected = await ask();
+  assert.equal(disconnected.status, 403);
+  assert.equal((await disconnected.json()).code, 'SOLVES_REQUIRED');
+  assert.equal(grant, undefined);
+  assert.equal(reserved, 3);
+  assert.equal(languageModel.mock.callCount(), 3);
+  assert.equal(usageEntries.length, 3);
 });
 
 test('recommendations unite alternative tags, exclude previous cards, and use the verified rating', async t => {
   configure(t);
   const lookup = [];
-  t.mock.method(pg.Pool.prototype, 'query', async sql => ({
-    rows: sql.includes('FROM member_sessions') ? [member]
-      : sql.includes('INSERT INTO member_daily_usage') ? [{ allowed: true, usageDate: '2026-11-23' }] : [],
-  }));
+  let grant;
+  t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
+    if (sql.includes('INSERT INTO solved_ac_solves_grants')) grant = { access_token: values[1], access_valid: true };
+    return { rows: sql.includes('FROM member_sessions') ? [member]
+      : sql.includes('FROM solved_ac_solves_grants') ? [grant]
+        : sql.includes('INSERT INTO member_daily_usage') ? [{ allowed: true, usageDate: '2026-11-23' }] : [] };
+  });
+  await saveSolvesGrant(member.solved_ac_id, getAuthConfig(), { access_token: 'access', scope: 'solves', expires_in: 3600 });
   const problem = (id, key, level = 5) => ({
     level, judgeIds: [{ ojId: 'boj', problemId: id }], tags: [{ key }],
     titles: [{ language: 'ko', title: id }],
@@ -231,6 +271,7 @@ test('recommendations unite alternative tags, exclude previous cards, and use th
     const endpoint = new URL(url);
     if (endpoint.pathname.endsWith('/users/member')) return Response.json({ id: 5, tier: 15, rating: 1427 });
     if (endpoint.pathname.endsWith('/tags')) return Response.json({ tags: [{ key: 'dfs' }, { key: 'bfs' }] });
+    if (endpoint.pathname.endsWith('/me/tag-progress')) return Response.json({ items: [] });
     const q = endpoint.searchParams.get('q');
     lookup.push(q);
     return Response.json({ problems: q.endsWith('#bfs') ? [problem('2000', 'bfs'), problem('2001', 'bfs')]
@@ -242,7 +283,7 @@ test('recommendations unite alternative tags, exclude previous cards, and use th
       : { action: 'search', tags: ['bfs', 'dfs'], tagMatch: 'all', count: 3, omit: ['9999'] }),
   }));
   const ask = async (question, history) => (await recommend(new Request(origin + '/api/recommendation', {
-    method: 'POST', headers: { origin, cookie: sessionCookie }, body: JSON.stringify({ question, history }),
+    method: 'POST', headers: { origin, cookie: sessionCookie }, body: JSON.stringify({ question, history, excludeSolved: false }),
   }))).json();
 
   const result = await ask('방금 추천한 것은 빼고 BFS 또는 DFS, 골드 V 이하로 추천해줘',

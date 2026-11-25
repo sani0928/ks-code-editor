@@ -154,8 +154,16 @@ body {
 
 .execution-evaluation-control { display: flex; }
 .execution-toolbar .execution-evaluation {
-  border-color: var(--color-border-default);
-  background: var(--color-bg-input, var(--color-bg-sidebar));
+  --evaluation-button-bg: #7048c3;
+  color: #fff;
+  background: var(--evaluation-button-bg);
+}
+
+.execution-toolbar .execution-evaluation:disabled {
+  opacity: 1;
+  color: var(--color-text-secondary);
+  border-color: color-mix(in srgb, var(--evaluation-button-bg) 42%, transparent);
+  background: color-mix(in srgb, var(--evaluation-button-bg) 24%, var(--color-bg-header));
 }
 
 .code-evaluation-dialog {
@@ -352,8 +360,6 @@ body {
   flex-wrap: wrap;
   gap: .6rem .9rem;
 }
-.chat-attachment button[aria-pressed="true"] { border-color: var(--color-accent-primary); }
-
 .chat-workspace > header {
   flex-shrink: 0;
   block-size: 2.75rem;
@@ -373,11 +379,21 @@ body {
 
 .chat-header-actions {
   display: flex;
-  flex-shrink: 0;
+  min-inline-size: 0;
   align-items: center;
   gap: .65rem;
   margin-inline-start: auto;
 }
+.chat-header-actions > :not(.chat-header-status) { flex-shrink: 0; }
+.chat-header-status {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: .75rem;
+  text-overflow: ellipsis;
+}
+.chat-header-status:empty { position: absolute; }
+.chat-header-status[role="alert"] { color: var(--color-output-error, #e46b5b); }
 
 .workspace-ai-usage {
   color: var(--color-text-secondary);
@@ -406,26 +422,11 @@ body {
   box-shadow: 0 5px 14px #0002;
 }
 
-.chat-thread-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .3rem .65rem;
-  padding: .45rem .8rem;
-  border-bottom: 1px solid var(--color-border-default);
-  color: var(--color-text-secondary);
-  font-size: .8rem;
-}
-
 .chat-saved-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-saved-draft strong { display: block; margin-bottom: .3rem; }
 .chat-workspace .chat-confirm-action[data-confirming="true"] {
   background: color-mix(in srgb, var(--color-button-primary-bg, #007acc) 76%, black);
   color: #fff;
-}
-
-.chat-compose p {
-  margin: .2rem 0;
 }
 
 .chat-history {
@@ -441,6 +442,18 @@ body {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.chat-pointer-trail {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  filter: blur(8px);
 }
 
 .chat-workspace .chat-jump-latest {
@@ -541,7 +554,6 @@ body {
   background: var(--color-bg-header);
 }
 .chat-message > strong { display: block; margin-bottom: .35rem; }
-.chat-message[data-role="user"] > strong { text-align: right; }
 .chat-loading-dots {
   display: inline-block;
   font-family: monospace;
@@ -556,6 +568,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .chat-loading-dots { animation: none; }
   .workspace-loading-spinner { animation: none; }
+  .chat-pointer-trail { display: none; }
 }
 
 .chat-message pre { overflow: auto; padding: .6rem; background: var(--color-bg-sidebar); border-radius: 5px; }
@@ -593,7 +606,6 @@ body {
   overflow-wrap: anywhere;
 }
 .chat-workspace .chat-header-icon:focus-visible,
-.chat-workspace .recommendation-disconnect:focus-visible,
 .chat-recent-threads button:focus-visible {
   outline: 2px solid var(--color-accent-primary);
   outline-offset: -2px;
@@ -614,28 +626,57 @@ body {
 .chat-compose { border-top: 1px solid var(--color-border-default); }
 .chat-compose-options,
 .chat-compose-selects,
-.chat-hide-answer {
+.chat-compose-checks,
+.chat-compose-checks label {
   display: flex;
   align-items: center;
   gap: .35rem;
 }
 .chat-compose-options {
+  --chat-compose-option-height: 1.6rem;
   flex-wrap: wrap;
+  min-block-size: var(--chat-compose-option-height);
   margin-bottom: .35rem;
   font-size: .8rem;
 }
 .chat-compose-selects { flex-wrap: wrap; }
 .chat-compose-selects select {
+  block-size: var(--chat-compose-option-height);
   max-inline-size: 100%;
   padding: .18rem .35rem;
   font: inherit;
 }
-.chat-hide-answer { margin-inline-start: auto; white-space: nowrap; }
-.chat-hide-answer input { margin: 0; accent-color: var(--color-accent-primary); }
+.chat-compose-checks { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; gap: .35rem .7rem; }
+.chat-compose-checks label { white-space: nowrap; }
+.chat-compose-checks label:has(:disabled) { opacity: .55; }
+.chat-compose-checks input { margin: 0; accent-color: var(--color-accent-primary); }
 .chat-compose > :last-child { display: flex; gap: .5rem; align-items: flex-end; }
 .chat-compose textarea { flex: 1; min-width: 0; min-height: 3rem; resize: vertical; }
-.chat-compose [role="alert"] { color: var(--color-output-error, #e46b5b); }
-
+.chat-resizable-compose {
+  flex: 0 0 auto;
+  max-block-size: calc(100% - 2.75rem);
+  overflow-y: auto;
+  padding-block-start: 0;
+}
+.chat-resizable-compose textarea { block-size: var(--chat-prompt-height, 3rem); resize: none; }
+.chat-prompt-resizer {
+  display: grid;
+  place-items: center;
+  block-size: .65rem;
+  margin-inline: -.8rem;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.chat-prompt-resizer::before {
+  content: '';
+  inline-size: 2.1rem;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--color-text-secondary);
+}
+.chat-prompt-resizer:is(:hover, :focus-visible, :active)::before { background: var(--color-accent-primary); }
+.chat-prompt-resizer:focus-visible { outline: 1px solid var(--color-accent-primary); outline-offset: -1px; }
 .chat-prompt-examples {
   display: flex;
   flex-wrap: wrap;
@@ -653,22 +694,6 @@ body {
   min-height: 2.65rem;
   padding: .55rem 1.15rem;
   font-size: .95rem;
-}
-
-.recommendation-connection p,
-.recommendation-notice {
-  color: var(--color-text-secondary);
-  font-size: .8rem;
-}
-
-.recommendation-connection p { margin: .45rem 0 0; line-height: 1.55; }
-.recommendation-notice { margin: 0 0 .6rem; }
-
-.chat-workspace .recommendation-disconnect {
-  padding: .2rem .4rem;
-  border: 0;
-  font-size: .75rem;
-  white-space: nowrap;
 }
 
 .recommendation-cards {

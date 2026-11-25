@@ -689,26 +689,16 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }, [activeGroupId, editorGroups, files]);
 
   const handleRunCode = async () => {
-    if (runController.current) return;
-    const filename = runFilename;
-    const code = files[filename] || "";
-    const language = filename && getLanguageFromFile(filename);
-    if (!filename || !runnableLanguages.includes(language) || !code.trim()) {
-      const message = !filename ? "실행할 파일이 없습니다."
-        : !runnableLanguages.includes(language) ? "실행을 지원하는 코드 파일을 열어주세요."
-        : "실행할 코드가 없습니다.";
-      setExecution({ status: "idle", message });
-      return;
-    }
+    if (runController.current || runUnavailableReason) return;
 
     const controller = new AbortController();
     const { signal } = controller;
-    const inputText = files["input.txt"] ?? "";
     const run = {
-      filename, language, code, inputText,
-      revision: codeRevisions.get(filename) ?? 0,
+      filename: runFilename, language: runLanguage, code: runCode, inputText: files["input.txt"] ?? "",
+      revision: codeRevisions.get(runFilename) ?? 0,
       problemId: String(problemInfo?.problemId ?? ""),
     };
+    const { filename, language, code, inputText } = run;
     runController.current = controller;
     setExecution(null);
     setRunPhase(language === "python" ? "Python 준비 중…" : "실행 중…");
@@ -995,11 +985,21 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const chatActive = activeFile === "옜다정답.ai";
   const recommendationActive = activeFile === "옜다추천.ai";
   const language = getLanguageFromFile(activeFile || "");
-  if (runnableLanguages.includes(language) && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
+  const activeFileRunnable = runnableLanguages.includes(language);
+  if (activeFileRunnable && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
   const codeLanguage = getLanguageFromFile(lastCodeFile);
-  const runFilename = runnableLanguages.includes(language) ? activeFile : isMobile || chatActive ? lastCodeFile : activeFile;
+  const useLastCodeOnMobile = isMobile && !activeFileRunnable;
+  const runFilename = useLastCodeOnMobile ? lastCodeFile : activeFile;
+  const runLanguage = useLastCodeOnMobile ? codeLanguage : language;
+  const runCode = files[runFilename] ?? "";
+  const runUnavailableReason = adminVisible || !runnableLanguages.includes(runLanguage)
+    ? "실행을 지원하는 코드 파일을 열어 주세요."
+    : !runCode.trim() ? "실행할 코드를 입력해 주세요."
+    : runLanguage !== "python" && !account ? "원격으로 실행하려면 solved.ac로 로그인해 주세요."
+    : "";
+  const evaluationFilename = chatActive ? lastCodeFile : runFilename;
   const canEvaluate = canEvaluateRun(execution?.run, {
-    filename: runFilename, code: files[runFilename], revision: codeRevisions.get(runFilename) ?? 0,
+    filename: evaluationFilename, code: files[evaluationFilename], revision: codeRevisions.get(evaluationFilename) ?? 0,
     problemId: String(problemInfo?.problemId ?? ""),
   });
   const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
@@ -1268,6 +1268,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             <OutputPanel
               result={execution}
               runPhase={runPhase}
+              runUnavailableReason={runUnavailableReason}
               onRunCode={handleRunCode}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
