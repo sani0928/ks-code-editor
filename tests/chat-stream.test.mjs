@@ -158,8 +158,8 @@ test('chat requires an active member session and personalizes using the stored t
   };
   assert.equal(await readChatStream(await ask(session, {
     description: 'A'.repeat(6000), timeLimit: '1초', memoryLimit: '128 MB', examples: [{ input: '1', output: '2' }],
-  }, { purpose: 'review', ...attachments }), () => {}), '힌트');
-  assert.match(prompts.at(-1), /코드 위치/);
+  }, { purpose: 'hint', ...attachments }), () => {}), '힌트');
+  assert.match(prompts.at(-1), /다음 힌트:.*첨부된 입력과 출력/);
   assert.match(userInputs.at(-1), /이후 생략/);
   const data = JSON.parse(userInputs.at(-1).split('\n')[1]);
   assert.equal(data.problem.timeLimit, '1초');
@@ -167,6 +167,10 @@ test('chat requires an active member session and personalizes using the stored t
   assert.deepEqual(data.problem.examples, [{ input: '1', output: '2' }]);
   assert.deepEqual(data.codeSnapshot, attachments.codeSnapshot);
   assert.deepEqual(data.runEvidence, attachments.runEvidence);
+  await readChatStream(await ask(session, null, { purpose: 'review' }), () => {});
+  assert.match(prompts.at(-1), /다음 힌트:/);
+  await readChatStream(await ask(session, null, { purpose: 'understand', ...attachments }), () => {});
+  assert.match(prompts.at(-1), /문제 이해:.*코드나 실행 결과가 첨부되면/);
   await readChatStream(await ask(session, null, { purpose: 'counterexample' }), () => {});
   assert.match(prompts.at(-1), /입력·기대 출력·코드를 따라 계산한 출력/);
   const marker = String.fromCharCode(96).repeat(3);

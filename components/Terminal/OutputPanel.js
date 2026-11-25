@@ -18,12 +18,14 @@ const clockFormatter = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 
-export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, onCollapseChange, samples, onApplySample, onAskHint, evaluation }) {
+export default function OutputPanel({ result, runPhase, runUnavailableReason, onRunCode, onStopCode,
+  onCollapseChange, samples, onApplySample, onAskHint, evaluation }) {
   const [currentTime, setCurrentTime] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [sampleStatus, setSampleStatus] = useState('');
   const canCopy = Boolean(result?.stdout || result?.stderr || result?.compilerOutput);
+  const runDisabled = !runPhase && Boolean(runUnavailableReason);
   const statusLabel = runPhase || statusLabels[result?.status];
   const resultStatus = runPhase ? 'idle' : result?.status;
 
@@ -61,7 +63,8 @@ export default function OutputPanel({ result, runPhase, onRunCode, onStopCode, o
       <div className="execution-toolbar">
         <strong>OUTPUT</strong>
         <div className="execution-actions">
-          <button type="button" onClick={runOrStop} className="execution-run">
+          <button type="button" onClick={runOrStop} className="execution-run"
+            disabled={runDisabled} title={runDisabled ? runUnavailableReason : undefined}>
             {runPhase ? '중지' : '▶ 실행'}
           </button>
           <CodeEvaluation {...evaluation} />

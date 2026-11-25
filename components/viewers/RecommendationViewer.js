@@ -1,9 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { LuUnlink } from 'react-icons/lu';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
+import { createChatTyping } from '../../lib/chatTyping';
 import { loadRecommendationMessages, saveRecommendationMessages } from '../../lib/storage';
 import SolvedAcLogin from '../UI/SolvedAcLogin';
+import ChatHeaderStatus from './ChatHeaderStatus';
+import ChatPromptResizer from './ChatPromptResizer';
+import ChatbotTranscript from './ChatbotTranscript';
 import NewChatButton, { ConfirmChatButton } from './NewChatButton';
 
 const examples = [
@@ -13,13 +18,13 @@ const examples = [
   '시도했지만 아직 풀지 못한 문제를 추천해줘',
 ];
 const results = {
-  connected: '풀이 기록을 연결했습니다! 이미 푼 문제는 제외하고 추천해드릴게요.',
-  cancelled: '풀이 기록 연결을 취소했습니다.',
-  failed: '풀이 기록을 연결하지 못했습니다. 다시 시도해 주세요.',
-  login: '풀이 기록을 연결하려면 solved.ac로 로그인해 주세요.',
-  'wrong-account': '에디터에 로그인한 solved.ac 계정으로 연결해 주세요.',
-  'missing-scope': 'solved.ac에서 풀이 기록 조회 권한을 받지 못했습니다.',
-  'connection-failed': '로그인했습니다. 풀이 기록 연결은 다시 시도해 주세요.',
+  connected: { status: '풀이 기록 연결 완료', requiresConnection: true },
+  cancelled: { status: '풀이 기록 연결 취소' },
+  failed: { error: '풀이 기록 연결 실패', detail: '다시 시도해 주세요.' },
+  login: { error: 'solved.ac 로그인 필요' },
+  'wrong-account': { error: '계정 불일치', detail: '에디터에 로그인한 solved.ac 계정으로 연결해 주세요.' },
+  'missing-scope': { error: '풀이 기록 권한 필요', detail: 'solved.ac에서 풀이 기록 조회 권한을 허용해 주세요.' },
+  'connection-failed': { error: '풀이 기록 연결 실패', detail: '로그인했습니다. 풀이 기록 연결은 다시 시도해 주세요.' },
 };
 
 export default function RecommendationViewer({ account, loginAvailable, dailyUsage, suggestion, connectionResult,
@@ -27,16 +32,31 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
   const [draft, setDraft] = useState(suggestion?.text ?? '');
   const [appliedSuggestion, setAppliedSuggestion] = useState(suggestion);
   const [messages, setMessages] = useState([]);
-  const [connected, setConnected] = useState(connectionResult === 'connected' ? true : null);
+  const [connection, setConnection] = useState('checking');
+  const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [connectionBusy, setConnectionBusy] = useState(false);
-  const [notice, setNotice] = useState(results[connectionResult] ?? '');
-  const [error, setError] = useState('');
+  const [excludeSolved, setExcludeSolved] = useState(true);
+  const [feedback, setFeedback] = useState(() => Object.hasOwn(results, connectionResult) ? results[connectionResult] : null);
   const [pending, setPending] = useState(false);
+  const [typingAnswer, setTypingAnswer] = useState('');
   const request = useRef(null);
+  const connectionCheck = useRef(null);
   const transcript = useRef(null);
+  const followsLatest = useRef(true);
   const input = useRef(null);
+  const questionId = useId();
   const memberId = account?.id;
+  const canRecommend = Boolean(account) && connection === 'connected';
   const quotaExhausted = dailyUsage.usage?.remaining === 0;
+  const waitingStatus = connectionBusy ? '풀이 기록 연결 해제 중'
+    : pending && !typingAnswer ? '추천 문제 검색 중'
+    : account && connection === 'checking' ? '풀이 기록 연결 확인 중'
+    : '';
+  const connectionStatus = account && connection === 'disconnected' ? '풀이 기록 연결 필요' : '';
+  const feedbackStatus = feedback?.requiresConnection && !canRecommend ? '' : feedback?.status;
+  const connectionError = account && connection === 'unavailable' ? '풀이 기록 확인 실패'
+    : !account && !loginAvailable ? 'solved.ac 로그인 불가'
+    : '';
 
   if (suggestion && suggestion !== appliedSuggestion) {
     setAppliedSuggestion(suggestion);
@@ -46,14 +66,17 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
   useEffect(() => {
     if (!memberId || !isVisible) return;
     const controller = new AbortController();
+    connectionCheck.current = controller;
     fetch('/api/recommendation/connection', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) })
       .then(async response => {
         if (!response.ok) throw new Error();
         const data = await response.json();
-        if (!controller.signal.aborted) setConnected(data.connected);
-      }).catch(() => {});
+        if (!controller.signal.aborted) setConnection(data.connected ? 'connected' : 'disconnected');
+      }).catch(() => {
+        if (!controller.signal.aborted) setConnection('unavailable');
+      });
     return () => controller.abort();
-  }, [memberId, isVisible]);
+  }, [memberId, isVisible, connectionAttempt]);
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
@@ -61,22 +84,24 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMessages(loadRecommendationMessages(memberId));
   }, [memberId]);
-  useEffect(() => {
-    if (isVisible && transcript.current) {
+  useLayoutEffect(() => {
+    if (isVisible && followsLatest.current && transcript.current?.clientHeight) {
       transcript.current.scrollTop = messages.length || pending ? transcript.current.scrollHeight : 0;
     }
-  }, [messages, pending, isVisible]);
+  }, [messages, pending, typingAnswer, isVisible, canRecommend]);
 
   async function send(text) {
     const question = text.trim();
-    if (!question || request.current || connectionBusy || quotaExhausted) return;
+    if (!canRecommend || !question || request.current || connectionBusy || quotaExhausted) return;
     const controller = new AbortController();
     request.current = controller;
-    setError('');
+    followsLatest.current = true;
+    setFeedback(null);
     setPending(true);
     const userMessage = { role: 'user', text: question };
     setMessages([...messages, userMessage]);
     setDraft('');
+    const typing = createChatTyping(setTypingAnswer, controller.signal);
     try {
       const history = messages.slice(-8).map(message => ({
         role: message.role,
@@ -85,7 +110,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
           item => `${item.id}번 ${item.title} (${item.tier})`).join(', ')}` : message.text,
       }));
       const response = await fetch('/api/recommendation', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, history }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, history, excludeSolved }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
       });
       const data = await response.json();
@@ -94,21 +119,30 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         if (data.code === 'DAILY_LIMIT') dailyUsage.markExhausted(data.quota);
         throw Object.assign(new Error(data.error), { code: data.code });
       }
-      setConnected(data.connected);
       const updated = [...messages, userMessage, { role: 'assistant', text: data.text, problems: data.problems, notice: data.notice }].slice(-40);
-      setMessages(updated);
       saveRecommendationMessages(memberId, updated);
+      await typing.finish(data.text);
+      if (controller.signal.aborted) return;
+      setMessages(updated);
     } catch (failure) {
       if (!controller.signal.aborted) {
         setMessages(current => current.slice(0, -1));
         setDraft(current => current || question);
-        if (failure.code !== 'DAILY_LIMIT') {
-          setError(failure.name === 'TimeoutError' ? '추천 응답 시간이 초과되었습니다.' : failure.message || '추천을 가져오지 못했습니다.');
+        if (failure.code === 'SOLVES_REQUIRED') {
+          connectionCheck.current?.abort();
+          setConnection('disconnected');
+          setFeedback({ error: '풀이 기록 재연결 필요', detail: failure.message });
+        } else if (failure.code !== 'DAILY_LIMIT') {
+          setFeedback(failure.name === 'TimeoutError'
+            ? { error: '추천 시간 초과', detail: '다시 시도해 주세요.' }
+            : { error: '추천 실패', detail: failure.message });
         }
       }
     } finally {
+      typing.stop();
       if (!controller.signal.aborted) {
         request.current = null;
+        setTypingAnswer('');
         setPending(false);
         dailyUsage.refresh();
       }
@@ -117,18 +151,21 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
 
   async function disconnect() {
     setConnectionBusy(true);
-    setNotice('');
+    setFeedback(null);
     try {
       const response = await fetch('/api/recommendation/connection', { method: 'DELETE', signal: AbortSignal.timeout(12000) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
-      setConnected(false);
+      connectionCheck.current?.abort();
+      setConnection('disconnected');
       setMessages([]);
       saveRecommendationMessages(memberId, []);
-      setNotice(data.revocationPending ? '에디터에서 연결을 해제했습니다. solved.ac 설정에서 앱 권한도 해제할 수 있어요.'
-        : '풀이 기록 연결을 해제했습니다.');
+      setFeedback({
+        status: '풀이 기록 연결 해제',
+        detail: data.revocationPending ? 'solved.ac 설정에서 앱 권한도 해제할 수 있어요.' : undefined,
+      });
     } catch (failure) {
-      setNotice(failure.message || '풀이 기록 연결을 해제하지 못했습니다.');
+      setFeedback({ error: '풀이 기록 연결 해제 실패', detail: failure.message });
     } finally {
       setConnectionBusy(false);
     }
@@ -138,60 +175,91 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     <section className="chat-workspace" aria-label="옜다추천 AI">
       <header>
         <strong>옜다추천 AI</strong>
-        {account && <div className="chat-header-actions">
-          {connected && <ConfirmChatButton className="recommendation-disconnect" label="풀이 기록 연결 해제"
-            confirmLabel="풀이 기록 연결 해제 확인" disabled={connectionBusy || pending} onConfirm={disconnect}>
-            풀이 기록 연결 해제
-          </ConfirmChatButton>}
-          <NewChatButton disabled={pending || connectionBusy || (!messages.length && !draft.trim())} onConfirm={() => {
-            setMessages([]);
-            saveRecommendationMessages(memberId, []);
-            setDraft('');
-            setError('');
-            input.current?.focus();
-          }} />
-        </div>}
-      </header>
-      <div className="chat-history" ref={transcript} role="log" aria-label="추천 대화">
-        {notice && <p className="recommendation-notice" role="status">{notice}</p>}
-        {!messages.length && <div className="chat-welcome">
-          <h2>다음에 풀 백준 문제를 찾아보세요</h2>
-          <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
-          {account ? <div className="chat-prompt-examples">
-            {examples.map(question => <button type="button" key={question} disabled={pending || connectionBusy || quotaExhausted} onClick={() => {
+        <div className="chat-header-actions">
+          <ChatHeaderStatus status={feedbackStatus || waitingStatus || connectionStatus} error={feedback?.error || connectionError}
+            detail={feedback?.detail} loading={Boolean(waitingStatus) && !feedbackStatus} />
+          {canRecommend && <>
+            <ConfirmChatButton className="chat-header-icon" label="풀이 기록 연결 해제"
+              confirmLabel="풀이 기록 연결 해제 확인" disabled={connectionBusy || pending} onConfirm={disconnect}>
+              <LuUnlink aria-hidden="true" />
+            </ConfirmChatButton>
+            <NewChatButton disabled={pending || connectionBusy || (!messages.length && !draft.trim())} onConfirm={() => {
+              setMessages([]);
+              saveRecommendationMessages(memberId, []);
+              setDraft('');
+              setFeedback({ status: '새 대화 시작' });
               input.current?.focus();
-              void send(question);
-            }}>{question}</button>)}
-          </div> : <SolvedAcLogin available={loginAvailable} connectSolves />}
-        </div>}
-        {account && !connected && <div className="recommendation-connection">
-          <a className="solved-ac-login" href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
-          <p>풀이 기록을 연결하면 풀이 상태와 알고리즘별 해결·시도 횟수를 바탕으로 더욱 향상된 추천을 할 수 있어요.</p>
-        </div>}
-        {messages.map((message, index) => <article className="chat-message" data-role={message.role} key={index}>
-          <strong>{message.role === 'user' ? '나' : '옜다추천 AI'}</strong>
-          <div>{message.text}</div>
-          {message.problems?.length > 0 && <ul className="recommendation-cards">
-            {message.problems.map(problem => <li key={problem.id}>
-              <button type="button" disabled={isLoadingProblem} onClick={() => onLoadProblem(problem.id)}>
-                <span>{problem.id}번 · {problem.title}</span>
-                <small>{problem.tier}{problem.status === 'tried' ? ' · 시도함' : problem.status === 'partial' ? ' · 부분 해결' : ''}
-                  {' · '}{problem.reason}</small>
-              </button>
-            </li>)}
-          </ul>}
-          {message.notice && <small>{message.notice}</small>}
-        </article>)}
-        {pending && <p role="status">조건에 맞는 문제를 찾고 있어요<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
-      </div>
-      {account && <form className="chat-compose" onSubmit={event => {
+            }} />
+          </>}
+        </div>
+      </header>
+      <ChatbotTranscript trailColor="green">
+        <div className="chat-history" ref={transcript} role="log" aria-label="추천 대화" onScroll={event => {
+          const { clientHeight, scrollHeight, scrollTop } = event.currentTarget;
+          if (clientHeight) followsLatest.current = scrollHeight - clientHeight - scrollTop <= 40;
+        }}>
+          {(!canRecommend || !messages.length) && <div className="chat-welcome">
+            <h2>다음에 풀 백준 문제를 찾아보세요</h2>
+            <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
+            {canRecommend && <div className="chat-prompt-examples">
+              {examples.map(question => <button type="button" key={question} disabled={pending || connectionBusy || quotaExhausted} onClick={() => {
+                input.current?.focus();
+                void send(question);
+              }}>{question}</button>)}
+            </div>}
+            {!account && <SolvedAcLogin available={loginAvailable} connectSolves />}
+            {account && connection === 'unavailable' && <div className="recommendation-connection">
+              <button type="button" onClick={() => {
+                setFeedback(null);
+                setConnection('checking');
+                setConnectionAttempt(attempt => attempt + 1);
+              }}>다시 확인</button>
+            </div>}
+            {account && connection === 'disconnected' && <div className="recommendation-connection">
+              <a className="solved-ac-login" href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
+            </div>}
+          </div>}
+          {canRecommend && messages.map((message, index) => <article className="chat-message" data-role={message.role} key={index}>
+            {message.role === 'assistant' && <strong>옜다추천 AI</strong>}
+            <div>{message.text}</div>
+            {message.problems?.length > 0 && <ul className="recommendation-cards">
+              {message.problems.map(problem => <li key={problem.id}>
+                <button type="button" disabled={isLoadingProblem} onClick={() => onLoadProblem(problem.id)}>
+                  <span>{problem.id}번 · {problem.title}</span>
+                  <small>{problem.tier}{problem.status === 'tried' ? ' · 시도함' : problem.status === 'partial' ? ' · 부분 해결' : ''}
+                    {' · '}{problem.reason}</small>
+                </button>
+              </li>)}
+            </ul>}
+            {message.notice && <small>{message.notice}</small>}
+          </article>)}
+          {canRecommend && pending && typingAnswer && (
+            <article className="chat-message" data-role="assistant" aria-busy="true">
+              <strong>옜다추천 AI</strong>
+              <div>{typingAnswer}</div>
+            </article>
+          )}
+        </div>
+      </ChatbotTranscript>
+      {canRecommend && <form className="chat-compose chat-resizable-compose" onSubmit={event => {
         event.preventDefault();
         void send(draft);
       }}>
-        {error && <p role="alert">{error}</p>}
+        <ChatPromptResizer textareaRef={input} textareaId={questionId} />
+        <div className="chat-compose-options">
+          <div className="chat-compose-checks">
+            <label>
+              <input type="checkbox" checked={excludeSolved} onChange={event => setExcludeSolved(event.target.checked)} />
+              푼 문제 제외
+            </label>
+          </div>
+        </div>
         <div>
-          <textarea ref={input} aria-label="추천 질문" placeholder="원하는 문제나 연습 목표를 말해 주세요"
-            maxLength={500} value={draft} onChange={event => setDraft(event.target.value)}
+          <textarea id={questionId} ref={input} aria-label="추천 질문" placeholder="원하는 문제나 연습 목표를 말해 주세요"
+            maxLength={500} value={draft} onChange={event => {
+              setDraft(event.target.value);
+              setFeedback(current => current?.status ? null : current);
+            }}
             onKeyDown={handleChatInputKeyDown} />
           <button type="submit" disabled={!draft.trim() || pending || connectionBusy || quotaExhausted}>보내기</button>
         </div>

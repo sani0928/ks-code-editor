@@ -8,6 +8,8 @@ import AdminDashboard from './AdminDashboard';
 import ProblemViewer from '../viewers/ProblemViewer';
 import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
+import ChatbotTranscript from '../viewers/ChatbotTranscript';
+import ChatHeaderStatus from '../viewers/ChatHeaderStatus';
 import ChatbotWelcome from '../viewers/ChatbotWelcome';
 import RecommendationViewer from '../viewers/RecommendationViewer';
 import ProblemSolveStatus from '../viewers/ProblemSolveStatus';
@@ -321,6 +323,10 @@ export default function EditorGroup({
               ) : null;
             }
             if (fileIsChatbot) {
+              const checkingProfile = account !== null && (account === undefined || isLoadingProfile);
+              const profileError = account === null
+                ? (!loginAvailable ? 'solved.ac 로그인 불가' : '')
+                : (!checkingProfile ? '프로필 확인 필요' : '');
               return (
                 <div key={`${group.id}-${filename}-chatbot`} {...panelProps}>
                   {chatAvailable ? (
@@ -329,18 +335,18 @@ export default function EditorGroup({
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
                       codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={isActive} />
                   ) : (
-                    <section className="chat-workspace" aria-label="옜다정답 AI">
+                    <section className="chat-workspace chat-tutor" aria-label="옜다정답 AI">
                       <header>
                         <strong>옜다정답 AI</strong>
-                      </header>
-                      {account === null ? (
-                        <ChatbotWelcome loginAvailable={loginAvailable} />
-                      ) : (
-                        <div className="chat-history">
-                          <p>{account === undefined || isLoadingProfile ? '프로필을 확인하고 있습니다.'
-                            : '상단의 계정 버튼에서 solved.ac 프로필을 불러와 주세요.'}</p>
+                        <div className="chat-header-actions">
+                          <ChatHeaderStatus status={checkingProfile ? '프로필 확인 중' : ''} error={profileError}
+                            detail={account && profileError ? '상단의 계정 버튼에서 solved.ac 프로필을 불러와 주세요.' : undefined}
+                            loading={checkingProfile} />
                         </div>
-                      )}
+                      </header>
+                      <ChatbotTranscript>
+                        {account === null && <ChatbotWelcome loginAvailable={loginAvailable} />}
+                      </ChatbotTranscript>
                     </section>
                   )}
                 </div>
