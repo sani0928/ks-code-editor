@@ -48,25 +48,16 @@ function priorProblemIds(history) {
 const hasNumber = value => Number.isSafeInteger(value) && value >= 0;
 const formatNumber = value => value.toLocaleString('ko-KR');
 
-async function loadLearningData(member, config, signal) {
-  const profileRequest = fetchSolvedAc(`users/${encodeURIComponent(member.handle)}?lang=ko`, signal);
-  const accessRequest = getSolvesAccess(member.solved_ac_id, config, signal).catch(error => {
-    if (error.code === '42P01') return null;
-    throw error;
-  });
-  const [response, catalog, access] = await Promise.all([profileRequest, getSolvedAcTags(), accessRequest]);
-  if (!response?.ok) throw new Error('solved.ac profile lookup failed');
-  const profile = await response.json();
-  if (String(profile?.id) !== String(member.solved_ac_id)) throw new Error('solved.ac profile changed');
-  if (!access) return { profile, catalog, access, progress: null };
-
+async function loadSolvesData(memberId, config, signal) {
+  const access = await getSolvesAccess(memberId, config, signal);
+  if (!access) return null;
   const progress = await fetchSolvedAc('me/tag-progress', signal, { accessToken: access.token });
   if (progress?.status === 401 || progress?.status === 403) {
-    await invalidateSolvesGrant(member.solved_ac_id, access);
-    return { profile, catalog, access: null, progress: null };
+    await invalidateSolvesGrant(memberId, access);
+    return null;
   }
   if (!progress?.ok) throw new Error('solved.ac progress lookup failed');
-  return { profile, catalog, access, progress: await progress.json() };
+  return { access, progress: await progress.json() };
 }
 
 export async function POST(request) {
@@ -90,6 +81,7 @@ export async function POST(request) {
   }
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
   if (!question || question.length > 500) return json({ error: '질문을 500자 이내로 입력해 주세요.' }, 400);
+  const excludeSolved = body.excludeSolved !== false;
   const modelName = process.env.OPENAI_CHAT_MODEL?.trim();
   const apiKey = process.env.OPENAI_API_KEY;
   if (!modelName || !apiKey) return json({ error: '현재 추천 서비스를 이용할 수 없습니다.' }, 503);
@@ -99,13 +91,23 @@ export async function POST(request) {
   let quota;
   inFlight++;
   try {
+    const solves = await loadSolvesData(member.solved_ac_id, config, signal);
+    if (!solves) return json({ error: '옜다추천을 이용하려면 풀이 기록을 연결해 주세요.', code: 'SOLVES_REQUIRED' }, 403);
+    const { access, progress } = solves;
+
     quota = await reserveAiUsage(member.solved_ac_id, 'recommendation');
     if (!quota.allowed) return json({
       error: quotaMessage(quota.daily_limit), code: 'DAILY_LIMIT',
       quota: { limit: quota.daily_limit, resetsAt: quota.resetsAt },
     }, 429);
 
-    const { profile, catalog, access, progress } = await loadLearningData(member, config, signal);
+    const [profileResponse, catalog] = await Promise.all([
+      fetchSolvedAc(`users/${encodeURIComponent(member.handle)}?lang=ko`, signal),
+      getSolvedAcTags(),
+    ]);
+    if (!profileResponse?.ok) throw new Error('solved.ac profile lookup failed');
+    const profile = await profileResponse.json();
+    if (String(profile?.id) !== String(member.solved_ac_id)) throw new Error('solved.ac profile changed');
     const stats = tagProgress(profile, progress);
     const tier = Number.isInteger(profile.tier) ? profile.tier : 0;
     const history = boundedHistory(body.history);
@@ -137,10 +139,12 @@ export async function POST(request) {
     const plan = recommendationPlan(JSON.parse(planText), stats, catalog, tier, {
       question, previous: priorProblemIds(body.history), previousQuestion: history.findLast(item => item.role === 'user')?.content,
     });
+    if (plan.status === 'auto' || (excludeSolved && plan.status === 'any')) {
+      plan.status = excludeSolved ? 'unsolved' : 'any';
+    }
     const result = plan.action === 'search' ? await findRecommendations(plan, catalog, access, signal) : { problems: [] };
     let text;
-    if (result.needsConnection) text = '이 조건으로 추천하려면 풀이 기록을 연결해 주세요.';
-    else if (result.referenceUnavailable) text = '기준 문제에서 알고리즘 분류를 가져오지 못했습니다. 연습할 알고리즘이나 다른 문제 번호를 알려주세요.';
+    if (result.referenceUnavailable) text = '기준 문제에서 알고리즘 분류를 가져오지 못했습니다. 연습할 알고리즘이나 다른 문제 번호를 알려주세요.';
     else if (plan.action === 'search') {
       const count = result.problems.length;
       const excluded = plan.omit.length ? '앞서 추천한 문제는 목록에서 제외했어요. ' : '';
@@ -178,7 +182,7 @@ export async function POST(request) {
             ? '추천 난이도 범위' : `추천 난이도 범위 · ${formatNumber(solvedCount)}명 해결`,
       };
     });
-    return json({ text, problems, connected: Boolean(access), notice });
+    return json({ text, problems, connected: true, notice });
   } catch (error) {
     console.error('Recommendation failed', error.code ?? error.name);
     return json({ error: signal.aborted ? '추천 응답 시간이 초과되었습니다. 다시 시도해 주세요.'
