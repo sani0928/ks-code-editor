@@ -90,6 +90,7 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   const usage = [];
   let reservations = 0;
   let allowed = true;
+  const responses = [];
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('FROM member_sessions')) return { rows: [{ solved_ac_id: '5' }] };
     if (sql.includes('INSERT INTO member_daily_usage')) {
@@ -103,11 +104,16 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
     return { rows: [] };
   });
   const invoke = t.mock.method(ChatOpenAI.prototype, 'invoke', async function (messages, options) {
-    assert.equal(this.invocationParams().model, 'gpt-6-luna');
-    assert.equal(options.response_format.type, 'json_object');
-    const input = JSON.parse(messages[1].content);
+    const params = this.invocationParams();
+    assert.equal(params.model, 'gpt-6-luna');
+    assert.equal(options.response_format.type, 'json_schema');
+    assert.equal(options.response_format.json_schema.strict, true);
+    const content = messages[1].content;
+    const input = JSON.parse(Array.isArray(content) ? content[0].text : content);
     assert.equal(input.code, run.code);
     assert.equal(input.sample.matches, true);
+    const respond = responses.shift();
+    if (respond) return respond(input, params, content);
     return { content: JSON.stringify(fullReview), usage_metadata: { input_tokens: 50, output_tokens: 15 } };
   });
   const ask = (body, authenticated = true) => POST(new Request(origin + '/api/code-evaluation', {
@@ -129,4 +135,44 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   assert.equal(exhausted.status, 429);
   assert.equal((await exhausted.json()).code, 'DAILY_LIMIT');
   assert.equal(invoke.mock.callCount(), 1);
+
+  allowed = true;
+  responses.push((_, params) => {
+    assert.equal(params.max_completion_tokens, 950);
+    return { content: '{"logic":45,', response_metadata: { finish_reason: 'length' },
+      usage_metadata: { input_tokens: 50, output_tokens: 950 } };
+  }, (_, params) => {
+    assert.equal(params.max_completion_tokens, 1900);
+    return { content: JSON.stringify(fullReview), usage_metadata: { input_tokens: 50, output_tokens: 15,
+      input_token_details: { cache_read: 8 } } };
+  });
+  const recovered = await ask(input);
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).score, 100);
+  assert.equal(reservations, 3); // One initial evaluation, one quota rejection, one recovered evaluation.
+  assert.equal(invoke.mock.callCount(), 3);
+  assert.deepEqual(usage.at(-1), ['5', '2026-11-23', 'gpt-6-luna', 100, 8, 965]);
+
+  const image = { url: 'https://upload.acmicpc.net/example.png', alt: '' };
+  responses.push((_, params, content) => {
+    assert.equal(content[1].image_url.url, image.url);
+    assert.equal(params.max_completion_tokens, 950);
+    throw Object.assign(new Error('image lookup failed'), { status: 400, code: 'invalid_image_url' });
+  }, (input, _, content) => {
+    assert.equal(input.problem.contextLimited, true);
+    assert.equal(typeof content, 'string');
+    throw Object.assign(new Error('temporary gateway failure'), { status: 502 });
+  });
+  const retried = await ask({ ...input, problem: { ...input.problem, images: [image] } });
+  assert.equal(retried.status, 200);
+  assert.equal((await retried.json()).contextLimited, true);
+  assert.equal(reservations, 4);
+  assert.equal(invoke.mock.callCount(), 6);
+
+  responses.push(() => ({ content: '{' }), () => ({ content: JSON.stringify({ ...fullReview, logic: 41 }) }));
+  const invalid = await ask(input);
+  assert.equal(invalid.status, 502);
+  assert.equal((await invalid.json()).code, 'EVALUATION_INVALID_RESPONSE');
+  assert.equal(reservations, 5);
+  assert.equal(invoke.mock.callCount(), 8);
 });

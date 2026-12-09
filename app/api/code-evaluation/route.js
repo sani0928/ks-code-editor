@@ -16,8 +16,43 @@ strength와 improvement는 각각 한국어 한 문장, 최대 100자. 근거를
 칭찬할 코드 근거가 없다면 strength를 비워 위로 문구를 사용하게 한다.
 실행 실패나 예제 불일치가 있으면 개선 코멘트에서 그 원인을 먼저 짚는다. 예제 출력이 일치하고 세 코드 항목이 모두 만점이라면 코드 특징을 활용한 재치 있는 칭찬을 쓴다. 억지로 흠을 만들지 않는다.
 그 외에는 가장 효과적인 개선 한 가지를 구체적으로 짚고, 개선할 점을 찾지 못했다면 improvement를 비운다.`;
+const reviewFormat = {
+  type: 'json_schema',
+  json_schema: {
+    name: 'code_evaluation',
+    strict: true,
+    schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['logic', 'efficiency', 'clarity', 'finding', 'strength', 'improvement'],
+      properties: {
+        logic: { type: 'integer', enum: [0, 10, 20, 35, 45] },
+        efficiency: { type: 'integer', enum: [0, 5, 10, 20] },
+        clarity: { type: 'integer', enum: [0, 5, 10] },
+        finding: { type: 'string', enum: ['fixed_output', 'material_error', 'none'] },
+        strength: { type: 'string' },
+        improvement: { type: 'string' },
+      },
+    },
+  },
+};
 const json = (body, status = 200) => Response.json(body, { status, headers: privateHeaders });
 let inFlight = 0;
+
+function readReview(answer) {
+  if (answer.response_metadata?.finish_reason === 'length') return null;
+  const { content } = answer;
+  const text = Array.isArray(content) ? content.filter(part => part?.type === 'text').map(part => part.text).join('') : content;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+function canRetry(error) {
+  return [408, 500, 502, 503, 504].includes(error.status) || error.name === 'APIConnectionError';
+}
 
 export async function POST(request) {
   if (!isSameOrigin(request)) return json({ error: '요청 출처를 확인할 수 없습니다.' }, 403);
@@ -38,9 +73,10 @@ export async function POST(request) {
   if (inFlight >= 8) return json({ error: '평가 요청이 많습니다. 잠시 후 다시 시도해 주세요.' }, 429);
 
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(45000)]);
+  const usage = { input_tokens: 0, output_tokens: 0, input_token_details: { cache_read: 0 } };
+  let quota;
   inFlight++;
   try {
-    let quota;
     try {
       quota = await reserveAiUsage(member.solved_ac_id, 'evaluation');
     } catch {
@@ -51,48 +87,68 @@ export async function POST(request) {
       quota: { limit: quota.daily_limit, resetsAt: quota.resetsAt },
     }, 429);
 
-    const model = new ChatOpenAI({
-      apiKey, model: codeEvaluationModel, maxRetries: 0,
-      modelKwargs: { max_completion_tokens: 950, reasoning_effort: 'low' },
-    });
-    const images = input.problem.images;
-    function ask() {
+    function ask(completionLimit) {
+      const model = new ChatOpenAI({
+        apiKey, model: codeEvaluationModel, maxRetries: 0,
+        modelKwargs: { max_completion_tokens: completionLimit, reasoning_effort: 'low' },
+      });
+      const images = input.problem.images;
       const text = JSON.stringify(input);
       return model.invoke([
         { role: 'system', content: instructions },
-        { role: 'user', content: input.problem.images.length ? [
+        { role: 'user', content: images.length ? [
           { type: 'text', text },
           ...images.map(({ url }) => ({ type: 'image_url', image_url: { url } })),
         ] : text },
-      ], { signal, response_format: { type: 'json_object' } });
+      ], { signal, response_format: reviewFormat });
     }
-    let answer;
-    try {
-      answer = await ask();
-    } catch (error) {
-      if (!images.length || signal.aborted || !isProblemImageError(error)) throw error;
-      input.problem.images = [];
-      input.problem.contextLimited = true;
-      answer = await ask();
-    }
-    if (answer.usage_metadata) {
+
+    let completionLimit = 950;
+    let retried = false;
+    // One retry for transient or invalid responses, plus the existing text-only fallback for a failed image.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      signal.throwIfAborted();
+      let answer;
       try {
-        await recordAiTokens(member.solved_ac_id, 'evaluation', quota.usageDate, codeEvaluationModel, answer.usage_metadata);
+        answer = await ask(completionLimit);
       } catch (error) {
-        console.error('Code evaluation token usage could not be recorded', error.code ?? error.name);
+        signal.throwIfAborted();
+        if (input.problem.images.length && isProblemImageError(error)) {
+          input.problem.images = [];
+          input.problem.contextLimited = true;
+          continue;
+        }
+        if (retried || !canRetry(error)) throw error;
+        retried = true;
+        continue;
       }
+      const tokens = answer.usage_metadata;
+      usage.input_tokens += tokens?.input_tokens ?? 0;
+      usage.output_tokens += tokens?.output_tokens ?? 0;
+      usage.input_token_details.cache_read += tokens?.input_token_details?.cache_read ?? 0;
+      if (answer.response_metadata?.finish_reason === 'content_filter' || answer.additional_kwargs?.refusal) {
+        return json({ error: '평가 응답을 생성할 수 없어요.', code: 'EVALUATION_REFUSED' }, 422);
+      }
+      const result = scoreEvaluation(input, readReview(answer));
+      if (result) return json(result);
+      if (retried) break;
+      retried = true;
+      completionLimit = 1900;
     }
-    const text = typeof answer.content === 'string' ? answer.content
-      : answer.content.filter(part => part.type === 'text').map(part => part.text).join('');
-    const result = scoreEvaluation(input, JSON.parse(text));
-    if (!result) return json({ error: '평가 결과를 읽지 못했습니다. 다시 시도해 주세요.' }, 502);
-    return json(result);
+    console.warn('Code evaluation response was invalid');
+    return json({ error: '평가 응답을 읽지 못했어요. 다시 시도해 주세요.', code: 'EVALUATION_INVALID_RESPONSE' }, 502);
   } catch (error) {
-    console.error('Code evaluation failed', error.code ?? error.name);
+    console.error('Code evaluation failed', error.status ?? '', error.code ?? error.name);
     return signal.reason?.name === 'TimeoutError'
-      ? json({ error: '평가 시간이 초과됐습니다. 다시 시도해 주세요.' }, 504)
-      : json({ error: '평가를 가져오지 못했습니다. 다시 시도해 주세요.' }, 502);
+      ? json({ error: '평가 시간이 초과됐습니다. 다시 시도해 주세요.', code: 'EVALUATION_TIMEOUT' }, 504)
+      : json({ error: '평가 모델에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', code: 'EVALUATION_UPSTREAM_ERROR' }, 502);
   } finally {
-    inFlight--;
+    try {
+      if (quota?.allowed) await recordAiTokens(member.solved_ac_id, 'evaluation', quota.usageDate, codeEvaluationModel, usage);
+    } catch (error) {
+      console.error('Code evaluation token usage could not be recorded', error.code ?? error.name);
+    } finally {
+      inFlight--;
+    }
   }
 }
