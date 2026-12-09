@@ -7,7 +7,7 @@ const pageSize = 25;
 const periods = { today: 1, week: 7, month: 30, all: null };
 const sortColumns = {
   lastLogin: 'last_login_at', joined: 'created_at', requests: 'request_total', tokens: 'token_total',
-  remote: 'remote_total', limit: 'daily_limit', tier: 'tier', handle: 'lower(handle)',
+  execution: 'execution_total', remote: 'remote_total', limit: 'daily_limit', tier: 'tier', handle: 'lower(handle)',
 };
 const inPeriod = `usage_date BETWEEN COALESCE((SELECT start_date FROM bounds), '-infinity'::date)
   AND (SELECT end_date FROM bounds)`;
@@ -55,7 +55,8 @@ export async function GET(request) {
         SELECT ${usageDate} AS end_date, ${usageDate} - ($1::integer - 1) AS start_date
       ), usage_by_member AS (
         SELECT solved_ac_id, SUM(chatbot_count) AS chatbot, SUM(recommendation_count) AS recommendation,
-          SUM(evaluation_count) AS evaluation, SUM(remote_count) AS remote
+          SUM(evaluation_count) AS evaluation, SUM(remote_count) AS remote,
+          SUM(remote_count::bigint + python_count) AS execution
         FROM member_daily_usage WHERE ${inPeriod} GROUP BY solved_ac_id
       ), tokens AS NOT MATERIALIZED (${tokenRows}), token_rollups AS (
         SELECT solved_ac_id, feature, model, SUM(input_tokens) AS input, SUM(output_tokens) AS output,
@@ -71,12 +72,13 @@ export async function GET(request) {
         FROM token_rollups WHERE solved_ac_id IS NULL GROUP BY feature
       ), usage_totals AS (
         SELECT COALESCE(SUM(chatbot), 0)::text AS chatbot, COALESCE(SUM(recommendation), 0)::text AS recommendation,
-          COALESCE(SUM(evaluation), 0)::text AS evaluation, COALESCE(SUM(remote), 0)::text AS remote
+          COALESCE(SUM(evaluation), 0)::text AS evaluation, COALESCE(SUM(remote), 0)::text AS remote,
+          COALESCE(SUM(execution), 0) AS execution
         FROM usage_by_member
       ), members_with_usage AS (
         SELECT m.solved_ac_id, handle, tier, created_at, last_login_at, daily_limit, is_admin,
           COALESCE(u.chatbot, 0) + COALESCE(u.recommendation, 0) + COALESCE(u.evaluation, 0) AS request_total,
-          COALESCE(u.remote, 0) AS remote_total, COALESCE(t.total, 0) AS token_total,
+          COALESCE(u.remote, 0) AS remote_total, COALESCE(u.execution, 0) AS execution_total, COALESCE(t.total, 0) AS token_total,
           jsonb_build_object('chatbot', COALESCE(u.chatbot, 0)::text,
             'recommendation', COALESCE(u.recommendation, 0)::text, 'evaluation', COALESCE(u.evaluation, 0)::text) AS ai_requests,
           COALESCE(t.by_feature, '{}'::jsonb) AS ai_tokens
@@ -85,7 +87,7 @@ export async function GET(request) {
           AND ($3 = 'all' OR is_admin = ($3 = 'admin'))
       ), matches AS (
         SELECT * FROM members_with_usage
-        WHERE $4 = 'all' OR (request_total > 0 OR token_total > 0 OR remote_total > 0) = ($4 = 'active')
+        WHERE $4 = 'all' OR (request_total > 0 OR token_total > 0 OR execution_total > 0) = ($4 = 'active')
       ), selected AS (
         SELECT * FROM matches ORDER BY ${orderBy} LIMIT $5 OFFSET $6
       )
@@ -96,10 +98,13 @@ export async function GET(request) {
           'id', solved_ac_id::text, 'handle', handle, 'tier', tier, 'isAdmin', is_admin,
           'createdAt', created_at, 'lastLoginAt', last_login_at, 'dailyLimit', daily_limit,
           'aiRequests', ai_requests, 'aiTokens', ai_tokens,
-          'requestTotal', request_total::text, 'tokenTotal', token_total::text, 'remoteTotal', remote_total::text
+          'requestTotal', request_total::text, 'tokenTotal', token_total::text,
+          'remoteTotal', remote_total::text, 'executionTotal', execution_total::text
         ) ORDER BY ${orderBy}), '[]'::jsonb) FROM selected) AS members,
-        (SELECT to_jsonb(usage_totals) - 'remote' FROM usage_totals) AS "aiRequests",
+        (SELECT to_jsonb(usage_totals) - ARRAY['remote', 'execution'] FROM usage_totals) AS "aiRequests",
         (SELECT remote FROM usage_totals) AS "remoteTotal",
+        (SELECT (execution + COALESCE((SELECT SUM(python_count) FROM guest_daily_code_usage WHERE ${inPeriod}), 0))::text
+          FROM usage_totals) AS "executionTotal",
         (SELECT COALESCE(jsonb_object_agg(feature, total::text), '{}'::jsonb) FROM tokens_by_feature) AS "aiTokens",
         (SELECT COALESCE(jsonb_agg(jsonb_build_object('feature', feature, 'model', model, 'input', input::text,
           'cached', cached::text, 'output', output::text, 'requests', requests::text)

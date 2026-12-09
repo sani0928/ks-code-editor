@@ -10,7 +10,7 @@ const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천', evalu
 const periods = { today: '오늘', week: '일주일', month: '한달', all: '전체' };
 const sorts = {
   lastLogin: '최근 로그인', joined: '가입일', requests: 'AI 요청 횟수', tokens: 'AI 토큰',
-  remote: '원격 실행 횟수', limit: '일일 AI 한도', tier: 'solved.ac 티어', handle: '아이디',
+  execution: '코드 실행 횟수', limit: '일일 AI 한도', tier: 'solved.ac 티어', handle: '아이디',
 };
 
 function totalOf(values) {
@@ -139,7 +139,7 @@ function MemberRow({ member, onSave, onAccessDenied, requestMax, tokenMax }) {
           <strong>{number.format(member.tokenTotal)}</strong>
           <UsageBar value={member.tokenTotal} max={tokenMax} tone="evaluation" />
         </td>
-        <td className="admin-numeric">{number.format(member.remoteTotal)}회</td>
+        <td className="admin-numeric">{number.format(member.executionTotal)}회</td>
         <td className="admin-limit-cell">
           <form className="admin-limit-form" onSubmit={save}>
             <input type="number" min="0" max="2147483647" step="1" required value={limit}
@@ -261,7 +261,7 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
         <dl className="admin-summary" aria-label="전체 지표" aria-busy={loading}>
           <div><dt>AI 요청</dt><dd>{number.format(totalOf(data.aiRequests))}<span>회</span></dd></div>
           <div><dt>AI 토큰</dt><dd>{number.format(totalOf(data.aiTokens))}</dd></div>
-          <div><dt>원격 실행</dt><dd>{number.format(data.remoteTotal)}<span>회</span></dd></div>
+          <div title="회원과 비회원의 코드 실행 합계"><dt>코드 실행</dt><dd>{number.format(data.executionTotal)}<span>회</span></dd></div>
           <div><dt>전체 회원</dt><dd>{number.format(data.memberCount)}<span>명</span></dd></div>
         </dl>
       )}
@@ -315,7 +315,7 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
                       <th scope="col">최근 로그인</th>
                       <th scope="col" className="admin-numeric">AI 요청</th>
                       <th scope="col" className="admin-numeric">AI 토큰</th>
-                      <th scope="col" className="admin-numeric">원격 실행</th>
+                      <th scope="col" className="admin-numeric">코드 실행</th>
                       <th scope="col" className="admin-limit-cell">AI 일일 한도</th>
                     </tr>
                   </thead>
