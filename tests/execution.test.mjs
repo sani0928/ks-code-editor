@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import pg from 'pg';
 import { POST } from '../app/api/execute-code/route.js';
+import { runPythonCode } from '../lib/codeRunner.js';
 
 test('execution separates stage failures, warnings, timeouts, and provider availability', async (t) => {
   const auth = {
@@ -108,3 +109,38 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
 function pick({ status, exitCode }) {
   return { status, exitCode };
 }
+
+test('each Python worker run sends one count event without sending code or depending on the count response', async t => {
+  let worker;
+  class TestWorker extends EventTarget {
+    constructor(path) {
+      super();
+      assert.equal(path, '/python-runner.js');
+      worker = this;
+    }
+    postMessage() {}
+    terminate() {}
+  }
+  const previousWorker = globalThis.Worker;
+  globalThis.Worker = TestWorker;
+  t.after(() => {
+    if (previousWorker === undefined) delete globalThis.Worker;
+    else globalThis.Worker = previousWorker;
+  });
+  const tracking = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('test count request failed');
+  });
+  const first = new AbortController();
+  const output = runPythonCode('print(1)', '', { signal: first.signal, onReady() {} });
+  worker.dispatchEvent(new MessageEvent('message', { data: { type: 'result', result: { status: 'success', stdout: '1' } } }));
+  assert.deepEqual(await output, { status: 'success', stdout: '1' });
+  const second = new AbortController();
+  const stopped = runPythonCode('print(2)', '', { signal: second.signal, onReady() {} });
+  second.abort();
+  await assert.rejects(stopped, { name: 'AbortError' });
+  await assert.rejects(runPythonCode('print(3)', '', { signal: second.signal, onReady() {} }), { name: 'AbortError' });
+  assert.equal(tracking.mock.callCount(), 2);
+  for (const { arguments: args } of tracking.mock.calls) {
+    assert.deepEqual(args, ['/api/usage/execution', { method: 'POST', keepalive: true }]);
+  }
+});

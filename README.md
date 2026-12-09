@@ -79,7 +79,7 @@ npm ci
 | `PISTON_API_TOKEN` | 인증된 실행 API의 토큰. 토큰만 설정하면 Piston 공개 실행 주소를 사용 |
 | `PISTON_C_VERSION`, `PISTON_CPP_VERSION`, `PISTON_JAVA_VERSION`, `PISTON_JAVASCRIPT_VERSION` | 선택. 실행 서비스에 설치된 런타임 버전 지정 |
 
-백준 문제 조회와 브라우저 Python 실행은 로그인 없이 이용할 수 있습니다. 로그인 후 원격 실행은 횟수 제한 없이 이용할 수 있으며, 실행 횟수는 별도로 집계합니다. AI는 한도를 차감한 뒤 응답을 중지하거나 오류가 발생해도 해당 요청이 사용량에 포함됩니다.
+백준 문제 조회와 브라우저 Python 실행은 로그인 없이 이용할 수 있습니다. 로그인 후 원격 실행은 횟수 제한 없이 이용할 수 있습니다. 관리자 대시보드의 **코드 실행**은 브라우저 Python과 원격 실행을 합산합니다. 로그인한 사용자의 실행은 계정별 통계에 반영하며, 비회원 Python 실행은 전체 합계에 포함합니다. AI는 한도를 차감한 뒤 응답을 중지하거나 오류가 발생해도 해당 요청이 사용량에 포함됩니다.
 
 로컬에서 로그인을 검증할 때는 테스트용 PostgreSQL의 연결 주소를 설정하고 `npm run db:migrate`를 실행합니다. Backstage에 로컬 콜백을 등록하고 그 주소와 같은 호스트 및 포트에서 사이트를 엽니다. [solved.ac 개발자 문서](https://backstage.solved.ac/ko/developer/docs)
 
@@ -135,7 +135,7 @@ npm start
 
 #### 관리자 대시보드
 
-1. 배포 환경에서 `npm run db:migrate`를 실행해 [옜다평가 사용량 집계](db/006_code_evaluation_usage.sql)까지 적용합니다.
+1. 배포 환경에서 `npm run db:migrate`를 실행해 [코드 실행 사용량 집계](db/007_code_execution_usage.sql)까지 적용합니다.
 2. 관리자 본인이 solved.ac로 가입한 뒤 PostgreSQL에서 해당 회원의 `members.is_admin`을 `true`로 설정합니다. `solved_ac_id`는 회원의 고정 숫자 ID입니다. 아래 ID는 예시입니다.
 
    ```sql

@@ -20,8 +20,8 @@ test('admin usage queries the selected period and sorts matching members before 
   const report = {
     startDate: '2026-11-17', endDate: '2026-11-23', memberCount: 90, matches: 28,
     aiRequests: { chatbot: '9', recommendation: '5', evaluation: '3' }, aiTokens: { chatbot: '100' },
-    members: [{ id: '12', requestTotal: '3', tokenTotal: '90' }],
-    models: [], remoteTotal: '7',
+    members: [{ id: '12', requestTotal: '3', tokenTotal: '90', executionTotal: '9' }],
+    models: [], remoteTotal: '7', executionTotal: '12',
   };
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('FROM member_sessions')) return { rows: [{ is_admin: isAdmin }] };
@@ -45,11 +45,15 @@ test('admin usage queries the selected period and sorts matching members before 
   assert.deepEqual(queries[0].values, [7, 'abc', 'member', 'active', 25, 25]);
   assert.match(queries[0].sql, /Asia\/Seoul/);
   assert.match(queries[0].sql, /is_admin = \(\$3 = 'admin'\)/);
-  assert.match(queries[0].sql, /\(request_total > 0 OR token_total > 0 OR remote_total > 0\) = \(\$4 = 'active'\)/);
+  assert.match(queries[0].sql, /\(request_total > 0 OR token_total > 0 OR execution_total > 0\) = \(\$4 = 'active'\)/);
+  assert.match(queries[0].sql, /SUM\(remote_count::bigint \+ python_count\) AS execution/);
+  assert.match(queries[0].sql, /SUM\(python_count\) FROM guest_daily_code_usage WHERE usage_date BETWEEN/);
   assert.match(queries[0].sql, /FROM matches ORDER BY token_total asc NULLS LAST, solved_ac_id DESC LIMIT \$5 OFFSET \$6/);
 
   for (const [period, days] of [['today', 1], ['month', 30], ['all', null]]) {
     assert.equal((await GET(request(`period=${period}`))).status, 200);
     assert.equal(queries.at(-1).values[0], days);
   }
+  assert.equal((await GET(request('sort=execution'))).status, 200);
+  assert.match(queries.at(-1).sql, /FROM matches ORDER BY execution_total desc NULLS LAST/);
 });
