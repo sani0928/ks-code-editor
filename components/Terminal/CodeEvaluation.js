@@ -100,11 +100,12 @@ export default function CodeEvaluation({ accountId, problem, execution, unavaila
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)]),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
       if (controller.signal.aborted) return;
       if (!response.ok) {
-        if (result.code === 'DAILY_LIMIT') dailyUsage.markExhausted(result.quota);
-        setView({ ...context, error: result.error || '평가를 가져오지 못했습니다.', quota: result.code === 'DAILY_LIMIT' });
+        const quota = result?.code === 'DAILY_LIMIT';
+        if (quota) dailyUsage.markExhausted(result.quota);
+        setView({ ...context, error: result?.error || '평가 서버가 응답하지 않았어요. 다시 시도해 주세요.', quota });
       } else if (isCodeEvaluationResult(result)) {
         if (key && (!result.contextLimited || input.problem.contextLimited)) saveCodeEvaluation(accountId, key, result);
         setView({ ...context, result });
