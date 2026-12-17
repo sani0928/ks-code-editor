@@ -6,13 +6,22 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
-// Node 테스트에서 두 컴포넌트의 JSX를 변환하고 CSS 모듈을 대체합니다.
+// Exercise the actual panel and notice imports without mounting unrelated players or account tools.
 const hooks = registerHooks({
+  resolve(name, context, nextResolve) {
+    if (['./MusicPlayer', './CodeEvaluation', './WorkspaceFileImport'].includes(name)) {
+      return { url: 'data:text/javascript,export default function Stub(){return null}', shortCircuit: true };
+    }
+    if (['./ExecutionNotice', './SaveStatusNotice', '../../lib/execution', '../../lib/workspaceRecovery'].includes(name)) {
+      return nextResolve(name + '.js', context);
+    }
+    return nextResolve(name, context);
+  },
   load(url, context, nextLoad) {
-    if (/\/(?:SaveStatusNotice|ExecutionNotice)\.module\.css$/.test(url)) {
+    if (/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery)\.module\.css$/.test(url)) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!/\/(?:SaveStatusNotice|ExecutionNotice)\.js$/.test(url)) return nextLoad(url, context);
+    if (!/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|OutputPanel)\.js$/.test(url)) return nextLoad(url, context);
 
     const source = readFileSync(new URL(url), 'utf8');
     const { outputText } = ts.transpileModule(source, {
@@ -24,10 +33,40 @@ const hooks = registerHooks({
 
 const { default: SaveStatusNotice } = await import('../components/UI/SaveStatusNotice.js');
 const { default: ExecutionNotice } = await import('../components/Terminal/ExecutionNotice.js');
+const { default: OutputPanel } = await import('../components/Terminal/OutputPanel.js');
+const { default: WorkspaceRecovery } = await import('../components/UI/WorkspaceRecovery.js');
 hooks.deregister();
 
 const renderSave = (props) => renderToStaticMarkup(createElement(SaveStatusNotice, props));
 const renderExecution = (props) => renderToStaticMarkup(createElement(ExecutionNotice, props));
+
+test('integrated recovery offers scoped retry and conflict resolution', () => {
+  for (const [state, label, button] of [['failed', '저장 실패', '다시 저장'], ['conflict', '저장 충돌', '작업 선택']]) {
+    const storage = { state, scope: 'cloud', retry() {}, conflict: state === 'conflict' };
+    const html = renderToStaticMarkup(createElement(WorkspaceRecovery, { storage, snapshot: {}, memberId: '42' }));
+    assert.ok(html.includes(label + ' · 클라우드'));
+    assert.ok(html.includes('>' + button + '</button>'));
+    assert.match(html, /저장 이력|문제 보관함/);
+  }
+});
+
+test('integrated output shows a single traceback, limits and accurate stop scope', () => {
+  const panel = (environment, result) => renderToStaticMarkup(createElement(OutputPanel, { environment, result }));
+  const stderr = 'Traceback (most recent call last):\n  File "<editor>", line 7\nIndexError: tuple index out of range';
+  const html = panel('python', { status: 'runtime_error', errorKind: 'runtime', stderr, message: 'generic' });
+  for (const pattern of [/Traceback/g, /IndexError: tuple/g, /반복 범위와 입력 개수/g, /편집기 7번째 줄/g]) {
+    assert.equal(html.match(pattern)?.length, 1);
+  }
+  assert.match(html, /64 KiB/);
+  assert.doesNotMatch(html, /generic|표준 오류/);
+  assert.match(panel('python', { status: 'success', stderr: 'warning' }), /표준 오류.*warning/);
+  const stopped = panel('remote', { status: 'cancelled', errorKind: 'cancelled', message: '원격 중지 안내' });
+  assert.match(stopped, /원격 실행 요청 중지됨/);
+  assert.match(stopped, /원격 중지 안내/);
+  assert.match(stopped, /요청 기준/);
+  assert.match(stopped, /작업은 계속될 수 있습니다/);
+  assert.doesNotMatch(stopped, /64 KiB/);
+});
 
 test('save notice shows the correct scope and available action for each transition', () => {
   const cases = [

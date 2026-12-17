@@ -70,7 +70,9 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
         setFailure(null);
       } catch (error) {
         if (!controller.signal.aborted) {
-          setFailure({ attempt: ++failures.current, message: id ? error.message : storageError });
+          const message = error instanceof TypeError ? '연결을 확인해 주세요. 다시 연결되면 저장을 재시도합니다.'
+            : error.name === 'TimeoutError' ? '저장 요청 시간이 초과됐습니다.' : error.message;
+          setFailure({ attempt: ++failures.current, message: id ? message : storageError });
         }
       } finally {
         controllerRef.current = null;
@@ -99,11 +101,10 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
   function restore(next, { imported = false } = {}) {
     if (!snapshot || !next) throw new Error('작업공간의 파일과 형식을 확인해 주세요.');
     rememberVersion(id, snapshot, '복원 직전');
-    if (conflict) rememberVersion(id, conflict.snapshot, '충돌 상대본');
-    const base = conflict ?? { snapshot: saved && JSON.parse(saved), revision };
-    const compare = imported && id && base.revision > 0 && base.snapshot && JSON.stringify(base.snapshot) !== JSON.stringify(next);
+    // A JSON file has no trusted base revision. An insert-only request either
+    // creates a first workspace or returns the latest cloud copy for comparison.
     draft.clear();
-    onOpen({ snapshot: next, revision: compare ? 0 : base.revision, pending: true, conflict: compare ? base : null });
+    onOpen({ snapshot: next, revision: imported && id ? 0 : revision, pending: true });
   }
 
   function resolve(useSaved) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
+import ExecutionNotice from './ExecutionNotice';
 import MusicPlayer from './MusicPlayer';
 import CodeEvaluation from './CodeEvaluation';
 import { compileTimeoutMs, executionNotice, providerTimeoutMs } from '../../lib/execution';
@@ -20,23 +21,6 @@ const statusLabels = {
   preparing: '준비 중…',
   running: '실행 중…',
 };
-
-function ExecutionNotice({ environment, status, errorKind, message, limits }) {
-  const remote = environment === 'remote';
-  const unavailable = errorKind === 'network' || errorKind === 'provider';
-  const indexError = !remote && errorKind === 'runtime' && /^IndexError: list index out of range/m.test(message);
-  return (
-    <div>
-      <small>{remote ? '원격 실행' : '브라우저 Python'} · {limits.timeMs / 1000}초{remote && ' 요청'}
-        {' · 메모리 미확인 · 출력 '}{limits.outputBytes ? `${limits.outputBytes / 1024} KiB` : '미확인'}</small>
-      {indexError && <p>리스트 범위를 벗어났어요. 길이가 3인 리스트의 인덱스는 0~2입니다.
-        오류가 난 줄의 반복 범위와 입력 개수를 확인해 보세요.</p>}
-      {status !== 'finished' && message && (remote || errorKind !== 'runtime') && <p>{message}</p>}
-      {unavailable && <p>연결을 확인한 뒤 실행 버튼을 다시 눌러 주세요.
-        {remote && ' Python 파일은 로그인 없이 브라우저에서 실행할 수 있습니다.'}</p>}
-    </div>
-  );
-}
 
 const clockFormatter = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -94,7 +78,7 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
           </button>
           <CodeEvaluation {...evaluation} />
         </div>
-        <span role="status" data-result={resultStatus}>{statusLabel}</span>
+        {isCollapsed && <span role="status" data-result={resultStatus}>{statusLabel}</span>}
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
           <PiCopySimple />
         </button>
@@ -113,6 +97,7 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
       {!isCollapsed && (
         <div className="execution-content">
           {environment && <ExecutionNotice {...notice} />}
+          {notice.status === 'stopped' && notice.message && <p>{notice.message}</p>}
           {environment === 'remote' && (
             <details>
               <summary>원격 요청과 중지 범위</summary>
@@ -138,10 +123,8 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
           {!result && !runPhase && <p>실행 입력은 input.txt에서 읽습니다.</p>}
           {result?.version && <small>런타임 {result.version}</small>}
           {result?.exitCode != null && <small>종료 코드 {result.exitCode}</small>}
-          {result?.compilerOutput && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
-          {result?.stderr && (notice.message === result.stderr && environment === 'python'
-            ? <details><summary>오류 줄과 원문 보기</summary><pre>{result.stderr}</pre></details>
-            : <><h3>표준 오류</h3><pre>{result.stderr}</pre></>)}
+          {result?.compilerOutput && result.compilerOutput !== notice.message && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
+          {result?.stderr && result.stderr !== notice.message && <><h3>표준 오류</h3><pre>{result.stderr}</pre></>}
           {result?.comparison ? (
             <div className="execution-comparison">
               <h3>예제 {result.comparison.number} · {result.comparison.matches ? '출력 일치' : '출력 불일치'}</h3>

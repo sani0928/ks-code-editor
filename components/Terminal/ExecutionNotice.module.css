@@ -28,6 +28,10 @@
   --execution-status-accent: var(--color-output-error, #c44c43);
 }
 
+.notice[data-status='stopped'] {
+  --execution-status-accent: var(--color-text-primary, #ccc);
+}
+
 .heading,
 .limits {
   display: flex;

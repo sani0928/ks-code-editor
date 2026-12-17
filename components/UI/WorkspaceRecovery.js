@@ -3,16 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { listVersions } from '../../lib/workspaceRecovery';
 import WorkspaceFileImport from './WorkspaceFileImport';
+import SaveStatusNotice from './SaveStatusNotice';
 import styles from './WorkspaceRecovery.module.css';
-
-// Standalone implementation until the shared SaveStatusNotice is integrated.
-function SaveStatusNotice({ state, scope, onRetry, onResolve }) {
-  if (state === 'failed') return <button type="button" onClick={onRetry}>저장 실패 · 다시 저장</button>;
-  if (state === 'conflict') return <button type="button" onClick={onResolve}>충돌 · 작업 선택</button>;
-  if (state === 'saving') return <span>저장 중</span>;
-  if (state === 'saved') return <span>{scope === 'cloud' ? '클라우드에 저장됨' : '이 브라우저에 저장됨'}</span>;
-  return null;
-}
 
 function Preview({ label, snapshot, file }) {
   const problem = snapshot.problem;
@@ -32,7 +24,8 @@ function Comparison({ current, other, label }) {
   if (current.problem || other.problem) files.push('problem');
   const changed = name => name === 'problem' ? current.problem?.previewHtml !== other.problem?.previewHtml
     : current.files[name] !== other.files[name];
-  const file = files.includes(chosen) ? chosen : files.find(changed) ?? files[0];
+  const code = files.find(name => !['input.txt', 'style.css', 'problem'].includes(name) && changed(name));
+  const file = files.includes(chosen) ? chosen : code ?? files.find(changed) ?? files[0];
   return <>
     <label>비교 파일 <select value={file} onChange={event => setChosen(event.target.value)}>
       {files.map(name => <option key={name} value={name}>
@@ -66,7 +59,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
   function open(name) {
     setError('');
     setIndex(0);
-    setVersions(listVersions(memberId));
+    setVersions(name === '저장 이력' ? listVersions(memberId) : []);
     setPanel(name);
   }
 
@@ -80,9 +73,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
   }
 
   return <div className="workspace-notices workspace-cloud">
-    <span role="status">
-      <SaveStatusNotice state={state} scope={scope} onRetry={retry} onResolve={() => open('충돌 해결')} />
-    </span>
+    <SaveStatusNotice state={state} scope={scope} onRetry={retry} onResolve={() => open('충돌 해결')} />
     {state === 'idle' && memberId && <>
       <span>이 계정의 첫 작업공간입니다.</span>
       <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
@@ -120,7 +111,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
         </details>)}
       </>}
       {!archive && !comparing && <>
-        <p>이 브라우저에서 최근 20개 버전과 저장 대기 중인 초안을 볼 수 있어요. 복원하면 직전 작업도 보관합니다.</p>
+        <p>이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.</p>
         {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
           <select aria-label="저장 버전" value={index} onChange={event => setIndex(Number(event.target.value))}>
             {versions.map((entry, i) => <option key={entry.key} value={i}>

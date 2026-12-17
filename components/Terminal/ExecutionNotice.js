@@ -75,7 +75,7 @@ export default function ExecutionNotice({ environment, status, errorKind, messag
         <span role="status" aria-atomic="true">{statusLabel}</span>
       </div>
       <dl className={styles.limits} aria-label="실행 한도">
-        <div><dt>시간</dt><dd>{formatTime(limits?.timeMs)}</dd></div>
+        <div><dt>시간</dt><dd>{formatTime(limits?.timeMs)}</dd>{isRemote && <dd>요청 기준</dd>}</div>
         <div><dt>메모리</dt><dd>{formatBytes(limits?.memoryBytes)}</dd></div>
         <div><dt>출력</dt><dd>{formatBytes(limits?.outputBytes)}</dd></div>
       </dl>
