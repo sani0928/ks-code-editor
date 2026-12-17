@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
+import ExecutionNotice from './ExecutionNotice';
 import MusicPlayer from './MusicPlayer';
 import CodeEvaluation from './CodeEvaluation';
+import { compileTimeoutMs, executionNotice, providerTimeoutMs } from '../../lib/execution';
 
 const statusLabels = {
   success: '실행 완료',
@@ -11,14 +13,20 @@ const statusLabels = {
   runtime_error: '실행 오류',
   timeout: '시간 초과',
   service_error: '실행 환경 오류',
-  cancelled: '실행 중지됨',
+  cancelled: '중단됨',
+  memory: '메모리 부족',
+  output: '출력 초과',
+  network: '연결 오류',
+  provider: '서비스 오류',
+  preparing: '준비 중…',
+  running: '실행 중…',
 };
 
 const clockFormatter = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 
-export default function OutputPanel({ result, runPhase, runUnavailableReason, onRunCode, onStopCode,
+export default function OutputPanel({ result, environment, runPhase, runUnavailableReason, onRunCode, onStopCode,
   onCollapseChange, samples, onApplySample, onAskHint, evaluation }) {
   const [currentTime, setCurrentTime] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -26,8 +34,9 @@ export default function OutputPanel({ result, runPhase, runUnavailableReason, on
   const [sampleStatus, setSampleStatus] = useState('');
   const canCopy = Boolean(result?.stdout || result?.stderr || result?.compilerOutput);
   const runDisabled = !runPhase && Boolean(runUnavailableReason);
-  const statusLabel = runPhase || statusLabels[result?.status];
+  const statusLabel = statusLabels[runPhase] || statusLabels[result?.errorKind] || statusLabels[result?.status];
   const resultStatus = runPhase ? 'idle' : result?.status;
+  const notice = executionNotice(environment, runPhase, result);
 
   useEffect(() => {
     const updateTime = () => setCurrentTime(clockFormatter.format(new Date()));
@@ -69,7 +78,7 @@ export default function OutputPanel({ result, runPhase, runUnavailableReason, on
           </button>
           <CodeEvaluation {...evaluation} />
         </div>
-        <span role="status" data-result={resultStatus}>{statusLabel}</span>
+        {isCollapsed && <span role="status" data-result={resultStatus}>{statusLabel}</span>}
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
           <PiCopySimple />
         </button>
@@ -87,6 +96,16 @@ export default function OutputPanel({ result, runPhase, runUnavailableReason, on
       </div>
       {!isCollapsed && (
         <div className="execution-content">
+          {environment && <ExecutionNotice {...notice} />}
+          {notice.status === 'stopped' && notice.message && <p>{notice.message}</p>}
+          {environment === 'remote' && (
+            <details>
+              <summary>원격 요청과 중지 범위</summary>
+              컴파일 {compileTimeoutMs / 1000}초, 실행 {notice.limits.timeMs / 1000}초를 요청합니다.
+              실제 적용은 제공자에 따라 다릅니다. 서버는 응답을 최대 {providerTimeoutMs / 1000}초 동안 기다리고
+              1 MiB까지만 받습니다. 요청을 중단해도 원격 작업은 계속될 수 있습니다.
+            </details>
+          )}
           {samples?.length > 0 && (
             <div className="execution-samples">
               {samples.map((sample, index) => (
@@ -102,11 +121,10 @@ export default function OutputPanel({ result, runPhase, runUnavailableReason, on
           )}
           {copyStatus && <p role="status">{copyStatus}</p>}
           {!result && !runPhase && <p>실행 입력은 input.txt에서 읽습니다.</p>}
-          {result?.message && <p>{result.message}</p>}
           {result?.version && <small>런타임 {result.version}</small>}
           {result?.exitCode != null && <small>종료 코드 {result.exitCode}</small>}
-          {result?.compilerOutput && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
-          {result?.stderr && <><h3>표준 오류</h3><pre>{result.stderr}</pre></>}
+          {result?.compilerOutput && result.compilerOutput !== notice.message && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
+          {result?.stderr && result.stderr !== notice.message && <><h3>표준 오류</h3><pre>{result.stderr}</pre></>}
           {result?.comparison ? (
             <div className="execution-comparison">
               <h3>예제 {result.comparison.number} · {result.comparison.matches ? '출력 일치' : '출력 불일치'}</h3>

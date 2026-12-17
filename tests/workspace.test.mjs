@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import { compareExample } from '../lib/exampleComparison.js';
 import { getBojProblem } from '../lib/solvedAc.js';
 import { getProblemPreviewFilename, getProfilePreviewFilename, getSortedFileList } from '../lib/fileManager.js';
-import { captureWorkspace, normalizeWorkspace, parseWorkspaceBackup, workspaceMaxBytes } from '../lib/workspaceSnapshot.js';
-import { adminTabId, openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
+import {
+  captureWorkspace, firstWorkspaceFile, normalizeWorkspace, parseWorkspaceBackup, workspaceBackup, workspaceMaxBytes,
+} from '../lib/workspaceSnapshot.js';
+import { adminTabId, closeEditorTab, openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
 
 test('workspace captures edited problem source and restores tabs without persisting profile HTML', () => {
   const files = {
@@ -97,6 +99,37 @@ test('workspaces restored from older saves keep one copy of each tab', () => {
   assert.deepEqual(workspace.groups.map(group => group.tabs), [['README.md'], ['옜다추천.ai']]);
   assert.equal(workspace.groups[0].activeTab, 'README.md');
   assert.equal(workspace.activeGroupId, 1);
+});
+
+test('closing the last tab at 199 or 200 files uses the same real file as initial hydration', () => {
+  for (const count of [199, 200]) {
+    const files = Object.fromEntries(Array.from({ length: count }, (_, i) => [i + '.py', String(i)]));
+    const initial = normalizeWorkspace({ files });
+    const first = firstWorkspaceFile(initial.files);
+    assert.equal(first, '0.py');
+    const closed = closeEditorTab(initial, first, 0, first);
+    assert.deepEqual(closed.groups[0].tabs, [first]);
+    assert.equal(closed.groups[0].activeTab, first);
+    const edited = { ...files, [first]: 'print(777)', '1.py': 'print(123)' };
+    const layout = openEditorTab(closed, '1.py');
+    const saved = captureWorkspace({ ...initial, ...layout, files: edited, currentFile: '1.py', openTabs: layout.groups[0].tabs });
+    assert.deepEqual(normalizeWorkspace(JSON.parse(JSON.stringify(saved))).files, edited);
+    assert.equal(Object.keys(saved.files).length, count);
+    assert.ok(!Object.hasOwn(saved.files, '파이쑝.py'));
+  }
+  assert.equal(firstWorkspaceFile({ '0.py': '', '파이쑝.py': '' }), '파이쑝.py');
+  assert.equal(firstWorkspaceFile({ 'input.txt': '', '1.py': '' }), '1.py');
+  assert.equal(firstWorkspaceFile({ 'input.txt': '' }), 'input.txt');
+});
+
+test('an invalid 201-file capture retains all user files for export without profile HTML', () => {
+  const files = Object.fromEntries(Array.from({ length: 201 }, (_, i) => [i + '.py', 'edited ' + i]));
+  const workspace = { files: { ...files, 'owner.html': 'profile' }, profileFilename: 'owner.html',
+    currentFile: '200.py', groups: [{ id: 0, tabs: ['200.py'] }], openTabs: ['200.py'], activeGroupId: 0 };
+  assert.equal(captureWorkspace(workspace), null);
+  const backup = JSON.parse(JSON.stringify(workspaceBackup(workspace)));
+  assert.deepEqual(backup.files, files);
+  assert.ok(parseWorkspaceBackup(JSON.stringify(backup), '42').error);
 });
 
 test('example comparison preserves significant whitespace and checks matched input only', () => {

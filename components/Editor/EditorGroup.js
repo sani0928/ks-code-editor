@@ -291,6 +291,7 @@ export default function EditorGroup({
           </div>
         ) : (
           group.tabs.map((filename) => {
+            if (filename !== adminTabId && !Object.hasOwn(files, filename)) return null;
             const isActive = activeFile === filename;
             const fileLanguage = getLanguageFromFile(filename);
             const fileIsProfileHtml = filename === profileFilename;
