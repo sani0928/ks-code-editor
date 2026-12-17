@@ -24,14 +24,18 @@ function useBrowserStorage(t) {
 
 test('recommendation conversations restore cards for the same account and can be cleared', t => {
   useBrowserStorage(t);
-  const card = { id: '1000', title: 'A+B', tier: 'Bronze V', reason: '수학', status: 'tried' };
+  const card = { id: '1000', title: 'A+B', tier: 'Bronze V', reason: '수학', status: 'tried', group: '쉬움' };
+  const search = { min: 1, max: 11, number: 3, status: 'unsolved', tags: ['math'], tagMatch: 'all',
+    page: 2, reference: null, skipped: ['1002'] };
   saveRecommendationMessages('1', [
     ...Array.from({ length: 41 }, (_, index) => ({ role: 'user', text: `질문 ${index}` })),
-    { role: 'assistant', text: '추천입니다.', problems: [card] },
+    { role: 'assistant', text: '추천입니다.', problems: [card], search, seen: ['999', 'bad'] },
   ]);
   const restored = loadRecommendationMessages('1');
   assert.equal(restored.length, 40);
   assert.deepEqual(restored.at(-1).problems, [card]);
+  assert.deepEqual(restored.at(-1).search, search);
+  assert.deepEqual(restored.at(-1).seen, ['999']);
   assert.deepEqual(loadRecommendationMessages('2'), []);
   saveRecommendationMessages('1', []);
   assert.deepEqual(loadRecommendationMessages('1'), []);

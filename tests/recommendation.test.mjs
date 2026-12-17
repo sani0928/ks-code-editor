@@ -6,7 +6,8 @@ import { GET as startOAuth } from '../app/api/auth/solved-ac/route.js';
 import { GET as completeOAuth } from '../app/api/auth/solved-ac/callback/route.js';
 import { POST as recommend } from '../app/api/recommendation/route.js';
 import { getAuthConfig } from '../lib/memberAuth.js';
-import { findRecommendations, recommendationPlan } from '../lib/problemRecommendations.js';
+import { findRecommendations, practiceTags, recentSolves, recommendationContext, recommendationPlan } from '../lib/problemRecommendations.js';
+import { continueSearch } from '../lib/recommendationSearch.js';
 import { saveSolvesGrant } from '../lib/solvesGrant.js';
 
 const origin = 'https://editor.example';
@@ -140,6 +141,7 @@ test('recommendations require a valid solves grant and honor the solved-problem 
   configure(t);
   let grant;
   let revoked = false;
+  let detailRevoked = false;
   let detailUnavailable = false;
   let reserved = 0;
   const usageEntries = [];
@@ -179,6 +181,8 @@ test('recommendations require a valid solves grant and honor the solved-problem 
         return Response.json({ id: 5, handle: 'member' });
       case '/api/v4/users/member':
         return Response.json({ id: 5, tier: 15, tagRatings: [{ key: 'dp', rating: 70, solvedCount: 4 }] });
+      case '/api/v4/users/member/activity/feed':
+        return Response.json({ events: [] });
       case '/api/v4/tags':
         return Response.json({ tags: [
           { key: 'dp', names: { ko: '다이나믹 프로그래밍' }, isMeta: false }, { key: 'bfs' }, { key: 'dfs' },
@@ -194,6 +198,7 @@ test('recommendations require a valid solves grant and honor the solved-problem 
       case '/api/v4/problems/1000':
       case '/api/v4/problems/1001': {
         assert.equal(options.headers.Authorization, 'Bearer access');
+        if (detailRevoked) return new Response(null, { status: 403 });
         if (detailUnavailable) return new Response(null, { status: 503 });
         const id = endpoint.pathname.split('/').at(-1);
         return Response.json({ ...item(id), userStatus: id === '1000' ? 'solved' : 'tried' });
@@ -259,6 +264,14 @@ test('recommendations require a valid solves grant and honor the solved-problem 
   assert.equal(reserved, 4);
   assert.equal(languageModel.mock.callCount(), 4);
   assert.equal(usageEntries.length, 4);
+
+  revoked = false;
+  detailRevoked = true;
+  await saveSolvesGrant(member.solved_ac_id, getAuthConfig(), { access_token: 'access', scope: 'solves', expires_in: 3600 });
+  const expired = await ask();
+  assert.equal(expired.status, 403);
+  assert.equal((await expired.json()).code, 'SOLVES_REQUIRED');
+  assert.equal(grant, undefined);
 });
 
 test('recommendations find unsolved candidates beyond the former per-page cutoff', async t => {
@@ -322,6 +335,7 @@ test('recommendations unite alternative tags, exclude previous cards, and use th
     if (endpoint.pathname.endsWith('/users/member')) return Response.json({ id: 5, tier: 15, rating: 1427 });
     if (endpoint.pathname.endsWith('/tags')) return Response.json({ tags: [{ key: 'dfs' }, { key: 'bfs' }] });
     if (endpoint.pathname.endsWith('/me/tag-progress')) return Response.json({ items: [] });
+    if (endpoint.pathname.endsWith('/activity/feed')) return Response.json({ events: [] });
     const q = endpoint.searchParams.get('q');
     lookup.push(q);
     return Response.json({ problems: q.endsWith('#bfs') ? [problem('2000', 'bfs'), problem('2001', 'bfs')]
@@ -332,18 +346,150 @@ test('recommendations unite alternative tags, exclude previous cards, and use th
       ? { action: 'profile', profileMetric: 'rating' }
       : { action: 'search', tags: ['bfs', 'dfs'], tagMatch: 'all', count: 3, omit: ['9999'] }),
   }));
-  const ask = async (question, history) => (await recommend(new Request(origin + '/api/recommendation', {
-    method: 'POST', headers: { origin, cookie: sessionCookie }, body: JSON.stringify({ question, history, excludeSolved: false }),
+  const ask = async (question, history, options = {}) => (await recommend(new Request(origin + '/api/recommendation', {
+    method: 'POST', headers: { origin, cookie: sessionCookie }, body: JSON.stringify({ question, history, excludeSolved: false, ...options }),
   }))).json();
 
   const result = await ask('방금 추천한 것은 빼고 BFS 또는 DFS, 골드 V 이하로 추천해줘',
     [{ role: 'assistant', text: '추천', problemIds: ['2000'] }]);
   assert.deepEqual(lookup, ['*b5..g5 #bfs', '*b5..g5 #dfs']);
   assert.deepEqual(result.problems.map(card => [card.id, card.reason]), [
-    ['2001', '알고리즘 · bfs'], ['2002', '알고리즘 · dfs'],
+    ['2001', 'bfs · 낮은 난이도로 복습해요.'], ['2002', 'dfs · 낮은 난이도로 복습해요.'],
   ]);
   assert.match(result.text, /제외했어요.*2개/);
+  const relaxed = await ask('상한 한 단계 높이기', [{ role: 'assistant', problemIds: ['2001', '2002'] },
+    ...Array.from({ length: 10 }, () => ({ role: 'user', text: '질문' }))],
+  { change: 'higher', search: result.search, seen: ['2000'] });
+  assert.deepEqual(lookup.slice(-2), ['*b5..g4 #bfs', '*b5..g4 #dfs']);
+  assert.deepEqual(relaxed.problems.map(card => card.id), ['2003']);
+  assert.equal(relaxed.problems[0].tier, 'Gold IV');
+  assert.deepEqual(relaxed.search.tags, ['bfs', 'dfs']);
+  assert.equal(relaxed.search.status, 'any');
+  assert.equal(model.mock.callCount(), 1);
   const rating = await ask('내 레이팅 숫자가 궁금해');
   assert.equal(rating.text, '현재 solved.ac 레이팅은 1,427입니다.');
   assert.equal(model.mock.callCount(), 2);
+});
+
+const testCatalog = new Map([['bfs', '너비 우선 탐색'], ['dp', '다이나믹 프로그래밍'], ['dfs', '깊이 우선 탐색']]);
+const access = { token: 'fixture', handle: 'member' };
+const searchPlan = { min: 8, max: 11, tags: [], tagMatch: 'all', status: 'unsolved', number: 3, omit: [] };
+function candidate(id, level, keys, userStatus = null) {
+  return { judgeIds: [{ ojId: 'boj', problemId: String(id) }], level, userStatus,
+    titles: [{ language: 'ko', title: '후보 ' + id }], tags: keys.map(key => ({ key })) };
+}
+
+test('explicit ranges and selective relaxation preserve all untouched filters', () => {
+  const plan = recommendationPlan({ action: 'search', tags: ['bfs'], tagMatch: 'any', status: 'tried', count: 4, reference: '1000' },
+    [], testCatalog, 0, { question: '실버 III ~ 골드 V 사이 BFS와 DP 모두 포함', previous: ['1111', '1112'] });
+  assert.deepEqual([plan.min, plan.max, plan.tagMatch, plan.omit], [8, 11, 'all', ['1111', '1112']]);
+  const search = { ...plan, page: 4, skipped: ['1020'] };
+  for (const [change, min, max, tagMatch, tags] of [
+    ['lower', 7, 11, 'all', ['bfs', 'dp']], ['higher', 8, 12, 'all', ['bfs', 'dp']],
+    ['either', 8, 11, 'any', ['bfs', 'dp']], ['untagged', 8, 11, 'all', []],
+  ]) {
+    const next = continueSearch(search, change, []);
+    assert.deepEqual([next.min, next.max, next.tagMatch, next.tags], [min, max, tagMatch, tags]);
+    assert.deepEqual([next.status, next.number, next.page, next.skipped, next.reference], ['tried', 4, 1, [], '1000']);
+  }
+  assert.equal(continueSearch({ ...search, tags: ['dp #bfs'] }, 'more', []), null);
+  assert.equal(continueSearch({ ...search, page: 0 }, 'more', []), null);
+  assert.equal(continueSearch(search, 'unknown', []), null);
+  assert.equal(recommendationPlan({ action: 'search', tags: ['bfs', 'missing'] }, [], testCatalog, 0).action, 'clarify');
+});
+
+test('recent BOJ solves, trustworthy attempt counts and verified details determine cards', async t => {
+  configure(t);
+  const problems = [candidate(1, 9, ['bfs']), candidate(2, 9, ['bfs']), candidate(3, 10, ['dp'], 'partial'),
+    candidate(4, 11, ['dfs']), candidate(5, 10, ['dp']), candidate(6, 10, ['dp']), candidate(7, 10, ['dp'])];
+  const details = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/activity/feed')) return Response.json({ events: [
+      { type: 'solved', problem: candidate(1, 10, ['bfs']) }, { type: 'tried', problem: problems[1] },
+      { type: 'solved', problem: candidate(1, 15, ['dp']) },
+    ] });
+    if (path.endsWith('/problems')) return Response.json({ problems: [...problems, problems[1]] });
+    const id = Number(path.split('/').at(-1));
+    details.push(id);
+    if (id === 5) return Response.json(candidate(5, 18, ['dp']));
+    if (id === 6) return Response.json(candidate(6, 10, ['dp'], 'solved'));
+    return Response.json(problems[id - 1]);
+  });
+  const recent = await recentSolves('member', AbortSignal.timeout(1000));
+  const stats = [{ key: 'dfs', tried: 2, solved: 1 }, { key: 'dp', tried: 15, solved: 3 }, { key: 'bfs', tried: 5, solved: 2 }];
+  assert.deepEqual(practiceTags(stats, testCatalog).map(item => item.key), ['dp', 'bfs', 'dfs']);
+  const context = recommendationContext(0, recent, stats, testCatalog);
+  assert.equal(context.baseline, 10);
+  assert.match(context.basis, /최근 해결/);
+  const result = await findRecommendations({ ...searchPlan, omit: ['7'] }, testCatalog, access, AbortSignal.timeout(1000), context);
+  assert.deepEqual(result.problems.map(card => [card.id, card.group, card.status]),
+    [['2', '쉬움', null], ['3', '적정', 'partial'], ['4', '도전', null]]);
+  assert.match(result.problems[0].reason, /최근 푼 1번.*너비 우선 탐색/);
+  assert.match(result.problems[1].reason, /다이나믹 프로그래밍.*15문제.*3문제/);
+  assert.match(result.problems[2].reason, /깊이 우선 탐색.*연습량이 적은/);
+  assert.deepEqual(details.sort(), [2, 3, 4, 5, 6]);
+  assert.equal(recommendationContext(0, null, [], testCatalog).baseline, 5);
+  assert.match(recommendationContext(0, null, [], testCatalog).basis, /티어 미확인/);
+});
+
+test('resume within a page after 36 checks, then reuse remaining candidates and advance without duplicates', async t => {
+  configure(t);
+  const items = Array.from({ length: 43 }, (_, i) => candidate(i + 1, 10, ['bfs', 'dp'], i < 36 ? 'solved' : 'tried'));
+  const pages = [];
+  const checks = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    const endpoint = new URL(url);
+    if (endpoint.pathname.endsWith('/problems')) {
+      const page = Number(endpoint.searchParams.get('page'));
+      pages.push(page);
+      assert.equal(endpoint.searchParams.get('q'), '*s3..g5 #bfs #dp t@member -@member');
+      return Response.json({ pageSize: 40, total: items.length, problems: items.slice((page - 1) * 40, page * 40) });
+    }
+    const id = Number(endpoint.pathname.split('/').at(-1));
+    checks.push(id);
+    return Response.json(items[id - 1]);
+  });
+  const seen = [];
+  let plan = { ...searchPlan, tags: ['bfs', 'dp'], status: 'tried' };
+  for (const expected of [[], ['37', '38', '39'], ['40', '41', '42'], ['43']]) {
+    const result = await findRecommendations({ ...plan, omit: seen }, testCatalog, access, AbortSignal.timeout(1000));
+    assert.deepEqual(result.problems.map(card => card.id), expected);
+    seen.push(...expected);
+    plan = continueSearch(result.search, 'more', []);
+  }
+  assert.equal(plan, null);
+  assert.deepEqual(pages, [1, 1, 1, 2, 2]);
+  assert.equal(checks.filter(id => id <= 36).length, 36);
+});
+
+test('AND checks detail tags, OR deduplicates across queries, page cap yields a usable cursor', async t => {
+  configure(t);
+  const queries = [];
+  let failure = false;
+  t.mock.method(globalThis, 'fetch', async url => {
+    const endpoint = new URL(url);
+    if (failure) return new Response(null, { status: 503 });
+    if (endpoint.pathname.endsWith('/problems')) {
+      const page = Number(endpoint.searchParams.get('page'));
+      queries.push(endpoint.searchParams.get('q'));
+      return Response.json({ pageSize: 1, total: 4, problems: [candidate(page, 9, ['dp', 'bfs'])] });
+    }
+    const id = endpoint.pathname.split('/').at(-1);
+    return Response.json(candidate(id, 9, id === '4' ? ['dp', 'bfs'] : ['dp'], 'tried'));
+  });
+  const run = plan => findRecommendations({ omit: [], ...plan }, testCatalog, access, AbortSignal.timeout(1000));
+  const result = await run({ ...searchPlan, tags: ['dp', 'bfs'] });
+  assert.deepEqual(result.problems, []);
+  assert.match(result.scope, /1–3페이지/);
+  assert.equal(result.search.page, 4);
+  const more = await run(continueSearch(result.search, 'more', []));
+  assert.deepEqual(more.problems.map(item => item.id), ['4']);
+  const either = await run(continueSearch(more.search, 'either', []));
+  assert.deepEqual(either.problems.map(item => item.id), ['1', '2', '3']);
+  assert.ok(either.problems.every(item => !item.reason.includes('너비 우선 탐색')));
+  assert.deepEqual(queries.slice(-2), ['*s3..g5 #dp -@member', '*s3..g5 #bfs -@member']);
+  failure = true;
+  assert.equal(await recentSolves('member', AbortSignal.timeout(1000)), null);
+  await assert.rejects(run(searchPlan), /search failed/);
 });
