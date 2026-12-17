@@ -449,9 +449,14 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setMobileView("code");
   }
 
+  function openMobileOutput() {
+    if (isTerminalCollapsed) handleTerminalCollapse(false);
+    setMobileView("output");
+  }
+
   function runMobileCode() {
     if (runPhase) return runner.stop();
-    setMobileView("output");
+    openMobileOutput();
     runner.runSingle(files["input.txt"] ?? "");
   }
 
@@ -511,7 +516,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       <nav className="workspace-mobile-nav" aria-label="작업공간">
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
         <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !adminActive && !chatActive && !recommendationActive}>코드</button>
-        <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
+        <button type="button" onClick={openMobileOutput} aria-pressed={mobileView === "output"}>실행 결과</button>
         <button type="button" onClick={() => openMobileAssistant("옜다정답.ai")}
           aria-pressed={mobileView === "code" && !adminActive && chatActive}>힌트</button>
         <button type="button" onClick={() => openMobileAssistant("옜다추천.ai")}
