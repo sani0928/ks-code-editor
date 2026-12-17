@@ -1,0 +1,110 @@
+.results {
+  --muted: color-mix(in srgb, var(--color-text-primary) 72%, var(--color-text-secondary));
+  --focus: color-mix(in srgb, var(--color-border-focus, #007acc) 70%, var(--color-text-primary));
+  container-type: inline-size;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.scope, .notice {
+  margin-top: .4rem;
+  font-size: .82rem;
+  color: var(--muted);
+}
+
+.scope span {
+  display: block;
+  font-weight: 600;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .55rem;
+  margin-top: .75rem;
+  list-style: none;
+}
+
+.results .cards button {
+  display: flex;
+  flex-direction: column;
+  gap: .38rem;
+  padding: .75rem;
+  width: 100%;
+  height: 100%;
+  text-align: start;
+  background: var(--color-bg-sidebar);
+  font: inherit;
+  word-break: inherit;
+  overflow-wrap: inherit;
+}
+
+.meta, .actions, .actions button, .actions > div:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.meta {
+  width: 100%;
+  font-size: .8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.meta svg {
+  margin-inline-start: auto;
+  font-size: 1rem;
+}
+
+.band {
+  --accent: #108a6e;
+  padding: .1rem .45rem;
+  border-radius: .3rem;
+  background: color-mix(in srgb, var(--accent) 15%, var(--color-bg-main));
+  color: color-mix(in srgb, var(--accent) 28%, var(--color-text-primary));
+  font-weight: 700;
+}
+
+.band[data-band="적정"] { --accent: #3184e6; }
+.band[data-band="도전"] { --accent: #a66de5; }
+
+.cards strong {
+  font-size: .96rem;
+  line-height: 1.4;
+}
+
+.reason {
+  font-size: .85rem;
+  color: var(--muted);
+}
+
+.actions:not(:empty) { margin-top: .65rem; }
+.actions > div { flex-basis: 100%; }
+
+.results .actions button {
+  padding: .4rem .7rem;
+  min-height: 2.4rem;
+  font-size: .85rem;
+}
+
+.actions button[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.results button:is(:hover, [aria-expanded="true"]):enabled {
+  background: var(--color-bg-header);
+  border-color: var(--focus);
+}
+
+.results button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@container (max-width: 28rem) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .results .cards button { padding: .6rem .7rem; gap: .2rem; }
+  .results .actions button { min-height: 2.75rem; }
+}

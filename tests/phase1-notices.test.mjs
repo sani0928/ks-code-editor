@@ -12,16 +12,19 @@ const hooks = registerHooks({
     if (['./MusicPlayer', './CodeEvaluation', './WorkspaceFileImport'].includes(name)) {
       return { url: 'data:text/javascript,export default function Stub(){return null}', shortCircuit: true };
     }
-    if (['./ExecutionNotice', './SaveStatusNotice', '../../lib/execution', '../../lib/workspaceRecovery'].includes(name)) {
+    if (['./ExecutionNotice', './SaveStatusNotice', '../Editor/CompletionDialog', './CompletionSettings',
+      '../../lib/completionPreferences', '../../lib/execution', '../../lib/workspaceRecovery'].includes(name)) {
       return nextResolve(name + '.js', context);
     }
     return nextResolve(name, context);
   },
   load(url, context, nextLoad) {
-    if (/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery)\.module\.css$/.test(url)) {
+    if (/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|CompletionDialog|CompletionSettings)\.module\.css$/.test(url)) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|OutputPanel)\.js$/.test(url)) return nextLoad(url, context);
+    if (!/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|OutputPanel|CompletionDialog|CompletionSettings)\.js$/.test(url)) {
+      return nextLoad(url, context);
+    }
 
     const source = readFileSync(new URL(url), 'utf8');
     const { outputText } = ts.transpileModule(source, {
@@ -47,6 +50,8 @@ test('integrated recovery offers scoped retry and conflict resolution', () => {
     assert.ok(html.includes(label + ' · 클라우드'));
     assert.ok(html.includes('>' + button + '</button>'));
     assert.match(html, /저장 이력|문제 보관함/);
+    assert.match(html, /자동완성 설정/);
+    assert.equal(html.match(/role="switch"/g)?.length, 2);
   }
 });
 

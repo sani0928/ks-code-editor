@@ -53,6 +53,7 @@ export default function EditorGroup({
   isLoadingProblem,
   profileInfo,
   chatAvailable,
+  groupVisible = true,
   codeLanguage,
   currentCode,
   lastExecution,
@@ -334,7 +335,7 @@ export default function EditorGroup({
                     <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id}
                       problem={problemInfo} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
-                      codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={isActive} />
+                      codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={groupVisible && isActive} />
                   ) : (
                     <section className="chat-workspace chat-tutor" aria-label="옜다정답 AI">
                       <header>
@@ -357,7 +358,7 @@ export default function EditorGroup({
                 <div key={filename} {...panelProps}>
                   <RecommendationViewer key={account?.id ?? 'guest'} account={account} loginAvailable={loginAvailable} dailyUsage={dailyUsage}
                     suggestion={recommendationSuggestion} connectionResult={recommendationConnection}
-                    onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={isActive} />
+                    onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={groupVisible && isActive} />
                 </div>
               );
             } else if (fileIsProfileHtml) {

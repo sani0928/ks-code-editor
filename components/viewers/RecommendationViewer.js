@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { LuUnlink } from 'react-icons/lu';
+import { LuArrowUpRight, LuChevronDown, LuSearch, LuUnlink } from 'react-icons/lu';
+import { searchOptions } from '../../lib/recommendationSearch';
+import styles from './RecommendationViewer.module.css';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { createChatTyping } from '../../lib/chatTyping';
 import { loadRecommendationMessages, saveRecommendationMessages } from '../../lib/storage';
@@ -26,6 +28,46 @@ const results = {
   'missing-scope': { error: '풀이 기록 권한 필요', detail: 'solved.ac에서 풀이 기록 조회 권한을 허용해 주세요.' },
   'connection-failed': { error: '풀이 기록 연결 실패', detail: '로그인했습니다. 풀이 기록 연결은 다시 시도해 주세요.' },
 };
+
+const statusLabels = { tried: '시도함', partial: '부분 해결', solved: '해결함', null: '미해결' };
+
+function RecommendationCards({ message, onLoadProblem, isLoadingProblem, onSearch, disabled }) {
+  const [expanded, setExpanded] = useState(false);
+  const optionsId = useId();
+  const { problems, search, scope, basis, notice } = message;
+  const options = search ? searchOptions(search) : [];
+  return <div className={styles.results}>
+    {scope && <p className={styles.scope}>{basis && <span>{basis}</span>}{scope}</p>}
+    {problems?.length > 0 && <ul className={styles.cards} aria-label="추천 문제">
+      {problems.map(problem => <li key={problem.id}>
+        <button type="button" disabled={isLoadingProblem} onClick={() => onLoadProblem(problem.id)}>
+          <span className={styles.meta}>
+            {problem.group && <span className={styles.band} data-band={problem.group}>{problem.group}</span>}
+            {problem.tier}
+            {statusLabels[problem.status] && <span>· {statusLabels[problem.status]}</span>}
+            <LuArrowUpRight aria-hidden="true" />
+          </span>
+          <strong>{problem.id}번 · {problem.title}</strong>
+          <span className={styles.reason}>{problem.reason}</span>
+        </button>
+      </li>)}
+    </ul>}
+    {notice && <p className={styles.notice}>{notice}</p>}
+    {onSearch && search && <div className={styles.actions}>
+      {search.page > 0 && <button type="button" disabled={disabled} onClick={() => onSearch('추가 검색', search, 'more')}>
+        <LuSearch aria-hidden="true" />추가 검색
+      </button>}
+      {options.length > 0 && <button type="button" aria-expanded={expanded} aria-controls={optionsId}
+        disabled={disabled} onClick={() => setExpanded(!expanded)}>
+        조건 완화 <LuChevronDown aria-hidden="true" />
+      </button>}
+      {options.length > 0 && <div id={optionsId} role="group" aria-label="넓힐 검색 조건" hidden={!expanded}>
+        {options.map(([key, label]) => <button key={key} type="button" disabled={disabled}
+          onClick={() => onSearch(label, search, key)}>{label}</button>)}
+      </div>}
+    </div>}
+  </div>;
+}
 
 export default function RecommendationViewer({ account, loginAvailable, dailyUsage, suggestion, connectionResult,
   onLoadProblem, isLoadingProblem, isVisible }) {
@@ -63,6 +105,11 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     setDraft(suggestion.text);
   }
 
+  function clearConversation() {
+    setMessages([]);
+    saveRecommendationMessages(memberId, []);
+  }
+
   useEffect(() => {
     if (!memberId || !isVisible) return;
     const controller = new AbortController();
@@ -71,7 +118,16 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       .then(async response => {
         if (!response.ok) throw new Error();
         const data = await response.json();
-        if (!controller.signal.aborted) setConnection(data.connected ? 'connected' : 'disconnected');
+        if (controller.signal.aborted) return;
+        if (!data.connected) {
+          request.current?.abort();
+          request.current = null;
+          setPending(false);
+          setTypingAnswer('');
+          setMessages([]);
+          saveRecommendationMessages(memberId, []);
+        }
+        setConnection(data.connected ? 'connected' : 'disconnected');
       }).catch(() => {
         if (!controller.signal.aborted) setConnection('unavailable');
       });
@@ -86,11 +142,15 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
   }, [memberId]);
   useLayoutEffect(() => {
     if (isVisible && followsLatest.current && transcript.current?.clientHeight) {
-      transcript.current.scrollTop = messages.length || pending ? transcript.current.scrollHeight : 0;
+      const history = transcript.current;
+      const latest = history.lastElementChild;
+      history.scrollTop = !messages.length ? 0 : !pending && latest?.offsetHeight > history.clientHeight
+        ? history.scrollTop + latest.getBoundingClientRect().top - history.getBoundingClientRect().top
+        : history.scrollHeight;
     }
   }, [messages, pending, typingAnswer, isVisible, canRecommend]);
 
-  async function send(text) {
+  async function send(text, search, change) {
     const question = text.trim();
     if (!canRecommend || !question || request.current || connectionBusy || quotaExhausted) return;
     const controller = new AbortController();
@@ -100,9 +160,11 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     setPending(true);
     const userMessage = { role: 'user', text: question };
     setMessages([...messages, userMessage]);
-    setDraft('');
+    if (!search) setDraft('');
     const typing = createChatTyping(setTypingAnswer, controller.signal);
     try {
+      const seen = [...new Set([...(messages.at(-1)?.seen ?? []),
+        ...messages.flatMap(message => message.problems?.map(item => item.id) ?? [])])].slice(-1500);
       const history = messages.slice(-8).map(message => ({
         role: message.role,
         problemIds: message.problems?.map(item => item.id),
@@ -110,7 +172,9 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
           item => `${item.id}번 ${item.title} (${item.tier})`).join(', ')}` : message.text,
       }));
       const response = await fetch('/api/recommendation', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question, history, excludeSolved }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          question, history, seen, search, change, excludeSolved,
+        }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
       });
       const data = await response.json();
@@ -119,17 +183,21 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         if (data.code === 'DAILY_LIMIT') dailyUsage.markExhausted(data.quota);
         throw Object.assign(new Error(data.error), { code: data.code });
       }
-      const updated = [...messages, userMessage, { role: 'assistant', text: data.text, problems: data.problems, notice: data.notice }].slice(-40);
-      saveRecommendationMessages(memberId, updated);
+      const updated = [...messages, userMessage, {
+        role: 'assistant', text: data.text, problems: data.problems, notice: data.notice,
+        search: data.search, scope: data.scope, basis: data.basis, seen,
+      }].slice(-40);
       await typing.finish(data.text);
       if (controller.signal.aborted) return;
+      saveRecommendationMessages(memberId, updated);
       setMessages(updated);
     } catch (failure) {
       if (!controller.signal.aborted) {
         setMessages(current => current.slice(0, -1));
-        setDraft(current => current || question);
+        if (!search) setDraft(current => current || question);
         if (failure.code === 'SOLVES_REQUIRED') {
           connectionCheck.current?.abort();
+          clearConversation();
           setConnection('disconnected');
           setFeedback({ error: '풀이 기록 재연결 필요', detail: failure.message });
         } else if (failure.code !== 'DAILY_LIMIT') {
@@ -158,8 +226,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       if (!response.ok) throw new Error(data.error);
       connectionCheck.current?.abort();
       setConnection('disconnected');
-      setMessages([]);
-      saveRecommendationMessages(memberId, []);
+      clearConversation();
       setFeedback({
         status: '풀이 기록 연결 해제',
         detail: data.revocationPending ? 'solved.ac 설정에서 앱 권한도 해제할 수 있어요.' : undefined,
@@ -184,8 +251,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
               <LuUnlink aria-hidden="true" />
             </ConfirmChatButton>
             <NewChatButton disabled={pending || connectionBusy || (!messages.length && !draft.trim())} onConfirm={() => {
-              setMessages([]);
-              saveRecommendationMessages(memberId, []);
+              clearConversation();
               setDraft('');
               setFeedback({ status: '새 대화 시작' });
               input.current?.focus();
@@ -222,16 +288,10 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
           {canRecommend && messages.map((message, index) => <article className="chat-message" data-role={message.role} key={index}>
             {message.role === 'assistant' && <strong>옜다추천 AI</strong>}
             <div>{message.text}</div>
-            {message.problems?.length > 0 && <ul className="recommendation-cards">
-              {message.problems.map(problem => <li key={problem.id}>
-                <button type="button" disabled={isLoadingProblem} onClick={() => onLoadProblem(problem.id)}>
-                  <span>{problem.id}번 · {problem.title}</span>
-                  <small>{problem.tier}{problem.status === 'tried' ? ' · 시도함' : problem.status === 'partial' ? ' · 부분 해결' : ''}
-                    {' · '}{problem.reason}</small>
-                </button>
-              </li>)}
-            </ul>}
-            {message.notice && <small>{message.notice}</small>}
+            {message.role === 'assistant' && <RecommendationCards message={message}
+              onLoadProblem={onLoadProblem} isLoadingProblem={isLoadingProblem}
+              onSearch={index === messages.length - 1 || (pending && index === messages.length - 2) ? send : null}
+              disabled={pending || quotaExhausted || connectionBusy} />}
           </article>)}
           {canRecommend && pending && typingAnswer && (
             <article className="chat-message" data-role="assistant" aria-busy="true">

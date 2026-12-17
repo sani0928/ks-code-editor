@@ -5,6 +5,45 @@ import { ChatOpenAI } from '@langchain/openai';
 import pg from 'pg';
 import { POST as chat } from '../app/api/chatbot/route.js';
 import { readChatStream } from '../lib/chatStream.js';
+import { phase2EvaluationFixtures } from './fixtures/phase2-evaluation.mjs';
+import { exceedsStage } from '../lib/chatHintPolicy.js';
+import { selectChatExecution } from '../lib/chatHints.js';
+
+test('chat attaches only matching single or batch runs, including general questions', () => {
+  const run = { problemId: '2178', filename: 'a.py', language: 'python', code: 'print(3)', revision: 1 };
+  const single = { run, status: 'success', stdout: '3' };
+  const batch = { run, status: 'timeout', fromBatch: true };
+  const tests = phase2EvaluationFixtures[1].batchResults;
+  for (const key of Object.keys(run)) {
+    const stale = { ...single, run: { ...run, [key]: 'changed' } };
+    assert.equal(selectChatExecution(run, stale, null, tests), null);
+    assert.deepEqual(selectChatExecution(run, stale, batch, tests), { ...batch, tests });
+  }
+  assert.deepEqual(selectChatExecution(run, single, batch, tests), { ...single, tests });
+  const general = { ...run, problemId: '' };
+  assert.ok(selectChatExecution(general, { ...single, run: general }, null, []));
+  assert.equal(selectChatExecution(run, { ...single, status: 'service_error' }, null, []), null);
+});
+
+test('checks unfenced source, pseudo steps and solution names without suppressing math or example data', () => {
+  for (const text of [
+    'print(42)', '`console.log(answer)`', 'process.stdout.write("42")', 'int main() {}',
+    'System.out.println(42);', '정답은 42입니다.', '```text\nprint(input())\n```',
+  ]) {
+    assert.equal(exceedsStage(text, 4), true, text);
+    assert.equal(exceedsStage(text, 5), false, text);
+  }
+  for (const text of ['큐 ← 시작점', '큐에 시작점을 넣는다.\n앞의 칸을 꺼내 이웃을 갱신한다.', 'while queue not empty', '1. 초기화\n2. 순회']) {
+    assert.equal(exceedsStage(text, 3), true, text);
+  }
+  for (const text of ['**BFS**를 써요.', '너비 우선 탐색이 적절해요.', '큐를 활용해요.']) {
+    assert.equal(exceedsStage(text, 2), true);
+    assert.equal(exceedsStage(text, 3), false);
+  }
+  for (const text of ['예제에서 $N = 5$입니다.', '시간 복잡도는 O(N log N)', '입력: 2 3\n기대 출력: 5\n실제 출력: 4']) {
+    assert.equal(exceedsStage(text, 1), false);
+  }
+});
 
 function stream(events) {
   const bytes = new TextEncoder().encode(events);
@@ -81,10 +120,12 @@ test('chat requires an active member session and personalizes using the stored t
   const prompts = [];
   const modelRequests = [];
   const userInputs = [];
+  const history = [];
   let rejectImages = false;
   let reply = '힌트';
   t.mock.method(ChatOpenAI.prototype, 'stream', async function* (messages) {
     prompts.push(messages[0].content);
+    history.push(messages.slice(1, -1));
     modelRequests.push(this.invocationParams());
     const input = messages.at(-1).content;
     userInputs.push(input);
@@ -167,6 +208,23 @@ test('chat requires an active member session and personalizes using the stored t
   assert.deepEqual(data.problem.examples, [{ input: '1', output: '2' }]);
   assert.deepEqual(data.codeSnapshot, attachments.codeSnapshot);
   assert.deepEqual(data.runEvidence, attachments.runEvidence);
+  const batch = phase2EvaluationFixtures.find(fixture => fixture.batchResults?.some(result => result.status === 'failed'));
+  const tests = batch.batchResults;
+  await readChatStream(await ask(session, null, {
+    hintStage: 3, codeSnapshot: attachments.codeSnapshot,
+    runEvidence: { ...attachments.runEvidence, tests: [
+      { ...tests[0], stale: true, input: '이전 코드' },
+      { ...tests[0], verified: false, expected: '미확인', status: 'unverified' },
+      ...tests, ...tests.filter(item => item.status === 'passed'),
+    ] },
+  }), () => {});
+  const attached = JSON.parse(userInputs.at(-1).split('\n')[1]).runEvidence;
+  assert.equal(attached.tests.length, 4);
+  assert.equal(attached.testsTruncated, true);
+  assert.equal(attached.tests.find(test => !test.verified).expected, null);
+  assert.equal(attached.tests[0].status, 'failed');
+  assert.equal(attached.tests[0].actual, tests.find(item => item.status === 'failed').actual);
+  assert.doesNotMatch(JSON.stringify(attached), /이전 코드|미확인/);
   await readChatStream(await ask(session, null, { purpose: 'review' }), () => {});
   assert.match(prompts.at(-1), /다음 힌트:/);
   await readChatStream(await ask(session, null, { purpose: 'understand', ...attachments }), () => {});
@@ -179,7 +237,8 @@ test('chat requires an active member session and personalizes using the stored t
   const guarded = await readChatStream(await ask(session, null, { hideAnswer: true }), value => items.push(value));
   assert.match(guarded, /제출용 코드는 숨겼어요/);
   assert.doesNotMatch(items.join(' '), /print\(/);
-  assert.match(await readChatStream(await ask(session, null, { hideAnswer: false }), () => {}), /print\(input\(\)\)/);
+  assert.doesNotMatch(await readChatStream(await ask(session, null, { hideAnswer: false }), () => {}), /print\(/);
+  assert.match(await readChatStream(await ask(session, null, { hintStage: 5, hideAnswer: false }), () => {}), /print\(input\(\)\)/);
   reply = marker + 'text\n1 -2\n' + marker;
   assert.equal(await readChatStream(await ask(session, null, { purpose: 'counterexample' }), () => {}), reply);
   let modelAttempts = 0;
@@ -191,4 +250,43 @@ test('chat requires an active member session and personalizes using the stored t
   assert.equal(modelAttempts, 2);
   assert.match(counterexample, /1 -2/);
   assert.doesNotMatch(counterexample, /-3 2/);
+
+  const grid = { id: '2178', title: '미로 탐색', description: '상하좌우로 이동할 때 도착점까지 최소 칸 수를 구한다.' };
+  const answers = [
+    '시작 칸과 도착 칸도 칸 수에 포함해요.',
+    '가까운 칸부터 거리별로 살펴보세요.',
+    'BFS는 큐를 사용해 같은 거리를 먼저 탐색해요.',
+    '```pseudo\n큐 ← 시작점\n큐가 빌 때까지 반복:\n  앞 칸을 꺼내 이웃의 거리를 갱신\n```',
+    '```python\nfrom collections import deque\nprint(distance[-1][-1])\n```',
+  ];
+  for (const [index, name] of ['문제 이해', '풀이 방향', '알고리즘', '의사코드', '정답'].entries()) {
+    const hintStage = index + 1;
+    reply = [answers[index].slice(0, 2), answers[index].slice(2)];
+    const updates = [];
+    assert.equal(await readChatStream(await ask(session, grid, {
+      hintStage, hideAnswer: hintStage !== 5,
+    }), text => updates.push(text)), answers[index]);
+    assert.ok(prompts.at(-1).includes(`${hintStage}단계 · ${name}`));
+    assert.equal(updates.length, hintStage === 5 ? 2 : 1);
+    for (const leak of answers.slice(index + 1)) {
+      reply = [leak.slice(0, 1), leak.slice(1)];
+      const deltas = [];
+      await readChatStream(await ask(session, grid, { hintStage, hideAnswer: false }), text => deltas.push(text));
+      assert.equal(deltas.length, 1);
+      assert.match(deltas[0], /숨겼어요/);
+    }
+  }
+  for (const hintStage of [0, 1.5, '5', 5, 6]) {
+    assert.equal((await ask(session, grid, { hintStage })).status, 400);
+  }
+  reply = '조건을 읽어 보세요.';
+  const safe = { role: 'user', content: '목표가 뭔가요?' };
+  await readChatStream(await ask(session, grid, {
+    hintStage: 2,
+    messages: [{ ...safe, hintStage: 1 }, { role: 'assistant', content: '예전 풀이' },
+      { role: 'assistant', content: '중지됨', hintStage: 2, interrupted: true },
+      { role: 'user', content: 'BFS 질문', hintStage: 3 }, { role: 'assistant', content: answers[4], hintStage: 5 },
+      { role: 'user', content: '조건만 설명해 줘.' }],
+  }), () => {});
+  assert.deepEqual(history.at(-1), [safe]);
 });

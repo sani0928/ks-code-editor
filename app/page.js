@@ -21,6 +21,7 @@ import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { useCodeExecution } from "../hooks/useCodeExecution";
 import { addTestCase, customCase, problemCases, removeTestCase } from "../lib/testCases";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
+import { selectChatExecution } from "../lib/chatHints";
 import { captureWorkspace, firstWorkspaceFile, normalizeWorkspace, switchSolution, workspaceBackup } from "../lib/workspaceSnapshot";
 import { adminTabId, adminTabLabel, closeEditorTab, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { runnableLanguages } from "../lib/codeRunner";
@@ -1167,9 +1168,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   isLoadingProblem={isLoadingProblem}
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
+                  groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
-                  currentCode={{ filename: lastCodeFile, code: files[lastCodeFile] }}
-                  lastExecution={execution?.run?.problemId === String(problemInfo?.problemId ?? "") ? execution : null}
+                  currentCode={target}
+                  lastExecution={selectChatExecution(target, execution, runner.batchExecution, batchResults)}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
