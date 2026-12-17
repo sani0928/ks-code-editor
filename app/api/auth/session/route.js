@@ -1,9 +1,11 @@
 import { deleteMemberSession, getAuthConfig, getSessionUser, privateHeaders } from '../../../../lib/memberAuth.js';
+import { recordVisit } from '../../../../lib/monitoringEvents.js';
 
 export async function GET(request) {
   try {
     const config = getAuthConfig();
     const member = await getSessionUser(request, config);
+    if (member && !member.is_admin) await recordVisit(member.solved_ac_id);
     return Response.json({
       loginAvailable: Boolean(config),
       user: member ? { id: member.solved_ac_id, handle: member.handle, isAdmin: member.is_admin === true, expiresAt: member.expires_at } : null,

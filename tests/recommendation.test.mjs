@@ -146,7 +146,9 @@ test('recommendations require a valid solves grant and honor the solved-problem 
   let reserved = 0;
   const usageEntries = [];
   const searches = [];
+  const metrics = [];
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
+    if (sql.includes('INSERT INTO monitoring_events')) return metrics.push(values);
     if (sql.includes('FROM member_sessions')) return { rows: [member] };
     if (sql.includes('INSERT INTO solved_ac_solves_grants')) {
       grant = { access_token: values[1], access_valid: true };
@@ -264,12 +266,16 @@ test('recommendations require a valid solves grant and honor the solved-problem 
   assert.equal(reserved, 4);
   assert.equal(languageModel.mock.callCount(), 4);
   assert.equal(usageEntries.length, 4);
+  assert.equal(metrics.length, 4);
+  assert.ok(metrics.every(row => row[0] === 'recommendation' && row[2] === 'success' && row[3] >= 0));
+  assert.deepEqual(metrics[0].slice(8), [12, 2, 3]);
 
   revoked = false;
   detailRevoked = true;
   await saveSolvesGrant(member.solved_ac_id, getAuthConfig(), { access_token: 'access', scope: 'solves', expires_in: 3600 });
   const expired = await ask();
   assert.equal(expired.status, 403);
+  assert.equal(metrics.at(-1)[2], 'failed');
   assert.equal((await expired.json()).code, 'SOLVES_REQUIRED');
   assert.equal(grant, undefined);
 });

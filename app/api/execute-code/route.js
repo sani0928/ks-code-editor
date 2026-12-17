@@ -1,5 +1,6 @@
 import { getSessionUser, isSameOrigin } from '../../../lib/memberAuth.js';
 import { recordRemoteUsage } from '../../../lib/usage.js';
+import { recordEvent } from '../../../lib/monitoringEvents.js';
 import { compileTimeoutMs, executionLimits, providerTimeoutMs, serviceError, stoppedExecution } from '../../../lib/execution.js';
 
 const languages = {
@@ -139,9 +140,12 @@ export async function POST(request) {
     : code;
   const authorization = onlineCompilerKey || (pistonToken && `Bearer ${pistonToken}`);
   const version = onlineCompilerKey ? '*' : process.env[`PISTON_${language.toUpperCase()}_VERSION`] || config.version;
-  if (request.signal.aborted) return cancelled();
   const deadline = AbortSignal.timeout(providerTimeoutMs);
+  const start = performance.now();
+  let elapsedMs;
+  let success = false;
   try {
+    if (request.signal.aborted) return cancelled();
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) },
@@ -161,7 +165,9 @@ export async function POST(request) {
       return errorResponse(502, `실행 서비스가 요청을 처리하지 못했습니다 (HTTP ${response.status}).`);
     }
     const result = await readResult(response, language);
+    elapsedMs = performance.now() - start;
     if (request.signal.aborted) return cancelled();
+    success = result.status === 'success';
     return Response.json(result, { status: result.status === 'service_error' ? 502 : 200 });
   } catch (error) {
     if (request.signal.aborted) return cancelled();
@@ -169,5 +175,11 @@ export async function POST(request) {
     const timedOut = deadline.aborted || error.name === 'TimeoutError';
     return errorResponse(timedOut ? 504 : 502,
       timedOut ? '실행 서비스의 응답 시간이 초과되었습니다.' : '실행 서비스에 연결하지 못했습니다.', 'network');
+  } finally {
+    await recordEvent({
+      feature: 'execution', language, provider: onlineCompilerKey ? 'onlinecompiler' : 'piston', guest: false,
+      outcome: request.signal.aborted ? 'cancelled' : success ? 'success' : 'failed',
+      elapsedMs: elapsedMs ?? performance.now() - start,
+    });
   }
 }

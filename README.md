@@ -142,7 +142,7 @@ npm start
 
 #### 관리자 대시보드
 
-1. 배포 환경에서 `npm run db:migrate`를 실행해 [코드 실행 사용량 집계](db/007_code_execution_usage.sql)까지 적용합니다.
+1. 배포 환경에서 `npm run db:migrate`를 실행해 [코드 실행 사용량 집계](db/007_code_execution_usage.sql)와 [모니터링 테이블](db/008_monitoring.sql)을 적용합니다. [지표 정의와 점검 방법](db/monitoring.md)에서 비용 및 서비스 상태 설정을 확인합니다.
 2. 관리자 본인이 solved.ac로 가입한 뒤 PostgreSQL에서 해당 회원의 `members.is_admin`을 `true`로 설정합니다. `solved_ac_id`는 회원의 고정 숫자 ID입니다. 아래 ID는 예시입니다.
 
    ```sql

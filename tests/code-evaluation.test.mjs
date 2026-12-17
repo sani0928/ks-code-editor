@@ -207,7 +207,9 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   let reservations = 0;
   let allowed = true;
   const responses = [];
+  const metrics = [];
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
+    if (sql.includes('INSERT INTO monitoring_events')) return metrics.push(values);
     if (sql.includes('FROM member_sessions')) return { rows: [{ solved_ac_id: '5' }] };
     if (sql.includes('INSERT INTO member_daily_usage')) {
       assert.match(sql, /SET evaluation_count = usage\.evaluation_count \+ 1/);
@@ -273,6 +275,8 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   assert.equal(reservations, 3); // One initial evaluation, one quota rejection, one recovered evaluation.
   assert.equal(invoke.mock.callCount(), 3);
   assert.deepEqual(usage.at(-1), ['5', '2026-11-23', 'gpt-6-luna', 100, 8, 965]);
+  assert.equal(metrics.length, 2);
+  assert.deepEqual(metrics[1].slice(8), [100, null, 965]);
 
   const image = { url: 'https://upload.acmicpc.net/example.png', alt: '' };
   responses.push((_, params, content) => {
@@ -298,6 +302,10 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   assert.equal((await invalid.json()).code, 'EVALUATION_INVALID_RESPONSE');
   assert.equal(reservations, 5);
   assert.equal(invoke.mock.callCount(), 8);
+  assert.deepEqual(metrics.map(row => [row[0], row[2]]), [
+    ['evaluation', 'success'], ['evaluation', 'success'], ['evaluation', 'success'], ['evaluation', 'failed'],
+  ]);
+  assert.deepEqual(metrics.at(-1).slice(8), [null, null, null]);
 
   const body = evaluationInput(run, completeProblem, result, [sample, boundary]);
   const proposal = { input: '2 2', expected: '4', reason: '두 수가 같을 때도 더해야 해요.', verified: true };

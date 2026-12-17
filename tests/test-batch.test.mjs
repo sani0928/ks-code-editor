@@ -214,7 +214,11 @@ test('Python adapter reuses the worker for the next input, stops it on abort and
   assert.deepEqual(batchView(queue, first, target).results.map(r => r.status), ['passed', 'cancelled', 'cancelled']);
   await run([user], execute);
   assert.equal(workers.length, 2);
-  assert.equal(tracking.mock.callCount(), 3);
+  const requests = tracking.mock.calls.map(call => call.arguments);
+  assert.equal(requests.filter(([url]) => url === '/api/usage/execution').length, 3);
+  assert.deepEqual(requests.filter(([url]) => url === '/api/monitoring/python')
+    .map(([, options]) => JSON.parse(options.body).outcome), ['success', 'cancelled', 'success']);
+  assert.equal(requests.length, 6);
   assert.deepEqual(messages, ['', '1 2', user.input].map(input => [target.code, input]));
   assert.deepEqual(phases, Array(3).fill(['preparing', 'running']).flat());
 });
