@@ -1,5 +1,6 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getDb } from '../../../lib/db.js';
-import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
+import { getAuthConfig, getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { readJson } from '../../../lib/requestJson.js';
 import { fitsWorkspaceFiles, normalizeWorkspace, workspaceMaxBytes, workspaceMaxFiles } from '../../../lib/workspaceSnapshot.js';
 
@@ -7,11 +8,26 @@ function reply(payload, status = 200) {
   return Response.json(payload, { status, headers: privateHeaders });
 }
 
+// Only the exact legacy snapshot previously stored for this account may
+// cross the new-file limit after replacement. Revision checks still apply.
+function restoreProof(id, snapshot) {
+  if (!snapshot || fitsWorkspaceFiles(snapshot)) return undefined;
+  return createHmac('sha256', getAuthConfig().clientSecret)
+    .update(JSON.stringify(['ks-code-editor:workspace-restore:v1', id, snapshot]))
+    .digest('base64url');
+}
+
+function matchesProof(expected, supplied) {
+  return expected && typeof supplied === 'string' && /^[\w-]{43}$/.test(supplied)
+    && timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
+}
+
 async function loadWorkspace(id) {
   const { rows: [workspace] } = await getDb().query(
     'SELECT snapshot, revision FROM member_workspaces WHERE solved_ac_id = $1', [id],
   );
-  return workspace ?? { snapshot: null, revision: 0 };
+  if (!workspace) return { snapshot: null, revision: 0 };
+  return { ...workspace, restoreProof: restoreProof(id, normalizeWorkspace(workspace.snapshot)) };
 }
 
 export async function GET(request) {
@@ -37,13 +53,15 @@ export async function PUT(request) {
     }
     const snapshot = normalizeWorkspace(value.snapshot);
     if (!snapshot) return reply({ error: '작업공간 형식을 확인해 주세요.' }, 400);
-    if (!fitsWorkspaceFiles(snapshot)) {
+    const proof = restoreProof(member.solved_ac_id, snapshot);
+    if (proof) {
       // The conditional UPDATE below still checks this exact revision.
       const existing = value.revision ? await loadWorkspace(member.solved_ac_id) : null;
       if (existing && existing.revision !== value.revision) {
         return reply({ error: '현재 작업과 클라우드 저장본이 다릅니다.', ...existing }, 409);
       }
-      if (!fitsWorkspaceFiles(snapshot, normalizeWorkspace(existing?.snapshot))) {
+      const restoring = existing?.snapshot && matchesProof(proof, value.restoreProof);
+      if (!restoring && !fitsWorkspaceFiles(snapshot, normalizeWorkspace(existing?.snapshot))) {
         return reply({ error: `기본 파일과 보관한 풀이를 합쳐 파일을 최대 ${workspaceMaxFiles}개까지 저장할 수 있어요.` }, 400);
       }
     }
@@ -60,7 +78,7 @@ export async function PUT(request) {
         AND ($4::boolean OR COALESCE(snapshot->'solutions', '{}'::jsonb) = '{}'::jsonb)
       RETURNING revision
     `, [...args, value.revision, writesSolutions]);
-    if (result.rows[0]) return reply(result.rows[0]);
+    if (result.rows[0]) return reply({ ...result.rows[0], restoreProof: proof });
     return reply({ error: '현재 작업과 클라우드 저장본이 다릅니다.', ...await loadWorkspace(member.solved_ac_id) }, 409);
   } catch {
     return reply({ error: '작업공간을 저장하지 못했습니다.' }, 503);

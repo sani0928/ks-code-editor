@@ -47,6 +47,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
   const [exported, setExported] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const { state, scope, retry, conflict, warning, message, restore, resolve } = storage;
   const selected = versions[index];
   const solutions = Object.entries(snapshot?.solutions ?? {});
@@ -66,17 +67,21 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
     setPanel(name);
   }
 
-  function apply(action) {
+  async function apply(action) {
     try {
-      action();
+      setRestoring(true);
+      await action();
       dialog.current?.close();
     } catch (failure) {
       setError(failure.message);
+    } finally {
+      setRestoring(false);
     }
   }
 
   return <div className="workspace-notices workspace-cloud">
-    <SaveStatusNotice state={state} scope={scope} onRetry={retry} onResolve={() => open('충돌 해결')} />
+    <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
+      onResolve={() => open('충돌 해결')} />
     {state === 'idle' && memberId && <>
       <span>이 계정의 첫 작업공간입니다.</span>
       <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
@@ -84,15 +89,19 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
     {snapshot && <>
       <button type="button" onClick={() => open('저장 이력')}>저장 이력</button>
       <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>
-      <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
       {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
     </>}
+    <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
+    {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>
+      이전 미저장본 내려받기
+    </button>}
     {(message || warning) && <p role="alert">{[...new Set([message, warning].filter(Boolean))].join(' ')}</p>}
     {!panel && error && <p role="alert">{error}</p>}
-    {panel && <dialog ref={dialog} className={styles.dialog} aria-labelledby="recovery-heading" onClose={() => setPanel(null)}>
+    {panel && <dialog ref={dialog} className={styles.dialog} aria-labelledby="recovery-heading"
+      onCancel={event => { if (restoring) event.preventDefault(); }} onClose={() => setPanel(null)}>
       <header>
         <h2 id="recovery-heading">{panel}</h2>
-        <button type="button" onClick={() => dialog.current.close()}>닫기</button>
+        <button type="button" disabled={restoring} onClick={() => dialog.current.close()}>닫기</button>
       </header>
       {comparing && conflict && <>
         <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
@@ -123,7 +132,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       {!archive && !comparing && <>
         <p>이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.</p>
         {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
-          <select aria-label="저장 버전" value={index} onChange={event => setIndex(Number(event.target.value))}>
+          <select aria-label="저장 버전" value={index} disabled={restoring} onChange={event => setIndex(Number(event.target.value))}>
             {versions.map((entry, i) => <option key={entry.key} value={i}>
               {new Date(entry.time).toLocaleString('ko-KR')} · {entry.snapshot.problem?.problemId ? entry.snapshot.problem.problemId + '번 · ' : ''}{entry.reason}
             </option>)}
@@ -131,7 +140,9 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
           <Comparison key={selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />
           <footer>
             {conflict ? <span>충돌을 먼저 해결해 주세요.</span>
-              : <button type="button" onClick={() => apply(() => restore(selected.snapshot))}>이 버전 복원</button>}
+              : <button type="button" disabled={restoring} onClick={() => apply(() =>
+                restore(selected.snapshot, { restoreProof: selected.restoreProof }))}>{restoring ? '복원 중…' : '이 버전 복원'}</button>}
+            <button type="button" onClick={() => onDownload(selected.snapshot, '이력-' + selected.time)}>선택한 버전 내려받기</button>
           </footer>
         </>}
       </>}

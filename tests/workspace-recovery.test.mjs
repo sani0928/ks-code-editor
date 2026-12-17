@@ -4,7 +4,8 @@ import pg from 'pg';
 import { GET, PUT } from '../app/api/workspace/route.js';
 import {
   createDraft, describeChanges, listVersions, readGuest, readWorkspaceDraft,
-  pendingWorkspace, prepareRestore, preserveConflict, rememberVersion, resumeWorkspace, saveCloud, saveGuest,
+  pendingWorkspace, prepareRestore, preserveConflict, readEmergencyBackup, rememberConfirmed, rememberVersion,
+  resumeWorkspace, saveCloud, saveEmergencyBackup, saveGuest,
 } from '../lib/workspaceRecovery.js';
 import { normalizeWorkspace, parseWorkspaceBackup, readWorkspaceBackup, switchSolution, workspaceMaxBytes } from '../lib/workspaceSnapshot.js';
 
@@ -166,7 +167,7 @@ test('a guest can reopen a UTF-8 export above 5 MB while member limits still app
   assert.equal(prepareRestore(snapshot, null).files['input.txt'], input);
 });
 
-function workspaceApi(t, query) {
+function workspaceApi(t, query, identity = { id: '42' }) {
   const auth = { DATABASE_URL: 'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID: 'test',
     SOLVED_AC_CLIENT_SECRET: 'test', SOLVED_AC_REDIRECT_URI: 'http://localhost/api/auth/solved-ac/callback' };
   for (const [key, value] of Object.entries(auth)) {
@@ -175,7 +176,7 @@ function workspaceApi(t, query) {
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
   }
   t.mock.method(pg.Pool.prototype, 'query', async (sql, args) => {
-    if (sql.includes('member_sessions')) return { rows: [{ solved_ac_id: '42' }] };
+    if (sql.includes('member_sessions')) return { rows: [{ solved_ac_id: identity.id }] };
     return query(sql, args);
   });
   const request = options => new Request('http://localhost/api/workspace', {
@@ -184,8 +185,8 @@ function workspaceApi(t, query) {
   t.mock.method(globalThis, 'fetch', async (_, options) => PUT(request(options)));
   return {
     get: async () => (await GET(request())).json(),
-    put: (snapshot, revision = 7) => PUT(request({
-      method: 'PUT', body: JSON.stringify({ memberId: '42', revision, snapshot }),
+    put: (snapshot, revision = 7, restoreProof) => PUT(request({
+      method: 'PUT', body: JSON.stringify({ memberId: identity.id, revision, snapshot, restoreProof }),
     })),
   };
 }
@@ -292,6 +293,81 @@ test('existing 200-file rows remain editable, new or expanded oversized workspac
   const defaults = prepareRestore({ files: {} }, '42').files;
   const full = { ...defaults, ...Object.fromEntries(Object.entries(files).slice(Object.keys(defaults).length)) };
   assert.equal((await put({ files: full }, 8)).status, 200);
+});
+
+test('only an account’s exact verified legacy history can restore 200 files after a smaller replacement', async t => {
+  browser(t);
+  const identity = { id: '42' };
+  const files = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i + '.py', String(i)]));
+  const server = { revision: 5, snapshot: { files } };
+  const { get, put } = workspaceApi(t, (sql, args) => {
+    if (sql.includes('SELECT snapshot')) return { rows: [server] };
+    if (args[2] !== server.revision) return { rows: [] };
+    server.snapshot = JSON.parse(args[1]);
+    return { rows: [{ revision: ++server.revision }] };
+  }, identity);
+  const old = await get();
+  old.snapshot = normalizeWorkspace(old.snapshot);
+  assert.ok(old.restoreProof);
+  assert.throws(() => rememberConfirmed('42', { snapshot: old.snapshot }, '복원 직전'), /교체를 중단/);
+  rememberVersion('42', old.snapshot, '자동 저장');
+  rememberConfirmed('42', old, '복원 직전');
+  const small = prepareRestore({ files: { 'new.py': 'small' } }, '42');
+  const signal = new AbortController().signal;
+  const conflict = await saveCloud('42', 0, small, signal);
+  assert.equal(conflict.restoreProof, old.restoreProof);
+  preserveConflict('42', createDraft('42'), 0, small, conflict);
+  await saveCloud('42', 5, small, signal);
+  const versions = listVersions('42');
+  assert.equal(versions.length, 2);
+  const { snapshot, restoreProof } = versions.find(v => v.reason === '복원 직전');
+  assert.deepEqual(snapshot.files, files);
+  assert.equal(restoreProof, old.restoreProof);
+  assert.ok(!JSON.stringify(snapshot).includes(restoreProof));
+  assert.equal((await put(snapshot, 0, restoreProof)).status, 400);
+  assert.equal((await put(snapshot, 6)).status, 400);
+  assert.equal((await put(snapshot, 6, 'x'.repeat(43))).status, 400);
+  assert.equal((await put({ ...snapshot, files: { ...files, '0.py': 'changed' } }, 6, restoreProof)).status, 400);
+  assert.equal((await put(snapshot, 5, restoreProof)).status, 409);
+  identity.id = '43';
+  assert.equal((await put(snapshot, 6, restoreProof)).status, 400);
+  identity.id = '42';
+  assert.deepEqual(server.snapshot, small);
+  const result = await saveCloud('42', 6, snapshot, signal, restoreProof);
+  assert.equal(result.revision, 7);
+  assert.equal(result.restoreProof, restoreProof);
+  assert.deepEqual((await get()).snapshot.files, files);
+  const edited = { ...snapshot, files: { ...files, '1.py': 'saved again' } };
+  const final = await saveCloud('42', 7, edited, signal);
+  assert.equal(final.revision, 8);
+  assert.notEqual(final.restoreProof, restoreProof);
+  assert.deepEqual((await get()).snapshot.files, edited.files);
+});
+
+test('new saves and imports count defaults and archived names at 199, 200 and 201 files', async t => {
+  const { put } = workspaceApi(t, () => ({ rows: [{ revision: 1 }] }));
+  const defaults = prepareRestore({ files: {} }, '42').files;
+  for (const count of [199, 200, 201]) {
+    const other = Array.from({ length: count - Object.keys(defaults).length }, (_, i) => [i + '.py', '']);
+    const files = { ...defaults, ...Object.fromEntries(other) };
+    if (count <= 200) assert.deepEqual(prepareRestore({ files }, '42').files, files);
+    else assert.throws(() => prepareRestore({ files }, '42'), /200개/);
+    assert.equal((await put({ files }, 0)).status, count <= 200 ? 200 : 400);
+    const archived = { files, solutions: { 1000: { title: 'A', files: { 'extra.py': 'A' } } } };
+    assert.equal((await put(archived, 0)).status, count < 200 ? 200 : 400);
+  }
+});
+
+test('an emergency export never supersedes a valid draft or crosses accounts', t => {
+  browser(t);
+  const current = work('original');
+  createDraft('42').write(5, current);
+  const backup = { files: { '1.py': 'new edit' }, problem: { problemId: 'bad' } };
+  saveEmergencyBackup('42', backup);
+  assert.deepEqual(readEmergencyBackup('42'), backup);
+  assert.equal(readEmergencyBackup('43'), null);
+  assert.equal(readEmergencyBackup(null), null);
+  assert.deepEqual(readWorkspaceDraft('42').snapshot, current);
 });
 
 test('session fallback retires only its persistent predecessor after repeated quota-bound reloads', t => {

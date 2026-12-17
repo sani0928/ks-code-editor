@@ -50,6 +50,15 @@ test('integrated recovery offers scoped retry and conflict resolution', () => {
   }
 });
 
+test('invalid captures still expose the live and prior emergency exports without a futile retry', () => {
+  const storage = { state: 'failed', scope: 'cloud', retry() {}, emergency: { files: { '1.py': 'previous' } } };
+  const html = renderToStaticMarkup(createElement(WorkspaceRecovery, { storage, snapshot: null, memberId: '42' }));
+  assert.match(html, /저장 실패/);
+  assert.match(html, /JSON 내려받기/);
+  assert.match(html, /이전 미저장본 내려받기/);
+  assert.doesNotMatch(html, /다시 저장/);
+});
+
 test('integrated output shows a single traceback, limits and accurate stop scope', () => {
   const panel = (environment, result) => renderToStaticMarkup(createElement(OutputPanel, { environment, result }));
   const stderr = 'Traceback (most recent call last):\n  File "<editor>", line 7\nIndexError: tuple index out of range';

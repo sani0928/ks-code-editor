@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { restoreFiles } from '../lib/workspaceRecovery';
+import { firstWorkspaceFile } from '../lib/workspaceSnapshot';
 import { 
   loadTheme,
   loadFiles,
@@ -31,33 +32,26 @@ export function useFiles(initialSnapshot) {
       setFiles(restoredFiles);
 
       const savedCurrentFile = guest ? loadCurrentFile() : initialSnapshot?.currentFile;
-      if (savedCurrentFile) {
-        setCurrentFile(savedCurrentFile);
-      }
+      const fallback = firstWorkspaceFile(restoredFiles);
+      setCurrentFile(savedCurrentFile && (Object.hasOwn(restoredFiles, savedCurrentFile)
+        || savedCurrentFile === initialSnapshot?.problem?.filename) ? savedCurrentFile : fallback);
       
       const savedOpenTabs = guest ? loadOpenTabs() : initialSnapshot?.openTabs;
-      if (savedOpenTabs && (!guest || savedOpenTabs.length > 0)) {
-        setOpenTabs(savedOpenTabs);
-      }
+      setOpenTabs(Array.isArray(savedOpenTabs) && (!guest || savedOpenTabs.length > 0) ? savedOpenTabs : [fallback]);
       
     }
   }, [guest, initialSnapshot]);
 
   const updateFile = (filename, content) => {
-    setFiles(prev => prev?.[filename] === content ? prev : { ...prev, [filename]: content });
-  };
-
-  const addFile = (filename, content = '') => {
-    setFiles(prev => ({
-      ...prev,
-      [filename]: content
-    }));
+    setFiles(prev => !prev || !Object.hasOwn(prev, filename) || prev[filename] === content
+      ? prev : { ...prev, [filename]: content });
   };
 
   const openFile = (filename) => {
-    setFiles(previous => previous && Object.hasOwn(previous, filename) ? previous : { ...previous, [filename]: '' });
+    if (!files || !Object.hasOwn(files, filename)) return false;
     setOpenTabs(tabs => tabs.includes(filename) ? tabs : [...tabs, filename]);
     setCurrentFile(filename);
+    return true;
   };
 
   // files가 null이면 빈 객체 반환 (hydration 에러 방지)
@@ -69,7 +63,6 @@ export function useFiles(initialSnapshot) {
     setCurrentFile,
     setOpenTabs,
     updateFile,
-    addFile,
     openFile,
     isInitialized
   };

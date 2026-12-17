@@ -19,8 +19,8 @@ import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilena
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
-import { captureWorkspace, normalizeWorkspace, switchSolution } from "../lib/workspaceSnapshot";
-import { adminTabId, adminTabLabel, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
+import { captureWorkspace, firstWorkspaceFile, normalizeWorkspace, switchSolution, workspaceBackup } from "../lib/workspaceSnapshot";
+import { adminTabId, adminTabLabel, closeEditorTab, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { disposePythonWorker, runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import { serviceError, stoppedExecution } from "../lib/execution";
 import {
@@ -107,7 +107,7 @@ export default function Home() {
             }
             const snapshot = normalizeWorkspace(data.snapshot);
             if (data.snapshot != null && !snapshot) return setLoadError("저장된 작업의 형식을 확인해 주세요.");
-            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision });
+            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, restoreProof: data.restoreProof });
           } catch (error) {
             if (controller.signal.aborted) return;
             const draft = readWorkspaceDraft(user.id);
@@ -264,7 +264,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [exampleHint, setExampleHint] = useState(null);
   const [lastCodeFile, setLastCodeFile] = useState(() => {
     const group = initial?.groups?.find(group => group.id === initial.activeGroupId);
-    return group?.tabs.findLast(file => runnableLanguages.includes(getLanguageFromFile(file))) ?? "파이쑝.py";
+    return group?.tabs.findLast(file => runnableLanguages.includes(getLanguageFromFile(file)))
+      ?? firstWorkspaceFile(initial?.files ?? skeletonCodes);
   });
   const [isLoadingProblem, setIsLoadingProblem] = useState(false);
   const [problemHtmlViewMode, setProblemHtmlViewMode] = useState(true);
@@ -292,16 +293,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     const groups = initial?.groups ?? [{ id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" }];
     return { groups: uniqueEditorTabs(groups, activeId), activeGroupId: activeId };
   });
-  const snapshot = useMemo(() => workspaceReady ? captureWorkspace({
+  const backup = useMemo(() => workspaceReady ? workspaceBackup({
     files, solutions, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
   }) : null, [solutions, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
+  const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   const latestSnapshot = useRef(null);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
   const onExpired = useCallback(() => {
     setAccount(null);
     setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
   }, [setAccount, setLoginError]);
-  const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen);
+  const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
 
   // 모바일 화면 감지 (768px 이하)
   useEffect(() => {
@@ -367,7 +369,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     }
   }, []);
 
-  const downloadWorkspace = (copy = snapshot, name = "초안") =>
+  const downloadWorkspace = (copy = snapshot ?? backup, name = "초안") =>
     handleDownloadFile(`작업공간-${name}.json`, JSON.stringify(copy));
 
   useEffect(() => () => {
@@ -534,7 +536,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const handleOpenFile = (filename, groupId) => {
     if (filename === adminTabId) return handleOpenAdmin();
     leaveAdminTab();
-    openFile(filename);
+    if (!openFile(filename)) return;
     setEditorLayout(layout => openEditorTab(layout, filename, groupId));
   };
 
@@ -560,35 +562,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       return;
     }
 
-    setEditorLayout(layout => {
-      const groups = layout.groups.flatMap(group => {
-        if (group.id !== groupId) return [group];
-        const tabs = group.tabs.filter(tab => tab !== filename);
-        if (!tabs.length) return [];
-        const previousIndex = Math.max(0, group.tabs.indexOf(filename) - 1);
-        const activeTab = group.activeTab === filename ? tabs[previousIndex] ?? tabs[0] : group.activeTab;
-        return [{ ...group, tabs, activeTab }];
-      });
-      if (!groups.length) return {
-        groups: [{ id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" }],
-        activeGroupId: 0,
-      };
-      return {
-        groups: groups.length === 1 ? [{ ...groups[0], width: "100%" }] : groups,
-        activeGroupId: groups.find(group => group.id === layout.activeGroupId)?.id ?? groups[0].id,
-      };
-    });
-
-    setOpenTabs(tabs => tabs.filter(tab => tab !== filename));
+    const fallback = firstWorkspaceFile(files);
+    const layout = closeEditorTab({ groups: editorGroups, activeGroupId }, filename, groupId, fallback);
+    setEditorLayout(layout);
+    setOpenTabs(layout.groups.flatMap(group => group.tabs));
     if (currentFile === filename) {
-      const group = editorGroups.find(entry => entry.id === groupId);
-      const index = group?.tabs.indexOf(filename) ?? -1;
-      setCurrentFile(group?.tabs[index - 1] ?? group?.tabs[index + 1]
-        ?? editorGroups.find(entry => entry.id !== groupId)?.activeTab ?? "파이쑝.py");
+      setCurrentFile(layout.groups.find(group => group.id === layout.activeGroupId)?.activeTab ?? fallback);
     }
   };
 
   const handleTabDrop = (item, targetGroupId, insertIndex = null) => {
+    if (!Object.hasOwn(files, item.filename)) return;
     if (item.groupId === targetGroupId) {
       return;
     }
@@ -629,7 +613,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const handleFileDrop = (filename, targetGroupId, insertIndex = null) => {
     leaveAdminTab();
-    openFile(filename);
+    if (!openFile(filename)) return;
     setEditorLayout(layout => {
       const opened = openEditorTab(layout, filename, targetGroupId);
       if (opened.activeGroupId !== targetGroupId) return opened;
@@ -643,7 +627,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     if (editorGroups.length >= 2) return;
     const { filename } = item;
     leaveAdminTab();
-    openFile(filename);
+    if (!openFile(filename)) return;
     setEditorLayout(layout => {
       const [group] = layout.groups;
       if (!group || layout.groups.length >= 2) return layout;
@@ -778,15 +762,18 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     try {
       const { problemInfo: data, problemHtml } = await fetchWorkspaceData("crawl-problem", { problemId: id });
       const current = latestSnapshot.current;
+      const filename = getProblemPreviewFilename(data, previewNames.current.profile);
+      const record = { ...data, filename, previewHtml: problemHtml };
+      if (!normalizeWorkspace({ files: {}, problem: record })) {
+        throw new Error("문제 형식을 확인할 수 없어 현재 작업을 유지합니다.");
+      }
       if (open && current && String(data.problemId) !== current.problem?.problemId) {
         const next = switchSolution(current, String(data.problemId));
         setSolutions(next.solutions);
         if (next.restored) setFiles(previous => ({ ...previous, ...next.restored }));
       }
-      const filename = getProblemPreviewFilename(data, previewNames.current.profile);
       const previousFilename = previewNames.current.problem;
       previewNames.current.problem = filename;
-      const record = { ...data, filename, previewHtml: problemHtml };
       installPreview({
         filename, html: problemHtml, previousFilename, open, groupId,
         placeholderFilename: files["problem.html"] === "" ? "problem.html" : undefined,
@@ -844,6 +831,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const restoreWorkspace = useEffectEvent(() => {
     if (restoredWorkspace.current) return;
     restoredWorkspace.current = true;
+    if (!initial && !Object.hasOwn(files, "파이쑝.py")) {
+      const first = firstWorkspaceFile(files);
+      setEditorLayout({ groups: [{ id: 0, tabs: [first], activeTab: first, width: "100%" }], activeGroupId: 0 });
+    }
     const cachedProblemFilename = typeof problemInfo?.previewHtml === "string"
       ? getProblemPreviewFilename(problemInfo, profilePlaceholder) : null;
     if (!account) {
