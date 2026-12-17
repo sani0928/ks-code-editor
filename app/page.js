@@ -7,6 +7,7 @@ import EditorGroup from "../components/Editor/EditorGroup";
 import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
 import OutputPanel from "../components/Terminal/OutputPanel";
+import TestCasePanel from "../components/Terminal/TestCasePanel";
 import StatusBar from "../components/UI/StatusBar";
 import WorkspaceRecovery from "../components/UI/WorkspaceRecovery";
 import ProblemViewer from "../components/viewers/ProblemViewer";
@@ -18,7 +19,7 @@ import { useDailyUsage } from "../hooks/useDailyUsage";
 import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { useCodeExecution } from "../hooks/useCodeExecution";
-import { addTestCase, customCase, problemCases } from "../lib/testCases";
+import { addTestCase, customCase, problemCases, removeTestCase } from "../lib/testCases";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { captureWorkspace, firstWorkspaceFile, normalizeWorkspace, switchSolution, workspaceBackup } from "../lib/workspaceSnapshot";
 import { adminTabId, adminTabLabel, closeEditorTab, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
@@ -741,6 +742,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     if (!problemId || !item || activeRun) return;
     setTestCases(previous => addTestCase(previous, problemId, item));
   }
+  function removeCase(id) {
+    if (activeRun || !testCases[problemId]?.some(item => item.id === id)) return;
+    setTestCases(previous => removeTestCase(previous, problemId, id));
+    runner.forget(id);
+  }
   const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
     : !account ? "solved.ac로 로그인하면 옜다평가를 이용할 수 있어요."
     : runPhase ? "실행이 끝나면 옜다평가를 이용할 수 있어요."
@@ -1237,7 +1243,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               samples={Object.hasOwn(files, "input.txt") ? problemInfo?.sampleInputs : undefined}
               onApplySample={sample => updateFile("input.txt", sample)}
               onAskHint={chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
-            />
+            >
+              {problemInfo && <>
+                <small>{batchUnavailable || `테스트 실행 파일 · ${runFilename}`}</small>
+                <TestCasePanel key={problemId} {...runner.panel} onAdd={addCase} onRemove={removeCase} />
+              </>}
+            </OutputPanel>
           </div>
         </div>
       </div>
