@@ -6,6 +6,7 @@ import { fetchSolvedAc, getSolvedAcTags } from '../../../lib/solvedAc.js';
 import { getSolvesAccess, invalidateSolvesGrant } from '../../../lib/solvesGrant.js';
 import { quotaMessage, recordAiTokens, reserveAiUsage } from '../../../lib/usage.js';
 import { convertTierLevel } from '../../../lib/utils.js';
+import { aiMeasurement } from '../../../lib/monitoringEvents.js';
 
 const planner = `너는 KS Code Editor의 백준 문제 추천 도우미다. 마지막 사용자 질문과 이전 대화를 보고 검색 조건을 JSON 객체로만 반환한다.
 필드: action (search, profile, clarify), tags (solved.ac 알고리즘 키 최대 2개), tagMatch (all 또는 any), focus (practice 또는 null), count (1~5),
@@ -92,6 +93,8 @@ export async function POST(request) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(45000)]);
   const usage = { input_tokens: 0, output_tokens: 0, input_token_details: { cache_read: 0 } };
   let quota;
+  const metric = aiMeasurement('recommendation', modelName);
+  let success = false;
   inFlight++;
   try {
     const solves = await loadSolvesData(member.solved_ac_id, config, signal);
@@ -123,7 +126,8 @@ export async function POST(request) {
         : { maxTokens: 950 }),
     });
     async function ask(messages, format) {
-      const answer = await model.invoke(messages, { signal, ...(format && { response_format: { type: format } }) });
+      const answer = await metric.measure(() => model.invoke(messages, { signal, ...(format && { response_format: { type: format } }) }));
+      metric.observe(answer.usage_metadata);
       if (answer.usage_metadata) {
         usage.input_tokens += answer.usage_metadata.input_tokens ?? 0;
         usage.output_tokens += answer.usage_metadata.output_tokens ?? 0;
@@ -199,6 +203,7 @@ export async function POST(request) {
     ].filter(Boolean).join(' ') || null;
     const problems = result.problems.map(({ id, title, tier, status, group, reason }) =>
       ({ id, title, tier, status, group, reason }));
+    success = true;
     return json({ text, problems, connected: true, notice, search: result.search, scope: result.scope,
       basis: result.search ? context.basis : undefined });
   } catch (error) {
@@ -206,6 +211,7 @@ export async function POST(request) {
     return json({ error: signal.aborted ? '추천 응답 시간이 초과되었습니다. 다시 시도해 주세요.'
       : '추천을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.' }, signal.aborted ? 504 : 502);
   } finally {
+    if (quota?.allowed) await metric.finish(success, request.signal.aborted);
     try {
       if (quota?.allowed) await recordAiTokens(member.solved_ac_id, 'recommendation', quota.usageDate, modelName, usage);
     } catch (error) {

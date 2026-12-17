@@ -1,62 +1,102 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { disposePythonWorker, runSnapshot } from '../lib/codeRunner.js';
+import { disposePythonWorker, runSnapshot, runnableLanguages } from '../lib/codeRunner.js';
 import { compareExample } from '../lib/exampleComparison.js';
 import { stoppedExecution } from '../lib/execution.js';
-import { batchView, caseResult, runBatch, sameTarget } from '../lib/testBatch.js';
-import { customCase } from '../lib/testCases.js';
+import { sameTarget } from '../lib/testBatch.js';
+import { getLanguageFromFile } from '../lib/fileManager.js';
+import { firstWorkspaceFile } from '../lib/workspaceSnapshot.js';
+import { skeletonCodes } from '../constants/skeletonCode.js';
 
-export function useCodeExecution(target, problem, cases, unavailable) {
-  const [execution, setExecution] = useState(null);
-  const [activeRun, setActiveRun] = useState(null);
-  const [records, setRecords] = useState(() => new Map());
+export function useExecutionTarget(initial, files, activeFile, problemId) {
+  const [codeRevisions, setCodeRevisions] = useState(() => new Map());
+  const [lastCodeFile, setLastCodeFile] = useState(() => {
+    const group = initial?.groups?.find(group => group.id === initial.activeGroupId);
+    return group?.tabs.findLast(file => runnableLanguages.includes(getLanguageFromFile(file)))
+      ?? firstWorkspaceFile(initial?.files ?? skeletonCodes);
+  });
+  const language = getLanguageFromFile(activeFile || '');
+  const activeFileRunnable = runnableLanguages.includes(language);
+  if (activeFileRunnable && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
+  const codeLanguage = getLanguageFromFile(lastCodeFile);
+  const runFilename = activeFileRunnable ? activeFile : lastCodeFile;
+  const runLanguage = getLanguageFromFile(runFilename);
+  const runCode = files[runFilename] ?? '';
+  const revision = codeRevisions.get(`${problemId}:${runFilename}`) ?? 0;
+  const target = useMemo(() => ({
+    filename: runFilename, language: runLanguage, code: runCode, problemId, revision,
+  }), [runFilename, runLanguage, runCode, problemId, revision]);
+
+  function markEdited(filename) {
+    if (!runnableLanguages.includes(getLanguageFromFile(filename))) return;
+    const key = `${problemId}:${filename}`;
+    setCodeRevisions(previous => new Map(previous).set(key, (previous.get(key) ?? 0) + 1));
+  }
+
+  return { target, markEdited, lastCodeFile, language, codeLanguage, activeFileRunnable };
+}
+
+export function useCodeExecution(target, problem, unavailable) {
+  const { problemId } = target;
+  const [history, setHistory] = useState(() => new Map());
+  const [running, setRunning] = useState(null);
+  const activeRun = running?.problemId === problemId ? running : null;
+  const execution = history.get(problemId) ?? null;
   const current = useRef(null);
   const latest = useRef(target);
   useLayoutEffect(() => { latest.current = target; }, [target]);
+  useLayoutEffect(() => {
+    // 다른 문제로 이동한 뒤에는 남은 예제나 반례를 계속 실행하지 않습니다.
+    const job = current.current;
+    if (job && job.problemId !== problemId && job.kind !== 'single') job.controller.abort();
+  }, [problemId]);
   useEffect(() => () => {
     const previous = current.current;
     current.current = null;
     previous?.controller.abort();
     disposePythonWorker();
   }, []);
-  const view = useMemo(() => batchView(cases, records, target), [cases, records, target]);
+
+  function setExecution(value) {
+    // 단일 실행이 문제 전환 뒤 끝나도 시작한 문제의 기록만 갱신합니다.
+    setHistory(previous => new Map(previous).set(problemId, value));
+  }
 
   function stop() {
     const job = current.current;
-    if (!job) return;
-    // Abort publishes cancellations synchronously, before a new run can take ownership.
+    if (!job || job.problemId !== problemId) return;
     job.controller.abort();
     current.current = null;
-    setActiveRun(null);
+    setRunning(null);
     if (job.kind !== 'counterexample') setExecution(stoppedExecution(job.environment));
   }
 
-  function resetProblem() {
-    stop();
-    setRecords(new Map());
-    setExecution(null);
+  function isCurrentTarget() {
+    return sameTarget(target, latest.current);
   }
 
   async function start(kind, work) {
-    if (current.current || unavailable || !sameTarget(target, latest.current)) return;
+    if (unavailable || !isCurrentTarget() || current.current?.problemId === problemId) return;
+    current.current?.controller.abort();
     const environment = target.language === 'python' ? 'python' : 'remote';
-    const job = { controller: new AbortController(), kind, environment };
+    const job = { controller: new AbortController(), kind, environment, problemId };
     current.current = job;
     const { signal } = job.controller;
+    const ownsRun = () => current.current === job;
     const phase = value => {
-      if (current.current === job) setActiveRun({ kind, environment, phase: value });
+      if (ownsRun()) setRunning({ kind, environment, problemId, phase: value });
     };
     const execute = run => runSnapshot(run, signal, phase);
     if (kind !== 'counterexample') setExecution(null);
     try {
-      return await work({ signal, execute, environment, job });
+      return await work({ signal, execute, environment, ownsRun });
     } catch (error) {
       if (!signal.aborted) throw error;
     } finally {
-      if (current.current === job) {
+      if (ownsRun()) {
         current.current = null;
-        setActiveRun(null);
+        setRunning(null);
       }
     }
   }
@@ -74,45 +114,8 @@ export function useCodeExecution(target, problem, cases, unavailable) {
     });
   }
 
-  function runTests(retry) {
-    const queue = retry ? view.failed : cases;
-    if (!queue.length) return;
-    return start('batch', ({ signal, execute, job }) =>
-      runBatch(target, queue, signal, execute, updates => {
-        if (current.current === job) setRecords(retry ? new Map([...records, ...updates]) : updates);
-      }));
-  }
-
-  async function runCounterexample(value) {
-    const item = customCase(value);
-    if (item?.source !== 'ai') return caseResult(value, 'error', '반례 형식을 확인해 주세요.');
-    const result = await start('counterexample', async ({ signal, execute, job }) => {
-      // Keep the evaluation anchor while the dialog runs a suggestion. A not-yet-added
-      // suggestion becomes visible only when its exact case is added to the list.
-      const updates = await runBatch(target, [item], signal, execute, () => {});
-      if (current.current === job && !signal.aborted) setRecords(new Map([...records, ...updates]));
-      return updates.get(item.id).result;
-    });
-    return {
-      ...(result ?? caseResult(item, 'error', unavailable || '현재 실행을 마친 뒤 다시 시도해 주세요.')),
-      stale: !sameTarget(target, latest.current),
-    };
-  }
-
-  function forget(id) {
-    setRecords(previous => {
-      const next = new Map(previous);
-      next.delete(id);
-      return next;
-    });
-  }
-
   return {
-    execution, activeRun, runSingle, stop, resetProblem, forget,
-    batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
-    panel: {
-      cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,
-      onRunAll: () => runTests(false), onRetryFailed: () => runTests(true), onStop: stop,
-    },
+    execution, activeRun, runSingle, stop, start, isCurrentTarget,
+    stale: Boolean(execution?.run && !sameTarget(execution.run, target)),
   };
 }

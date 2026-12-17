@@ -6,6 +6,7 @@ import { isProblemImageError, problemImages } from '../../../lib/problemImages.j
 import { readJson } from '../../../lib/requestJson.js';
 import { chatRunEvidence, visibleHistory } from '../../../lib/chatHints.js';
 import { exceedsStage, hintInstruction, requestedStage } from '../../../lib/chatHintPolicy.js';
+import { aiMeasurement } from '../../../lib/monitoringEvents.js';
 
 const purposes = {
   understand: '문제 이해: 문제의 목표, 입력·출력, 주의할 제약과 예제 하나를 설명하세요. 원래 예제와 직접 만든 예제를 구분하세요. 코드나 실행 결과가 첨부되면 어떤 문제 조건과 연결되는지 설명하세요.',
@@ -161,10 +162,12 @@ export async function POST(request) {
         if (connected()) controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
       };
       let emittedText = false;
+      const metric = aiMeasurement('chatbot', modelName);
+      let success = false;
       async function streamAnswer(input) {
         let usage;
         let buffered = '';
-        try {
+        async function consume() {
           const chunks = await model.stream(input, { signal });
           for await (const chunk of chunks) {
             if (chunk.usage_metadata) usage = chunk.usage_metadata;
@@ -179,7 +182,11 @@ export async function POST(request) {
             }
           }
           return buffered;
+        }
+        try {
+          return await metric.measure(consume);
         } finally {
+          metric.observe(usage);
           if (usage) {
             try {
               await recordAiTokens(member.solved_ac_id, 'chatbot', quota.usageDate, modelName, usage);
@@ -220,6 +227,7 @@ export async function POST(request) {
         }
         signal.throwIfAborted();
         send({ type: 'done' });
+        success = true;
       } catch {
         send({
           type: 'error',
@@ -229,6 +237,7 @@ export async function POST(request) {
         });
       } finally {
         inFlight--;
+        await metric.finish(success, !connected());
         if (!cancellation.signal.aborted) controller.close();
       }
     },

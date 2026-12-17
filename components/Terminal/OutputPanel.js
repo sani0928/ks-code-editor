@@ -26,10 +26,9 @@ const clockFormatter = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 
-export default function OutputPanel({ result, environment, runPhase, runUnavailableReason, onRunCode, onStopCode,
-  onCollapseChange, samples, onApplySample, onAskHint, evaluation, children }) {
+export default function OutputPanel({ result, stale, environment, runPhase, runUnavailableReason, onRunCode, onStopCode,
+  isCollapsed, onCollapseChange, samples, onApplySample, onAskHint, evaluation, children }) {
   const [currentTime, setCurrentTime] = useState('');
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const [sampleStatus, setSampleStatus] = useState('');
   const canCopy = Boolean(result?.stdout || result?.stderr || result?.compilerOutput);
@@ -60,10 +59,7 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
       onStopCode();
       return;
     }
-    if (isCollapsed) {
-      setIsCollapsed(false);
-      onCollapseChange?.(false);
-    }
+    if (isCollapsed) onCollapseChange(false);
     onRunCode();
   }
 
@@ -86,16 +82,14 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
           <div className="execution-music"><MusicPlayer /></div>
           <time>{currentTime}</time>
           <button type="button" aria-expanded={!isCollapsed} aria-label={isCollapsed ? '출력 펼치기' : '출력 접기'}
-            onClick={() => {
-              setIsCollapsed(!isCollapsed);
-              onCollapseChange?.(!isCollapsed);
-            }}>
+            onClick={() => onCollapseChange(!isCollapsed)}>
             {isCollapsed ? <PiCaretUp /> : <PiCaretDown />}
           </button>
         </div>
       </div>
       {!isCollapsed && (
         <div className="execution-content">
+          {stale && <p role="status">{result.run.filename}의 이전 코드 실행 결과입니다. 현재 코드를 다시 실행해 주세요.</p>}
           {environment && <ExecutionNotice {...notice} />}
           {notice.status === 'stopped' && notice.message && <p>{notice.message}</p>}
           {environment === 'remote' && (
