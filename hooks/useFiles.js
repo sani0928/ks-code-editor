@@ -1,8 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { createInitialFiles } from '../lib/fileManager';
-import { addMissingLoginButtonColors } from '../lib/theme';
+import { restoreFiles } from '../lib/workspaceRecovery';
 import { 
   loadTheme,
   loadFiles,
@@ -24,10 +23,8 @@ export function useFiles(initialSnapshot) {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedFiles = guest ? loadFiles() : initialSnapshot?.files;
-      const initialFiles = createInitialFiles();
       const savedTheme = guest ? loadTheme() : savedFiles?.['style.css'];
-      const restoredFiles = { ...initialFiles, ...savedFiles };
-      if (savedTheme) restoredFiles["style.css"] = addMissingLoginButtonColors(savedTheme);
+      const restoredFiles = restoreFiles(savedFiles, savedTheme);
 
       // 저장소는 첫 클라이언트 렌더 이후에 읽습니다.
       // eslint-disable-next-line react-hooks/set-state-in-effect

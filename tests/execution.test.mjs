@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import pg from 'pg';
 import { POST } from '../app/api/execute-code/route.js';
-import { runPythonCode, runRemoteCode } from '../lib/codeRunner.js';
+import { disposePythonWorker, runPythonCode, runRemoteCode } from '../lib/codeRunner.js';
 import { executionLimits, executionNotice, stoppedExecution } from '../lib/execution.js';
 
 test('execution separates stage failures, warnings, timeouts, and provider availability', async (t) => {
@@ -296,4 +298,56 @@ test('Python preparation, execution, abort and overflow each retire the worker b
   const cleanup = runPythonCode('source', '', { signal: last.signal });
   last.abort();
   await assert.rejects(cleanup, { name: 'AbortError' });
+});
+
+test('disposing a workspace terminates its idle Python runtime before the next account runs', async t => {
+  const previous = globalThis.Worker;
+  let worker;
+  globalThis.Worker = class extends EventTarget {
+    postMessage() {
+      worker = this;
+      this.dispatchEvent(new MessageEvent('message', { data: { type: 'result', result: { status: 'success' } } }));
+    }
+    terminate() { this.terminated = true; }
+  };
+  t.after(() => {
+    disposePythonWorker();
+    if (previous === undefined) delete globalThis.Worker;
+    else globalThis.Worker = previous;
+  });
+  t.mock.method(globalThis, 'fetch', async () => {});
+  const run = () => runPythonCode('print(1)', '', { signal: new AbortController().signal });
+  await run();
+  const member = worker;
+  await run();
+  assert.equal(worker, member);
+  disposePythonWorker();
+  assert.equal(member.terminated, true);
+  await run();
+  assert.notEqual(worker, member);
+});
+
+test('Python output includes seek gaps and UTF-8 replacement bytes across both streams', t => {
+  const python = ['python3', 'python'].find(command => spawnSync(command, ['--version']).status === 0);
+  if (!python) return t.skip('Python 3 is required to run the worker payload locally');
+  const source = readFileSync(new URL('../public/python-runner.js', import.meta.url), 'utf8');
+  const payload = source.split('const pythonCode = `')[1].split('run(code, inputText)')[0];
+  const check = `
+outputBytes = 65536
+def onOverflow():
+    raise OverflowError()
+def check(program, overflow):
+    try:
+        result = json.loads(run(program, ""))
+    except OverflowError:
+        assert overflow
+    else:
+        assert not overflow and result["status"] == "success"
+        assert len(result["stdout"].encode()) + len(result["stderr"].encode()) == 65536
+for offset in (32767, 32768, 65536):
+    check(f"import sys\\nfor f in (sys.stdout, sys.stderr):\\n f.buffer.seek({offset})\\n f.buffer.write(b'x')", offset > 32767)
+check("import sys; sys.stdout.buffer.write(bytes([255]) * 22000)", True)
+`;
+  const result = spawnSync(python, ['-'], { input: payload + check, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
 });

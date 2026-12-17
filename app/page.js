@@ -21,7 +21,7 @@ import { compareExample } from "../lib/exampleComparison";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { captureWorkspace, normalizeWorkspace, switchSolution } from "../lib/workspaceSnapshot";
 import { adminTabId, adminTabLabel, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
-import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
+import { disposePythonWorker, runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import { serviceError, stoppedExecution } from "../lib/execution";
 import {
   loadProblemNumber,
@@ -367,9 +367,13 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     }
   }, []);
 
-  const downloadWorkspace = () => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot));
+  const downloadWorkspace = (copy = snapshot, name = "초안") =>
+    handleDownloadFile(`작업공간-${name}.json`, JSON.stringify(copy));
 
-  useEffect(() => () => runController.current?.abort(), []);
+  useEffect(() => () => {
+    runController.current?.abort();
+    disposePythonWorker();
+  }, []);
 
   useEffect(() => {
     if (!copyNotice?.copied) return;

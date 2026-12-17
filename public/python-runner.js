@@ -69,12 +69,19 @@ def run(source, input_text):
         status, exit_code, kind = "runtime_error", 1, "memory"
     finally:
         sys.stdin, sys.stdout, sys.stderr = streams
+    # Sparse writes can leave zero-filled gaps. Replacement characters for
+    # invalid bytes may also expand the final UTF-8 output.
+    out = stdout.buffer.getvalue().decode("utf-8", errors="replace")
+    err = stderr.buffer.getvalue().decode("utf-8", errors="replace")
+    if len(out.encode("utf-8")) + len(err.encode("utf-8")) > outputBytes:
+        onOverflow()
+        raise SystemExit(1)
     return json.dumps({
         "status": status,
         "errorKind": kind,
         "exitCode": exit_code,
-        "stdout": stdout.buffer.getvalue().decode("utf-8", errors="replace"),
-        "stderr": stderr.buffer.getvalue().decode("utf-8", errors="replace"),
+        "stdout": out,
+        "stderr": err,
         "version": sys.version.split()[0],
     })
 

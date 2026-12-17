@@ -45,6 +45,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
   const [versions, setVersions] = useState([]);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
+  const [exported, setExported] = useState(false);
   const { state, scope, retry, conflict, warning, message, restore, resolve } = storage;
   const selected = versions[index];
   const solutions = Object.entries(snapshot?.solutions ?? {});
@@ -58,6 +59,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
 
   function open(name) {
     setError('');
+    setExported(false);
     setIndex(0);
     setVersions(name === '저장 이력' ? listVersions(memberId) : []);
     setPanel(name);
@@ -81,7 +83,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
     {snapshot && <>
       <button type="button" onClick={() => open('저장 이력')}>저장 이력</button>
       <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>
-      <button type="button" onClick={onDownload}>JSON 내려받기</button>
+      <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
       {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
     </>}
     {(message || warning) && <p role="alert">{[...new Set([message, warning].filter(Boolean))].join(' ')}</p>}
@@ -95,10 +97,15 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
         <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
         <Comparison current={snapshot} other={conflict.snapshot} label={remote} />
         <footer>
-          <button type="button" onClick={() => apply(() => resolve(false))}>현재 작업으로 덮어쓰기</button>
-          <button type="button" onClick={() => apply(() => resolve(true))}>{remote} 열기</button>
-          <button type="button" onClick={onDownload}>현재 작업 내려받기</button>
+          <button type="button" onClick={() => apply(() => resolve(false, exported))}>현재 작업으로 덮어쓰기</button>
+          <button type="button" onClick={() => apply(() => resolve(true, exported))}>{remote} 열기</button>
+          <button type="button" onClick={() => onDownload()}>현재 작업 내려받기</button>
+          <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>
         </footer>
+        {error && <label>
+          <input type="checkbox" checked={exported} onChange={event => setExported(event.target.checked)} />
+          두 JSON 파일을 모두 내려받아 확인했어요. 브라우저 이력 보관을 건너뛰고 선택할게요.
+        </label>}
       </>}
       {archive && <>
         <p>문제를 다시 열면 보관한 코드와 입력을 가져옵니다.</p>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  createDraft, describeChanges, rememberVersion, saveCloud, saveGuest, storageError,
+  createDraft, describeChanges, prepareRestore, preserveConflict, rememberVersion, saveCloud, saveGuest, storageError,
 } from '../lib/workspaceRecovery.js';
 
 export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpen) {
@@ -15,6 +15,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
   const previous = useRef(initial?.snapshot);
   const [draft] = useState(() => createDraft(id, initial?.source));
   const controllerRef = useRef(null);
+  const unconfirmed = useRef(initial?.unconfirmed ?? false);
   const failures = useRef(0);
   const json = useMemo(() => ready && snapshot ? JSON.stringify(snapshot) : null, [ready, snapshot]);
   // Compare the hydrated state (including skeleton files) against subsequent edits.
@@ -41,25 +42,31 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
       setWarning('작업공간 형식을 확인해 주세요.');
       return;
     }
-    if (!pending && !controllerRef.current && !conflict) {
+    if (!pending && !controllerRef.current && !conflict && !unconfirmed.current) {
       draft.clear();
+      setWarning('');
       return;
     }
     // Write before debouncing the network request, even while a request is in
     // flight and even when an edit has reverted to the last confirmed version.
     const current = JSON.parse(json);
-    const backedUp = draft.write(revision, current);
+    const backedUp = draft.write(revision, current, unconfirmed.current);
     setWarning(backedUp ? '' : storageError);
     if (conflict || failure || controllerRef.current) return;
     const timer = setTimeout(async () => {
       const controller = new AbortController();
       controllerRef.current = controller;
+      if (id) {
+        unconfirmed.current = true;
+        draft.write(revision, current, true);
+      }
       setSaving(true);
       try {
         const result = id ? await saveCloud(id, revision, current, controller.signal)
           : await saveGuest(revision, current);
         if (controller.signal.aborted) return;
         if (result.expired) return onExpired();
+        unconfirmed.current = false;
         if (result.conflict && JSON.stringify(result.snapshot) !== json) {
           setConflict(result);
           return;
@@ -70,6 +77,9 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
         setFailure(null);
       } catch (error) {
         if (!controller.signal.aborted) {
+          // The server may have committed the request even if its response
+          // never arrived. Reverting to the old JSON is still a pending edit.
+          if (id) setSaved(null);
           const message = error instanceof TypeError ? '연결을 확인해 주세요. 다시 연결되면 저장을 재시도합니다.'
             : error.name === 'TimeoutError' ? '저장 요청 시간이 초과됐습니다.' : error.message;
           setFailure({ attempt: ++failures.current, message: id ? message : storageError });
@@ -84,7 +94,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
 
   // Keep checkpoints independent of network availability and retry counts.
   useEffect(() => {
-    if (json === null) return;
+    if (json === null || conflict) return;
     const timer = setTimeout(() => {
       try {
         const current = JSON.parse(json);
@@ -96,24 +106,27 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
       }
     }, 1500);
     return () => clearTimeout(timer);
-  }, [id, json]);
+  }, [id, json, conflict]);
 
   function restore(next, { imported = false } = {}) {
     if (!snapshot || !next) throw new Error('작업공간의 파일과 형식을 확인해 주세요.');
+    const restored = prepareRestore(next, id);
     rememberVersion(id, snapshot, '복원 직전');
     // A JSON file has no trusted base revision. An insert-only request either
     // creates a first workspace or returns the latest cloud copy for comparison.
     draft.clear();
-    onOpen({ snapshot: next, revision: imported && id ? 0 : revision, pending: true });
+    onOpen({ snapshot: restored, revision: imported && id ? 0 : revision, pending: true });
   }
 
-  function resolve(useSaved) {
-    rememberVersion(id, snapshot, '충돌 · 이 탭의 초안');
-    rememberVersion(id, conflict.snapshot, '충돌 상대본');
+  function resolve(useSaved, exported = false) {
+    const restored = useSaved ? prepareRestore(conflict.snapshot, id) : null;
+    if (!exported) preserveConflict(id, draft, revision, snapshot, conflict);
     if (useSaved) {
       draft.clear();
-      onOpen({ snapshot: conflict.snapshot, revision: conflict.revision });
+      onOpen({ snapshot: restored, revision: conflict.revision });
     } else {
+      draft.write(conflict.revision, snapshot);
+      previous.current = snapshot;
       setSaved(null);
       setRevision(conflict.revision);
       setConflict(null);
