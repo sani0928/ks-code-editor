@@ -22,6 +22,7 @@ import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { captureWorkspace, normalizeWorkspace, switchSolution } from "../lib/workspaceSnapshot";
 import { adminTabId, adminTabLabel, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
+import { serviceError, stoppedExecution } from "../lib/execution";
 import {
   loadProblemNumber,
   loadFiles,
@@ -239,7 +240,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   } = useFiles(initial ?? (account ? null : undefined));
 
   const [execution, setExecution] = useState(null);
-  const [runPhase, setRunPhase] = useState("");
+  const [activeRun, setActiveRun] = useState(null);
+  const runPhase = activeRun?.phase;
   const runController = useRef(null);
   const [codeRevisions, setCodeRevisions] = useState(() => new Map());
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
@@ -711,33 +713,37 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     const { filename, language, code, inputText } = run;
     runController.current = controller;
     setExecution(null);
-    setRunPhase(language === "python" ? "Python 준비 중…" : "실행 중…");
+    const environment = language === "python" ? "python" : "remote";
+    setActiveRun({ environment, phase: environment === "python" ? "preparing" : "running" });
     try {
       const result = language === "python"
-        ? await runPythonCode(code, inputText, { signal, onReady: () => setRunPhase("실행 중…") })
+        ? await runPythonCode(code, inputText, { signal, onReady: () => {
+          if (!signal.aborted) setActiveRun({ environment, phase: "running" });
+        } })
         : await runRemoteCode(language, code, inputText, signal);
       if (!signal.aborted) {
         const comparison = result.status === "success" ? compareExample(problemInfo, inputText, result.stdout ?? "") : null;
-        setExecution({ ...result, run: { ...run, status: result.status },
+        setExecution({ ...result, environment, run: { ...run, status: result.status },
           ...(comparison && { comparison: { ...comparison, filename, code } }) });
       }
     } catch {
       if (!signal.aborted) {
-        setExecution({ status: "service_error", message: "실행 환경에 연결하지 못했습니다." });
+        setExecution({ ...serviceError("실행 환경을 시작하지 못했습니다."), environment });
       }
     } finally {
       if (runController.current === controller) {
         runController.current = null;
-        setRunPhase("");
+        setActiveRun(null);
       }
     }
   };
 
   const handleStopCode = () => {
-    runController.current?.abort();
+    if (!runController.current) return;
+    runController.current.abort();
     runController.current = null;
-    setRunPhase("");
-    setExecution({ status: "cancelled" });
+    setActiveRun(null);
+    setExecution(stoppedExecution(activeRun.environment));
   };
 
   function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open, groupId }) {
@@ -1263,6 +1269,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           >
             <OutputPanel
               result={execution}
+              environment={activeRun?.environment ?? execution?.environment ??
+                (runnableLanguages.includes(runLanguage) ? (runLanguage === "python" ? "python" : "remote") : null)}
               runPhase={runPhase}
               runUnavailableReason={runUnavailableReason}
               onRunCode={handleRunCode}

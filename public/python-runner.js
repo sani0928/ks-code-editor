@@ -8,17 +8,49 @@ import sys
 import traceback
 
 def run(source, input_text):
+    remaining = outputBytes
+
+    def check_size(size):
+        if size > remaining:
+            # Notify the host before raising, even if the program catches the exception.
+            onOverflow()
+            raise SystemExit(1)
+
+    class OutputBuffer(io.BytesIO):
+        def seek(self, offset, whence=0):
+            position = super().seek(offset, whence)
+            if position > outputBytes:
+                onOverflow()
+                raise SystemExit(1)
+            return position
+
+        def write(self, data):
+            nonlocal remaining
+            size = memoryview(data).nbytes
+            check_size(size)
+            remaining -= size
+            return super().write(data)
+
+        def writelines(self, lines):
+            for line in lines:
+                self.write(line)
+
+    class OutputStream(io.TextIOWrapper):
+        def write(self, text):
+            check_size(len(text))
+            return super().write(text)
+
     stdin = io.TextIOWrapper(io.BytesIO(input_text.encode("utf-8")), encoding="utf-8")
-    stdout = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
-    stderr = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
+    stdout = OutputStream(OutputBuffer(), encoding="utf-8", write_through=True)
+    stderr = OutputStream(OutputBuffer(), encoding="utf-8", write_through=True)
     streams = sys.stdin, sys.stdout, sys.stderr
-    status, exit_code = "success", 0
+    status, exit_code, kind = "success", 0, None
     try:
         sys.stdin, sys.stdout, sys.stderr = stdin, stdout, stderr
         try:
             program = compile(source, "<editor>", "exec")
         except SyntaxError as error:
-            status, exit_code = "compile_error", 1
+            status, exit_code, kind = "compile_error", 1, "compile"
             traceback.print_exception(type(error), error, None, file=stderr)
         else:
             try:
@@ -26,16 +58,20 @@ def run(source, input_text):
             except SystemExit as error:
                 exit_code = error.code if isinstance(error.code, int) else (0 if error.code is None else 1)
                 if exit_code:
-                    status = "runtime_error"
+                    status, kind = "runtime_error", "runtime"
                     if not isinstance(error.code, int):
                         print(error.code, file=stderr)
             except BaseException as error:
                 status, exit_code = "runtime_error", 1
+                kind = "memory" if isinstance(error, MemoryError) else "runtime"
                 traceback.print_exception(type(error), error, error.__traceback__.tb_next, file=stderr)
+    except MemoryError:
+        status, exit_code, kind = "runtime_error", 1, "memory"
     finally:
         sys.stdin, sys.stdout, sys.stderr = streams
     return json.dumps({
         "status": status,
+        "errorKind": kind,
         "exitCode": exit_code,
         "stdout": stdout.buffer.getvalue().decode("utf-8", errors="replace"),
         "stderr": stderr.buffer.getvalue().decode("utf-8", errors="replace"),
@@ -45,21 +81,34 @@ def run(source, input_text):
 run(code, inputText)
 `;
 
-self.onmessage = async ({ data: { code, inputText } }) => {
+self.onmessage = async ({ data: { code, inputText, outputBytes } }) => {
   try {
     if (!runtime) {
       importScripts(indexURL + 'pyodide.js');
       runtime = await self.loadPyodide({ indexURL });
     }
     self.postMessage({ type: 'ready' });
-    const globals = runtime.toPy({ code, inputText });
+    let overflow = false;
+    const onOverflow = () => {
+      if (!overflow) self.postMessage({ type: 'output' });
+      overflow = true;
+    };
+    const globals = runtime.toPy({ code, inputText, outputBytes, onOverflow });
     try {
       const result = JSON.parse(runtime.runPython(pythonCode, { globals }));
       self.postMessage({ type: 'result', result });
     } finally {
       globals.destroy();
     }
-  } catch {
-    self.postMessage({ type: 'error' });
+  } catch (error) {
+    if (/out of memory|MemoryError|Cannot enlarge memory/i.test(error.message)) {
+      self.postMessage({ type: 'result', result: {
+        status: 'runtime_error', errorKind: 'memory', message: 'Python 메모리가 부족합니다.',
+      } });
+    } else if (!runtime && (error.name === 'NetworkError' || /fetch|network/i.test(error.message))) {
+      self.postMessage({ type: 'error', errorKind: 'network', message: 'Python을 다운로드하지 못했습니다.' });
+    } else {
+      self.postMessage({ type: 'error', errorKind: 'provider', message: 'Python 실행 환경에 오류가 발생했습니다.' });
+    }
   }
 };
