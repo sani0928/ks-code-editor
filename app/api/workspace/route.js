@@ -12,8 +12,10 @@ function reply(payload, status = 200) {
 // cross the new-file limit after replacement. Revision checks still apply.
 function restoreProof(id, snapshot) {
   if (!snapshot || fitsWorkspaceFiles(snapshot)) return undefined;
+  // Preserve proofs for pre-batch history, which had no empty test collection.
+  const { testCases, ...legacy } = snapshot;
   return createHmac('sha256', getAuthConfig().clientSecret)
-    .update(JSON.stringify(['ks-code-editor:workspace-restore:v1', id, snapshot]))
+    .update(JSON.stringify(['ks-code-editor:workspace-restore:v1', id, Object.keys(testCases).length ? snapshot : legacy]))
     .digest('base64url');
 }
 
@@ -68,6 +70,7 @@ export async function PUT(request) {
     // Check the raw request before normalization supplies a missing archive.
     // Keep the guard atomic with the revision check, including for a fresh GET by an older tab.
     const writesSolutions = Object.hasOwn(value.snapshot, 'solutions');
+    const writesTestCases = Object.hasOwn(value.snapshot, 'testCases');
     const args = [member.solved_ac_id, JSON.stringify(snapshot)];
     const result = value.revision === 0 ? await getDb().query(`
       INSERT INTO member_workspaces (solved_ac_id, snapshot) VALUES ($1, $2)
@@ -76,8 +79,9 @@ export async function PUT(request) {
       UPDATE member_workspaces SET snapshot = $2, revision = revision + 1, updated_at = now()
       WHERE solved_ac_id = $1 AND revision = $3
         AND ($4::boolean OR COALESCE(snapshot->'solutions', '{}'::jsonb) = '{}'::jsonb)
+        AND ($5::boolean OR COALESCE(snapshot->'testCases', '{}'::jsonb) = '{}'::jsonb)
       RETURNING revision
-    `, [...args, value.revision, writesSolutions]);
+    `, [...args, value.revision, writesSolutions, writesTestCases]);
     if (result.rows[0]) return reply({ ...result.rows[0], restoreProof: proof });
     return reply({ error: '현재 작업과 클라우드 저장본이 다릅니다.', ...await loadWorkspace(member.solved_ac_id) }, 409);
   } catch {

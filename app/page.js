@@ -7,22 +7,23 @@ import EditorGroup from "../components/Editor/EditorGroup";
 import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
 import OutputPanel from "../components/Terminal/OutputPanel";
+import TestCasePanel from "../components/Terminal/TestCasePanel";
 import StatusBar from "../components/UI/StatusBar";
 import WorkspaceRecovery from "../components/UI/WorkspaceRecovery";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
-import { readGuest, readWorkspaceDraft, resumeWorkspace } from "../lib/workspaceRecovery";
+import { readGuest, resumeWorkspace } from "../lib/workspaceRecovery";
 import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
 import { useDailyUsage } from "../hooks/useDailyUsage";
 import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
-import { compareExample } from "../lib/exampleComparison";
+import { useCodeExecution } from "../hooks/useCodeExecution";
+import { addTestCase, customCase, problemCases, removeTestCase } from "../lib/testCases";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { captureWorkspace, firstWorkspaceFile, normalizeWorkspace, switchSolution, workspaceBackup } from "../lib/workspaceSnapshot";
 import { adminTabId, adminTabLabel, closeEditorTab, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
-import { disposePythonWorker, runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
-import { serviceError, stoppedExecution } from "../lib/execution";
+import { runnableLanguages } from "../lib/codeRunner";
 import {
   loadProblemNumber,
   loadFiles,
@@ -110,9 +111,8 @@ export default function Home() {
             workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, restoreProof: data.restoreProof });
           } catch (error) {
             if (controller.signal.aborted) return;
-            const draft = readWorkspaceDraft(user.id);
-            if (!draft) throw error;
-            workspace = { ...draft, pending: true };
+            workspace = resumeWorkspace(user.id);
+            if (!workspace) throw error;
           }
         } else {
           workspace = guestWorkspace();
@@ -239,10 +239,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     isInitialized,
   } = useFiles(initial ?? (account ? null : undefined));
 
-  const [execution, setExecution] = useState(null);
-  const [activeRun, setActiveRun] = useState(null);
-  const runPhase = activeRun?.phase;
-  const runController = useRef(null);
+  const [testCases, setTestCases] = useState(initial?.testCases ?? {});
   const [codeRevisions, setCodeRevisions] = useState(() => new Map());
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
@@ -294,8 +291,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     return { groups: uniqueEditorTabs(groups, activeId), activeGroupId: activeId };
   });
   const backup = useMemo(() => workspaceReady ? workspaceBackup({
-    files, solutions, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
-  }) : null, [solutions, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
+    files, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
+  }) : null, [solutions, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   const latestSnapshot = useRef(null);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
@@ -371,11 +368,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const downloadWorkspace = (copy = snapshot ?? backup, name = "초안") =>
     handleDownloadFile(`작업공간-${name}.json`, JSON.stringify(copy));
-
-  useEffect(() => () => {
-    runController.current?.abort();
-    disposePythonWorker();
-  }, []);
 
   useEffect(() => {
     if (!copyNotice?.copied) return;
@@ -688,52 +680,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     });
   }, [activeGroupId, editorGroups, files]);
 
-  const handleRunCode = async () => {
-    if (runController.current || runUnavailableReason) return;
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    const run = {
-      filename: runFilename, language: runLanguage, code: runCode, inputText: files["input.txt"] ?? "",
-      revision: codeRevisions.get(runFilename) ?? 0,
-      problemId: String(problemInfo?.problemId ?? ""),
-    };
-    const { filename, language, code, inputText } = run;
-    runController.current = controller;
-    setExecution(null);
-    const environment = language === "python" ? "python" : "remote";
-    setActiveRun({ environment, phase: environment === "python" ? "preparing" : "running" });
-    try {
-      const result = language === "python"
-        ? await runPythonCode(code, inputText, { signal, onReady: () => {
-          if (!signal.aborted) setActiveRun({ environment, phase: "running" });
-        } })
-        : await runRemoteCode(language, code, inputText, signal);
-      if (!signal.aborted) {
-        const comparison = result.status === "success" ? compareExample(problemInfo, inputText, result.stdout ?? "") : null;
-        setExecution({ ...result, environment, run: { ...run, status: result.status },
-          ...(comparison && { comparison: { ...comparison, filename, code } }) });
-      }
-    } catch {
-      if (!signal.aborted) {
-        setExecution({ ...serviceError("실행 환경을 시작하지 못했습니다."), environment });
-      }
-    } finally {
-      if (runController.current === controller) {
-        runController.current = null;
-        setActiveRun(null);
-      }
-    }
-  };
-
-  const handleStopCode = () => {
-    if (!runController.current) return;
-    runController.current.abort();
-    runController.current = null;
-    setActiveRun(null);
-    setExecution(stoppedExecution(activeRun.environment));
-  };
-
   function installPreview({ filename, html, previousFilename, placeholderFilename, initialInput, open, groupId }) {
     if (open) leaveAdminTab();
     const replacedFiles = new Set([previousFilename, placeholderFilename].filter(name => name && name !== filename));
@@ -756,6 +702,58 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setCurrentFile(file => open ? filename : rename(file));
   }
 
+  const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
+  const activeFile = activeGroup?.activeTab || currentFile;
+  const adminGroupId = canAdmin && adminTab
+    ? editorGroups.find(group => group.id === adminTab.groupId)?.id ?? activeGroup?.id
+    : undefined;
+  const adminActive = adminGroupId !== undefined && adminTab?.active === true;
+  const adminVisible = adminActive && (!isMobile || mobileView === "code");
+  const chatActive = activeFile === "옜다정답.ai";
+  const recommendationActive = activeFile === "옜다추천.ai";
+  const language = getLanguageFromFile(activeFile || "");
+  const activeFileRunnable = runnableLanguages.includes(language);
+  if (activeFileRunnable && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
+  const codeLanguage = getLanguageFromFile(lastCodeFile);
+  const runFilename = activeFileRunnable ? activeFile : lastCodeFile;
+  const runLanguage = getLanguageFromFile(runFilename);
+  const runCode = files[runFilename] ?? "";
+  const problemId = String(problemInfo?.problemId ?? "");
+  const revision = codeRevisions.get(runFilename) ?? 0;
+  const target = useMemo(() => ({
+    filename: runFilename, language: runLanguage, code: runCode, problemId, revision,
+  }), [runFilename, runLanguage, runCode, problemId, revision]);
+  const cases = useMemo(() => problemCases(problemInfo, testCases), [problemInfo, testCases]);
+  const batchUnavailable = adminVisible || !runnableLanguages.includes(runLanguage)
+    ? "실행을 지원하는 코드 파일을 열어 주세요."
+    : !runCode.trim() ? "실행할 코드를 입력해 주세요."
+    : runLanguage !== "python" && !account ? "원격으로 실행하려면 solved.ac로 로그인해 주세요."
+    : "";
+  const runUnavailableReason = !isMobile && !activeFileRunnable
+    ? "실행을 지원하는 코드 파일을 열어 주세요." : batchUnavailable;
+  const runner = useCodeExecution(target, problemInfo, cases, batchUnavailable);
+  const { execution, activeRun, batchResults } = runner;
+  const runPhase = activeRun?.phase;
+  const evaluationExecution = canEvaluateRun(execution?.run, target) ? execution : runner.batchExecution;
+  const canEvaluate = canEvaluateRun(evaluationExecution?.run, target);
+  function addCase(value) {
+    const item = customCase(value);
+    if (!problemId || !item || activeRun) return false;
+    setTestCases(previous => addTestCase(previous, problemId, item));
+    return true;
+  }
+  function removeCase(id) {
+    if (activeRun || !testCases[problemId]?.some(item => item.id === id)) return;
+    setTestCases(previous => removeTestCase(previous, problemId, id));
+    runner.forget(id);
+  }
+  const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
+    : !account ? "solved.ac로 로그인하면 옜다평가를 이용할 수 있어요."
+    : runPhase ? "실행이 끝나면 옜다평가를 이용할 수 있어요."
+    : !canEvaluate ? "현재 문제에서 이 코드를 실행한 뒤 평가할 수 있어요."
+    : evaluationExecution.run.code.length > maxEvaluationCodeLength ? "코드가 너무 길어 평가할 수 없어요."
+    : "";
+
   async function loadProblem(id, open, groupId = activeGroupId) {
     setIsLoadingProblem(true);
     setProblemLoadError("");
@@ -772,6 +770,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         setSolutions(next.solutions);
         if (next.restored) setFiles(previous => ({ ...previous, ...next.restored }));
       }
+      runner.resetProblem();
       const previousFilename = previewNames.current.problem;
       previewNames.current.problem = filename;
       installPreview({
@@ -991,39 +990,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     document.body.style.userSelect = "none";
   };
 
-  const activeGroup = editorGroups.find(group => group.id === activeGroupId) ?? editorGroups[0];
-  const activeFile = activeGroup?.activeTab || currentFile;
-  const adminGroupId = canAdmin && adminTab
-    ? editorGroups.find(group => group.id === adminTab.groupId)?.id ?? activeGroup?.id
-    : undefined;
-  const adminActive = adminGroupId !== undefined && adminTab?.active === true;
-  const adminVisible = adminActive && (!isMobile || mobileView === "code");
-  const chatActive = activeFile === "옜다정답.ai";
-  const recommendationActive = activeFile === "옜다추천.ai";
-  const language = getLanguageFromFile(activeFile || "");
-  const activeFileRunnable = runnableLanguages.includes(language);
-  if (activeFileRunnable && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
-  const codeLanguage = getLanguageFromFile(lastCodeFile);
-  const useLastCodeOnMobile = isMobile && !activeFileRunnable;
-  const runFilename = useLastCodeOnMobile ? lastCodeFile : activeFile;
-  const runLanguage = useLastCodeOnMobile ? codeLanguage : language;
-  const runCode = files[runFilename] ?? "";
-  const runUnavailableReason = adminVisible || !runnableLanguages.includes(runLanguage)
-    ? "실행을 지원하는 코드 파일을 열어 주세요."
-    : !runCode.trim() ? "실행할 코드를 입력해 주세요."
-    : runLanguage !== "python" && !account ? "원격으로 실행하려면 solved.ac로 로그인해 주세요."
-    : "";
-  const evaluationFilename = chatActive ? lastCodeFile : runFilename;
-  const canEvaluate = canEvaluateRun(execution?.run, {
-    filename: evaluationFilename, code: files[evaluationFilename], revision: codeRevisions.get(evaluationFilename) ?? 0,
-    problemId: String(problemInfo?.problemId ?? ""),
-  });
-  const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
-    : !account ? "solved.ac로 로그인하면 옜다평가를 이용할 수 있어요."
-    : runPhase ? "실행이 끝나면 옜다평가를 이용할 수 있어요."
-    : !canEvaluate ? "현재 문제에서 이 코드를 실행한 뒤 평가할 수 있어요."
-    : execution.run.code.length > maxEvaluationCodeLength ? "코드가 너무 길어 평가할 수 없어요."
-    : "";
   const clearExampleHint = useCallback(() => setExampleHint(null), []);
 
   function openMobileCode() {
@@ -1268,15 +1234,21 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                 (runnableLanguages.includes(runLanguage) ? (runLanguage === "python" ? "python" : "remote") : null)}
               runPhase={runPhase}
               runUnavailableReason={runUnavailableReason}
-              onRunCode={handleRunCode}
-              evaluation={{ accountId: account?.id, problem: problemInfo, execution,
+              onRunCode={() => runner.runSingle(files["input.txt"] ?? "")}
+              evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
+                batchResults, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: runner.runCounterexample,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
               onCollapseChange={handleTerminalCollapse}
-              onStopCode={handleStopCode}
+              onStopCode={runner.stop}
               samples={Object.hasOwn(files, "input.txt") ? problemInfo?.sampleInputs : undefined}
               onApplySample={sample => updateFile("input.txt", sample)}
               onAskHint={chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
-            />
+            >
+              {problemInfo && <>
+                <small>{batchUnavailable || `테스트 실행 파일 · ${runFilename}`}</small>
+                <TestCasePanel key={problemId} {...runner.panel} onAdd={addCase} onRemove={removeCase} />
+              </>}
+            </OutputPanel>
           </div>
         </div>
       </div>

@@ -1,0 +1,231 @@
+.panel {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+  margin-block: .75rem;
+  padding: .75rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  background: var(--color-bg-sidebar);
+  color: var(--color-text-primary);
+  font: .8125rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.header,
+.summary,
+.actions,
+.caseHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .625rem;
+}
+
+.header {
+  justify-content: space-between;
+}
+
+.panel .header h3,
+.panel p,
+.panel dl,
+.value dd {
+  margin: 0;
+}
+
+.panel .header h3,
+.summary strong {
+  font-size: .9375rem;
+}
+
+.summary strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  gap: .375rem;
+}
+
+.panel button {
+  min-block-size: 2.375rem;
+  padding: .375rem .625rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  background: var(--color-bg-input, var(--color-bg-main));
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.panel button.primary {
+  border-color: var(--color-accent-primary);
+  font-weight: 700;
+}
+
+.panel button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.panel :is(button, summary, textarea, input, pre):focus-visible {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 2px;
+}
+
+.note {
+  border-inline-start: 2px solid var(--color-accent-primary);
+  padding-inline-start: .625rem;
+}
+
+.cases {
+  display: grid;
+  gap: .375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cases li,
+.caseHeading {
+  min-inline-size: 0;
+}
+
+.case,
+.form {
+  min-inline-size: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  background: var(--color-bg-main);
+}
+
+.case summary {
+  min-block-size: 2.5rem;
+  padding: .5rem .625rem;
+  cursor: pointer;
+}
+
+.caseHeading {
+  display: inline-flex;
+  max-inline-size: calc(100% - 1.25rem);
+  vertical-align: middle;
+}
+
+.status {
+  padding: .0625rem .375rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.status[data-status='passed'] {
+  border-color: var(--color-output-success);
+}
+
+.status:is([data-status='failed'], [data-status='error']) {
+  border-color: var(--color-output-error);
+}
+
+.status[data-status='running'] {
+  border-color: var(--color-accent-primary);
+}
+
+.annotation,
+.value dd span,
+.summary span {
+  color: var(--color-text-secondary, var(--color-text-primary));
+}
+
+.caseBody,
+.form {
+  display: grid;
+  justify-items: start;
+  gap: .625rem;
+  padding: .625rem;
+}
+
+.caseBody {
+  border-block-start: 1px solid var(--color-border-default);
+}
+
+.form {
+  margin: 0;
+}
+
+.form legend {
+  padding-inline: .25rem;
+  font-weight: 600;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .5rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.value[data-full-width] {
+  grid-column: 1 / -1;
+}
+
+.value,
+.columns label {
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+  gap: .25rem;
+}
+
+.value dt {
+  font-weight: 600;
+}
+
+.value dd {
+  min-inline-size: 0;
+  padding: .375rem .5rem;
+  border-radius: 4px;
+  background: var(--color-bg-sidebar);
+}
+
+.panel .value pre,
+.form textarea {
+  max-block-size: 12rem;
+  overflow: auto;
+  margin: 0;
+  font: .8125rem/1.5 Consolas, monospace;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.form textarea {
+  inline-size: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  padding: .375rem .5rem;
+  color: inherit;
+  background: var(--color-bg-input, var(--color-bg-sidebar));
+}
+
+.form textarea:disabled {
+  opacity: .55;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  min-block-size: 2rem;
+}
+
+@media (max-width: 768px) {
+  .panel button {
+    min-block-size: 2.75rem;
+  }
+
+  .case summary {
+    min-block-size: 2.75rem;
+  }
+}

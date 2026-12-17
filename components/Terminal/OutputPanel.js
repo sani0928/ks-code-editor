@@ -27,7 +27,7 @@ const clockFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 export default function OutputPanel({ result, environment, runPhase, runUnavailableReason, onRunCode, onStopCode,
-  onCollapseChange, samples, onApplySample, onAskHint, evaluation }) {
+  onCollapseChange, samples, onApplySample, onAskHint, evaluation, children }) {
   const [currentTime, setCurrentTime] = useState('');
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
@@ -76,7 +76,7 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
             disabled={runDisabled} title={runDisabled ? runUnavailableReason : undefined}>
             {runPhase ? '중지' : '▶ 실행'}
           </button>
-          <CodeEvaluation {...evaluation} />
+          <CodeEvaluation key={evaluation?.problem?.problemId} {...evaluation} />
         </div>
         {isCollapsed && <span role="status" data-result={resultStatus}>{statusLabel}</span>}
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
@@ -120,7 +120,7 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
             </div>
           )}
           {copyStatus && <p role="status">{copyStatus}</p>}
-          {!result && !runPhase && <p>실행 입력은 input.txt에서 읽습니다.</p>}
+          {!result && !runPhase && <p>단일 실행은 input.txt에서 입력을 읽습니다.</p>}
           {result?.version && <small>런타임 {result.version}</small>}
           {result?.exitCode != null && <small>종료 코드 {result.exitCode}</small>}
           {result?.compilerOutput && result.compilerOutput !== notice.message && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
@@ -136,6 +136,7 @@ export default function OutputPanel({ result, environment, runPhase, runUnavaila
             </div>
           ) : result?.stdout && <><h3>표준 출력</h3><pre>{result.stdout}</pre></>}
           {result?.status === 'success' && !result.stdout && !result.comparison && <p>표준 출력이 없습니다.</p>}
+          {children}
         </div>
       )}
     </section>
