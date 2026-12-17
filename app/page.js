@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback, Fragment } from "react";
+import { useState, useEffect, useLayoutEffect, useEffectEvent, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
 import FileExplorer from "../components/Sidebar/FileExplorer";
 import EditorGroup from "../components/Editor/EditorGroup";
@@ -8,36 +8,33 @@ import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
 import OutputPanel from "../components/Terminal/OutputPanel";
 import StatusBar from "../components/UI/StatusBar";
-import WorkspaceFileImport from "../components/UI/WorkspaceFileImport";
+import WorkspaceRecovery from "../components/UI/WorkspaceRecovery";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
-import { readWorkspaceDraft, useCloudWorkspace } from "../hooks/useCloudWorkspace";
+import { readGuest, readWorkspaceDraft, resumeWorkspace } from "../lib/workspaceRecovery";
+import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
 import { useDailyUsage } from "../hooks/useDailyUsage";
 import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { compareExample } from "../lib/exampleComparison";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
-import { captureWorkspace, normalizeWorkspace } from "../lib/workspaceSnapshot";
+import { captureWorkspace, normalizeWorkspace, switchSolution } from "../lib/workspaceSnapshot";
 import { adminTabId, adminTabLabel, openEditorTab, replaceEditorTab, uniqueEditorTabs } from "../lib/editorTabs";
 import { runPythonCode, runRemoteCode, runnableLanguages } from "../lib/codeRunner";
 import {
-  saveProblemNumber,
   loadProblemNumber,
   loadFiles,
   loadTheme,
   loadCurrentFile,
   loadOpenTabs,
   loadUserId,
-  saveEditorGroups,
   loadEditorGroups,
-  saveActiveGroupId,
   loadActiveGroupId,
   saveTheme,
   saveThemeMode,
   saveLastKnownTheme,
   loadLastKnownTheme,
-  saveProblemInfo,
   loadProblemInfo,
   loadProfileInfo,
   loadProfilePreviewFilename,
@@ -65,11 +62,18 @@ async function fetchWorkspaceData(endpoint, params) {
   return data;
 }
 
+function guestWorkspace() {
+  return resumeWorkspace(null, readGuest());
+}
+
 export default function Home() {
   const [boot, setBoot] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [loginError, setLoginError] = useState("");
-  const setAccount = useCallback(account => setBoot(current => ({ ...current, account, workspace: null })), []);
+  const setAccount = useCallback(() => {
+    const workspace = guestWorkspace();
+    setBoot(current => ({ ...current, account: null, workspace, recommendationConnection: null }));
+  }, []);
   const revokeAdminAccess = useCallback(status => {
     if (status === 401) {
       setAccount(null);
@@ -91,17 +95,26 @@ export default function Home() {
         const response = await fetch("/api/auth/session", { signal: signal() });
         if (!response.ok) throw new Error("로그인 상태를 확인하지 못했습니다.");
         const { user, loginAvailable } = await response.json();
-        let workspace = null;
+        let workspace;
         if (user) {
-          const saved = await fetch("/api/workspace", { signal: signal() });
-          const data = await saved.json();
-          if (!saved.ok || data.memberId !== user.id) throw new Error(data.error || "계정의 작업공간을 불러오지 못했습니다.");
-          const pending = readWorkspaceDraft(user.id);
-          const snapshot = normalizeWorkspace(data.snapshot);
-          const pendingChanged = pending && JSON.stringify(pending.snapshot) !== JSON.stringify(snapshot);
-          workspace = pendingChanged ? {
-            ...pending, pending: true, conflict: pending.revision !== data.revision ? data.revision : null,
-          } : { snapshot, revision: data.revision };
+          try {
+            const saved = await fetch("/api/workspace", { signal: signal() });
+            const data = await saved.json();
+            if (!saved.ok || data.memberId !== user.id) {
+              if (saved.status < 500) return setLoadError(data.error || "계정의 작업공간을 확인해 주세요.");
+              throw new Error(data.error);
+            }
+            const snapshot = normalizeWorkspace(data.snapshot);
+            if (data.snapshot != null && !snapshot) return setLoadError("저장된 작업의 형식을 확인해 주세요.");
+            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision });
+          } catch (error) {
+            if (controller.signal.aborted) return;
+            const draft = readWorkspaceDraft(user.id);
+            if (!draft) throw error;
+            workspace = { ...draft, pending: true };
+          }
+        } else {
+          workspace = guestWorkspace();
         }
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
@@ -121,6 +134,13 @@ export default function Home() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    if (!loadError || boot) return;
+    const reload = () => window.location.reload();
+    window.addEventListener("online", reload);
+    return () => window.removeEventListener("online", reload);
+  }, [loadError, boot]);
+
   const account = boot?.account;
   useEffect(() => {
     if (!account) return;
@@ -128,10 +148,34 @@ export default function Home() {
       setAccount(null);
       setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
     }, Math.max(0, Date.parse(account.expiresAt) - Date.now()));
-    return () => window.clearTimeout(expiration);
+    const controller = new AbortController();
+    async function verifySession() {
+      if (document.hidden) return;
+      try {
+        const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const { user } = await response.json();
+        if (!controller.signal.aborted && user?.id !== account.id) {
+          setAccount(null);
+          setLoginError("로그인 정보가 변경되었습니다. 다시 로그인해 주세요.");
+        }
+      } catch { /* Offline edits remain private to the last verified account. */ }
+    }
+    document.addEventListener("visibilitychange", verifySession);
+    window.addEventListener("pageshow", verifySession);
+    window.addEventListener("online", verifySession);
+    return () => {
+      controller.abort();
+      document.removeEventListener("visibilitychange", verifySession);
+      window.removeEventListener("pageshow", verifySession);
+      window.removeEventListener("online", verifySession);
+      window.clearTimeout(expiration);
+    };
   }, [account, setAccount]);
 
   function importBrowserWorkspace() {
+    const guest = guestWorkspace();
+    if (guest.snapshot) return guest.snapshot;
     const files = loadFiles() ?? {};
     const style = loadTheme();
     if (style !== null) files["style.css"] = style;
@@ -143,36 +187,14 @@ export default function Home() {
       groups: loadEditorGroups() ?? [], activeGroupId: loadActiveGroupId(),
       currentFile: loadCurrentFile(), openTabs: loadOpenTabs() ?? [],
     });
-    if (snapshot) openWorkspace({ snapshot, revision: 0, pending: true });
+    return snapshot;
   }
 
   function openWorkspace(workspace) {
     const memberId = account?.id;
-    setBoot(current => memberId && current?.account?.id === memberId ? {
+    setBoot(current => current?.account?.id === memberId ? {
       ...current, workspace, workspaceVersion: (current.workspaceVersion ?? 0) + 1,
     } : current);
-  }
-
-  async function restoreWorkspaceFile(snapshot, discardDraft) {
-    let response;
-    let data;
-    try {
-      response = await fetch("/api/workspace", { cache: "no-store", signal: AbortSignal.timeout(12000) });
-      data = await response.json();
-    } catch {
-      throw new Error("클라우드 작업을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
-    }
-    if (!response.ok || data.memberId !== account?.id) {
-      throw new Error(data.error || "클라우드 작업을 확인하지 못했어요.");
-    }
-    const saved = normalizeWorkspace(data.snapshot);
-    if (JSON.stringify(saved) === JSON.stringify(snapshot)) {
-      discardDraft();
-      openWorkspace({ snapshot: saved, revision: data.revision });
-    } else {
-      // The file has no known base revision. Keep it as a draft until an existing cloud copy is explicitly replaced.
-      openWorkspace({ snapshot, revision: 0, pending: true, conflict: data.revision > 0 ? data.revision : null });
-    }
   }
 
   if (!boot && !loadError) return (
@@ -188,21 +210,21 @@ export default function Home() {
     <main className="workspace-notices" role="alert">
       <p>{loadError}</p>
       <button type="button" onClick={() => window.location.reload()}>다시 시도</button>{" "}
-      <button type="button" onClick={() => setBoot({ account: null, loginAvailable: false, workspace: null })}>브라우저 작업 열기</button>
+      <button type="button" onClick={() => setBoot({ account: null, loginAvailable: false, workspace: guestWorkspace() })}>브라우저 작업 열기</button>
     </main>
   );
 
   return <>
     {boot.trackVisit && <GoogleTagManager />}
-    <Workspace key={account ? `${account.id}:${boot.workspaceVersion ?? 0}` : "guest"} account={account} setAccount={setAccount}
+    <Workspace key={`${account ? "member:" + account.id : "guest"}:${boot.workspaceVersion ?? 0}`} account={account} setAccount={setAccount}
       loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
-      initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} onRestoreWorkspaceFile={restoreWorkspaceFile}
+      initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} onOpen={openWorkspace}
       recommendationConnection={boot.recommendationConnection} onAdminAccessDenied={revokeAdminAccess} />
   </>;
 }
 
 function Workspace({ account, setAccount, loginAvailable, loginError, setLoginError, initialWorkspace, onImportBrowser,
-  onRestoreWorkspaceFile, recommendationConnection, onAdminAccessDenied }) {
+  onOpen, recommendationConnection, onAdminAccessDenied }) {
   const initial = initialWorkspace?.snapshot;
   const {
     files,
@@ -214,7 +236,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     updateFile,
     openFile,
     isInitialized,
-  } = useFiles(account ? initial ?? null : undefined);
+  } = useFiles(initial ?? (account ? null : undefined));
 
   const [execution, setExecution] = useState(null);
   const [runPhase, setRunPhase] = useState("");
@@ -224,6 +246,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
+  const [solutions, setSolutions] = useState(initial?.solutions ?? {});
   const [profileInfo, setProfileInfo] = useState(null);
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
@@ -267,10 +290,16 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     const groups = initial?.groups ?? [{ id: 0, tabs: ["파이쑝.py"], activeTab: "파이쑝.py", width: "100%" }];
     return { groups: uniqueEditorTabs(groups, activeId), activeGroupId: activeId };
   });
-  const snapshot = useMemo(() => account && workspaceReady ? captureWorkspace({
-    files, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
-  }) : null, [account, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
-  const cloud = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady);
+  const snapshot = useMemo(() => workspaceReady ? captureWorkspace({
+    files, solutions, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
+  }) : null, [solutions, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
+  const latestSnapshot = useRef(null);
+  useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
+  const onExpired = useCallback(() => {
+    setAccount(null);
+    setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
+  }, [setAccount, setLoginError]);
+  const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen);
 
   // 모바일 화면 감지 (768px 이하)
   useEffect(() => {
@@ -291,7 +320,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   // 클라이언트에서만 localStorage에서 값 로드
   useEffect(() => {
-    if (!account && typeof window !== "undefined") {
+    if (!initial && !account && typeof window !== "undefined") {
       const savedProblemNumber = loadProblemNumber();
       if (savedProblemNumber) {
         // 서버와 동일한 초기 화면을 그린 뒤 브라우저 저장소를 복원합니다.
@@ -311,7 +340,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         setEditorLayout({ groups: uniqueEditorTabs(savedEditorGroups, activeId), activeGroupId: activeId });
       }
     }
-  }, [account]);
+  }, [account, initial]);
   useEffect(() => () => profileRequest.current?.abort(), []);
 
   // 파일 다운로드 함수
@@ -336,7 +365,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     }
   }, []);
 
-  const downloadWorkspace = () => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot, null, 2));
+  const downloadWorkspace = () => handleDownloadFile("작업공간-초안.json", JSON.stringify(snapshot));
 
   useEffect(() => () => runController.current?.abort(), []);
 
@@ -360,25 +389,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }, [account, styleCss, themeMode]);
 
   const problemHtml = problemInfo ? files[problemInfo.filename] ?? problemInfo.previewHtml : null;
-  useEffect(() => {
-    if (!account && problemInfo && typeof problemHtml === "string") {
-      saveProblemInfo({ ...problemInfo, previewHtml: problemHtml });
-    }
-  }, [account, problemInfo, problemHtml]);
-
-  // 에디터 그룹 저장
-  useEffect(() => {
-    if (!account && isInitialized) {
-      saveEditorGroups(editorGroups);
-    }
-  }, [account, editorGroups, isInitialized]);
-
-  useEffect(() => {
-    if (!account && isInitialized) {
-      saveActiveGroupId(activeGroupId);
-    }
-  }, [account, activeGroupId, isInitialized]);
-
 
   // 키보드 단축키
   useEffect(() => {
@@ -757,6 +767,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setProblemLoadError("");
     try {
       const { problemInfo: data, problemHtml } = await fetchWorkspaceData("crawl-problem", { problemId: id });
+      const current = latestSnapshot.current;
+      if (open && current && String(data.problemId) !== current.problem?.problemId) {
+        const next = switchSolution(current, String(data.problemId));
+        setSolutions(next.solutions);
+        if (next.restored) setFiles(previous => ({ ...previous, ...next.restored }));
+      }
       const filename = getProblemPreviewFilename(data, previewNames.current.profile);
       const previousFilename = previewNames.current.problem;
       previewNames.current.problem = filename;
@@ -764,7 +780,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       installPreview({
         filename, html: problemHtml, previousFilename, open, groupId,
         placeholderFilename: files["problem.html"] === "" ? "problem.html" : undefined,
-        initialInput: open && id !== currentProblemNumber ? data.sampleInputs?.[0] : undefined,
+        initialInput: open && id !== currentProblemNumber && !current?.solutions?.[data.problemId] ? data.sampleInputs?.[0] : undefined,
       });
       setCurrentProblemNumber(id);
       setProblemInfo(record);
@@ -773,7 +789,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         setProblemHtmlViewMode(true);
       }
       if (open && isMobile) setMobileView("problem");
-      if (!account) saveProblemNumber(id);
     } catch (error) {
       setProblemLoadError(error.name === "TimeoutError" ? "백준 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);
     } finally {
@@ -1065,29 +1080,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           {copyNotice.fallbackCode && <textarea aria-label="복사할 코드" readOnly value={copyNotice.fallbackCode} onFocus={event => event.target.select()} />}
         </div>
       )}
-      {account && workspaceReady && (
-        <div className="workspace-notices workspace-cloud" role="status">
-          {cloud.status.phase === "conflict" ? <>
-            <p><strong>이어갈 작업을 선택해 주세요.</strong>{" "}
-              지금 화면의 작업과 클라우드에 저장된 작업이 달라 자동 저장을 잠시 멈췄어요.</p>
-            <button type="button" onClick={cloud.keepDraft} title="지금 화면의 작업으로 클라우드 저장본을 교체합니다.">현재 작업으로 덮어쓰기</button>
-            <button type="button" onClick={cloud.openSaved} title="지금 화면의 초안을 버리고 클라우드 저장본을 엽니다.">클라우드 작업 열기</button>
-            <button type="button" onClick={downloadWorkspace}>현재 작업 내려받기</button>
-          </> : cloud.status.phase === "error" ? <>
-            <p>{cloud.status.message || "클라우드 저장에 실패했습니다."}</p>
-            <button type="button" onClick={cloud.retry}>다시 저장</button>
-          </> : cloud.status.phase === "idle" && cloud.revision === 0 && !initialWorkspace.pending ? <>
-            <p>이 계정의 첫 작업공간입니다.</p>
-            <button type="button" onClick={() => { if (cloud.canImport()) onImportBrowser(); }}>브라우저 작업 가져오기</button>
-          </> : cloud.hasPendingSave || cloud.status.phase === "saving" ? (
-            <p className="workspace-cloud-saving">
-              클라우드에 자동 저장중
-              <span className="workspace-loading-spinner workspace-cloud-spinner" aria-hidden="true" />
-            </p>
-          ) : <p>클라우드에 자동 저장됨</p>}
-          <WorkspaceFileImport memberId={account.id} onRestore={backup => onRestoreWorkspaceFile(backup, cloud.discardDraft)}
-            onDownloadCurrent={cloud.hasPendingSave && cloud.status.phase !== "conflict" ? downloadWorkspace : undefined} />
-        </div>
+      {workspaceReady && (
+        <WorkspaceRecovery storage={storage} memberId={account?.id} snapshot={snapshot}
+          onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
+          onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}
       <nav className="workspace-mobile-nav" aria-label="작업공간">
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>

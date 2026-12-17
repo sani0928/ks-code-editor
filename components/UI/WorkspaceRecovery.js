@@ -1,0 +1,140 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { listVersions } from '../../lib/workspaceRecovery';
+import WorkspaceFileImport from './WorkspaceFileImport';
+import styles from './WorkspaceRecovery.module.css';
+
+// Standalone implementation until the shared SaveStatusNotice is integrated.
+function SaveStatusNotice({ state, scope, onRetry, onResolve }) {
+  if (state === 'failed') return <button type="button" onClick={onRetry}>저장 실패 · 다시 저장</button>;
+  if (state === 'conflict') return <button type="button" onClick={onResolve}>충돌 · 작업 선택</button>;
+  if (state === 'saving') return <span>저장 중</span>;
+  if (state === 'saved') return <span>{scope === 'cloud' ? '클라우드에 저장됨' : '이 브라우저에 저장됨'}</span>;
+  return null;
+}
+
+function Preview({ label, snapshot, file }) {
+  const problem = snapshot.problem;
+  const text = file === 'problem' ? problem?.previewHtml : snapshot.files[file];
+  return <section>
+    <h3>{label}</h3>
+    <p>{problem ? problem.problemId + '번 ' + problem.title : '문제 없음'}</p>
+    <p>열린 탭 · {snapshot.groups.flatMap(group => group.tabs).join(', ') || '없음'}</p>
+    <pre>{text ?? '파일 없음'}</pre>
+    {file !== 'input.txt' && <><strong>input.txt</strong><pre>{snapshot.files['input.txt'] ?? ''}</pre></>}
+  </section>;
+}
+
+function Comparison({ current, other, label }) {
+  const [chosen, setChosen] = useState('');
+  const files = [...new Set([...Object.keys(current.files), ...Object.keys(other.files)])];
+  if (current.problem || other.problem) files.push('problem');
+  const changed = name => name === 'problem' ? current.problem?.previewHtml !== other.problem?.previewHtml
+    : current.files[name] !== other.files[name];
+  const file = files.includes(chosen) ? chosen : files.find(changed) ?? files[0];
+  return <>
+    <label>비교 파일 <select value={file} onChange={event => setChosen(event.target.value)}>
+      {files.map(name => <option key={name} value={name}>
+        {name === 'problem' ? '문제 HTML' : name}{changed(name) ? ' · 변경' : ''}
+      </option>)}
+    </select></label>
+    <div className={styles.compare}>
+      <Preview label="이 탭의 초안" snapshot={current} file={file} />
+      <Preview label={label} snapshot={other} file={file} />
+    </div>
+  </>;
+}
+
+export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
+  const dialog = useRef(null);
+  const [panel, setPanel] = useState(null);
+  const [versions, setVersions] = useState([]);
+  const [index, setIndex] = useState(0);
+  const [error, setError] = useState('');
+  const { state, scope, retry, conflict, warning, message, restore, resolve } = storage;
+  const selected = versions[index];
+  const solutions = Object.entries(snapshot?.solutions ?? {});
+  const remote = memberId ? '클라우드 작업' : '다른 탭의 작업';
+  const comparing = panel === '충돌 해결';
+  const archive = panel === '문제 보관함';
+
+  useEffect(() => {
+    if (panel) dialog.current.showModal();
+  }, [panel]);
+
+  function open(name) {
+    setError('');
+    setIndex(0);
+    setVersions(listVersions(memberId));
+    setPanel(name);
+  }
+
+  function apply(action) {
+    try {
+      action();
+      dialog.current?.close();
+    } catch (failure) {
+      setError(failure.message);
+    }
+  }
+
+  return <div className="workspace-notices workspace-cloud">
+    <span role="status">
+      <SaveStatusNotice state={state} scope={scope} onRetry={retry} onResolve={() => open('충돌 해결')} />
+    </span>
+    {state === 'idle' && memberId && <>
+      <span>이 계정의 첫 작업공간입니다.</span>
+      <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
+    </>}
+    {snapshot && <>
+      <button type="button" onClick={() => open('저장 이력')}>저장 이력</button>
+      <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>
+      <button type="button" onClick={onDownload}>JSON 내려받기</button>
+      {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
+    </>}
+    {(message || warning) && <p role="alert">{[...new Set([message, warning].filter(Boolean))].join(' ')}</p>}
+    {!panel && error && <p role="alert">{error}</p>}
+    {panel && <dialog ref={dialog} className={styles.dialog} aria-labelledby="recovery-heading" onClose={() => setPanel(null)}>
+      <header>
+        <h2 id="recovery-heading">{panel}</h2>
+        <button type="button" onClick={() => dialog.current.close()}>닫기</button>
+      </header>
+      {comparing && conflict && <>
+        <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
+        <Comparison current={snapshot} other={conflict.snapshot} label={remote} />
+        <footer>
+          <button type="button" onClick={() => apply(() => resolve(false))}>현재 작업으로 덮어쓰기</button>
+          <button type="button" onClick={() => apply(() => resolve(true))}>{remote} 열기</button>
+          <button type="button" onClick={onDownload}>현재 작업 내려받기</button>
+        </footer>
+      </>}
+      {archive && <>
+        <p>문제를 다시 열면 보관한 코드와 입력을 가져옵니다.</p>
+        {snapshot.problem && <p>현재 작업 · {snapshot.problem.problemId}번 {snapshot.problem.title}</p>}
+        {!solutions.length && <p>다른 문제로 이동하면 이전 풀이가 여기에 남아요.</p>}
+        {solutions.map(([id, solution]) => <details key={id}>
+          <summary>{id}번 {solution.title}</summary>
+          <button type="button" disabled={loading} onClick={() => apply(() => onProblem(id))}>문제와 풀이 열기</button>
+          {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{name}</strong><pre>{text}</pre></div>)}
+        </details>)}
+      </>}
+      {!archive && !comparing && <>
+        <p>이 브라우저에서 최근 20개 버전과 저장 대기 중인 초안을 볼 수 있어요. 복원하면 직전 작업도 보관합니다.</p>
+        {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
+          <select aria-label="저장 버전" value={index} onChange={event => setIndex(Number(event.target.value))}>
+            {versions.map((entry, i) => <option key={entry.key} value={i}>
+              {new Date(entry.time).toLocaleString('ko-KR')} · {entry.snapshot.problem?.problemId ? entry.snapshot.problem.problemId + '번 · ' : ''}{entry.reason}
+            </option>)}
+          </select>
+          <Comparison key={selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />
+          <footer>
+            {conflict ? <span>충돌을 먼저 해결해 주세요.</span>
+              : <button type="button" onClick={() => apply(() => restore(selected.snapshot))}>이 버전 복원</button>}
+          </footer>
+        </>}
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </dialog>}
+  </div>;
+}

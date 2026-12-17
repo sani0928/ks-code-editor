@@ -1,106 +1,126 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { normalizeWorkspace } from '../lib/workspaceSnapshot.js';
+import {
+  createDraft, describeChanges, rememberVersion, saveCloud, saveGuest, storageError,
+} from '../lib/workspaceRecovery.js';
 
-const draftKey = id => `kscode_workspace_draft:${id}`;
-
-export function readWorkspaceDraft(id) {
-  try {
-    const draft = JSON.parse(window.localStorage.getItem(draftKey(id)));
-    const snapshot = normalizeWorkspace(draft?.snapshot);
-    return snapshot && Number.isInteger(draft.revision) && draft.revision >= 0
-      ? { revision: draft.revision, snapshot } : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeDraft(id, body) {
-  try { window.localStorage.setItem(draftKey(id), body); }
-  catch { /* The cloud save remains available when browser storage is full. */ }
-}
-
-function forgetDraft(id, body) {
-  try {
-    if (window.localStorage.getItem(draftKey(id)) === body) window.localStorage.removeItem(draftKey(id));
-  } catch { /* Storage may be disabled. */ }
-}
-
-export function useCloudWorkspace(id, initial, snapshot, ready) {
+export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpen) {
   const [revision, setRevision] = useState(initial?.revision ?? 0);
-  const [status, setStatus] = useState({ phase: initial?.conflict != null ? 'conflict' : 'idle' });
-  const [remoteRevision, setRemoteRevision] = useState(initial?.conflict);
+  const [conflict, setConflict] = useState(initial?.conflict);
+  const [failure, setFailure] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [warning, setWarning] = useState('');
   const [saved, setSaved] = useState(undefined);
-  const currentDraft = useRef(null);
+  const previous = useRef(initial?.snapshot);
+  const [draft] = useState(() => createDraft(id, initial?.source));
   const controllerRef = useRef(null);
+  const failures = useRef(0);
   const json = useMemo(() => ready && snapshot ? JSON.stringify(snapshot) : null, [ready, snapshot]);
-  if (json !== null && saved === undefined) setSaved(initial.pending ? null : json);
-  const hasPendingSave = json !== null && json !== saved;
+  // Compare the hydrated state (including skeleton files) against subsequent edits.
+  if (json !== null && saved === undefined) setSaved(initial?.pending || (!id && !revision) ? null : json);
+  const pending = json !== null && json !== saved;
+  const scope = id ? 'cloud' : 'browser';
+  const retry = () => setFailure(null);
 
   useEffect(() => () => controllerRef.current?.abort(), []);
+  useEffect(() => {
+    if (!failure || !id) return;
+    window.addEventListener('online', retry);
+    const timer = failure.attempt <= 3 ? setTimeout(retry, 2000 * 2 ** failure.attempt) : null;
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
+  }, [failure, id]);
 
   useEffect(() => {
-    if (!id || json === null || saved === undefined) return;
-    if (json === saved) {
-      if (currentDraft.current && !controllerRef.current) {
-        forgetDraft(id, currentDraft.current);
-        currentDraft.current = null;
-      }
+    if (!ready || saved === undefined) return;
+    if (json === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setWarning('작업공간 형식을 확인해 주세요.');
       return;
     }
-    const body = JSON.stringify({ memberId: id, revision, snapshot: JSON.parse(json) });
-    currentDraft.current = body;
-    writeDraft(id, body);
-    if (status.phase === 'conflict' || status.phase === 'error' || controllerRef.current) return;
-
+    if (!pending && !controllerRef.current && !conflict) {
+      draft.clear();
+      return;
+    }
+    // Write before debouncing the network request, even while a request is in
+    // flight and even when an edit has reverted to the last confirmed version.
+    const current = JSON.parse(json);
+    const backedUp = draft.write(revision, current);
+    setWarning(backedUp ? '' : storageError);
+    if (conflict || failure || controllerRef.current) return;
     const timer = setTimeout(async () => {
       const controller = new AbortController();
       controllerRef.current = controller;
-      setStatus({ phase: 'saving' });
+      setSaving(true);
       try {
-        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
-        const response = await fetch('/api/workspace', {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, signal,
-        });
-        const result = await response.json();
+        const result = id ? await saveCloud(id, revision, current, controller.signal)
+          : await saveGuest(revision, current);
         if (controller.signal.aborted) return;
-        if (response.status === 409 && JSON.stringify(normalizeWorkspace(result.snapshot)) !== json) {
-          setRemoteRevision(result.revision);
-          setStatus({ phase: 'conflict' });
+        if (result.expired) return onExpired();
+        if (result.conflict && JSON.stringify(result.snapshot) !== json) {
+          setConflict(result);
           return;
         }
-        if (!response.ok && response.status !== 409) throw new Error(result.error);
+        failures.current = 0;
         setSaved(json);
-        forgetDraft(id, body);
         setRevision(result.revision);
-        setStatus({ phase: 'saved' });
+        setFailure(null);
       } catch (error) {
-        if (!controller.signal.aborted) setStatus({ phase: 'error', message: error.message });
+        if (!controller.signal.aborted) {
+          setFailure({ attempt: ++failures.current, message: id ? error.message : storageError });
+        }
       } finally {
         controllerRef.current = null;
+        if (!controller.signal.aborted) setSaving(false);
       }
-    }, 650);
+    }, id ? 650 : 0);
     return () => clearTimeout(timer);
-  }, [id, json, revision, status, saved]);
+  }, [id, ready, json, revision, saved, pending, conflict, failure, draft, onExpired]);
 
-  function keepDraft() {
-    setRevision(remoteRevision);
-    setStatus({ phase: 'idle' });
+  // Keep checkpoints independent of network availability and retry counts.
+  useEffect(() => {
+    if (json === null) return;
+    const timer = setTimeout(() => {
+      try {
+        const current = JSON.parse(json);
+        if (JSON.stringify(previous.current) === json) return;
+        rememberVersion(id, current, describeChanges(previous.current, current));
+        previous.current = current;
+      } catch (error) {
+        setWarning(error.message);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [id, json]);
+
+  function restore(next, { imported = false } = {}) {
+    if (!snapshot || !next) throw new Error('작업공간의 파일과 형식을 확인해 주세요.');
+    rememberVersion(id, snapshot, '복원 직전');
+    if (conflict) rememberVersion(id, conflict.snapshot, '충돌 상대본');
+    const base = conflict ?? { snapshot: saved && JSON.parse(saved), revision };
+    const compare = imported && id && base.revision > 0 && base.snapshot && JSON.stringify(base.snapshot) !== JSON.stringify(next);
+    draft.clear();
+    onOpen({ snapshot: next, revision: compare ? 0 : base.revision, pending: true, conflict: compare ? base : null });
   }
 
-  function discardDraft() {
-    forgetDraft(id, currentDraft.current);
+  function resolve(useSaved) {
+    rememberVersion(id, snapshot, '충돌 · 이 탭의 초안');
+    rememberVersion(id, conflict.snapshot, '충돌 상대본');
+    if (useSaved) {
+      draft.clear();
+      onOpen({ snapshot: conflict.snapshot, revision: conflict.revision });
+    } else {
+      setSaved(null);
+      setRevision(conflict.revision);
+      setConflict(null);
+      setFailure(null);
+    }
   }
 
-  function openSaved() {
-    discardDraft();
-    window.location.reload();
-  }
-
-  return {
-    status, revision, hasPendingSave, keepDraft, openSaved, discardDraft,
-    canImport: () => saved === json && !controllerRef.current,
-    retry: () => setStatus({ phase: 'idle' }),
-  };
+  const state = conflict ? 'conflict' : failure || (ready && !snapshot) ? 'failed'
+    : pending || saving ? 'saving' : revision ? 'saved' : 'idle';
+  return { state, scope, retry, resolve, conflict, restore, warning, message: failure?.message };
 }

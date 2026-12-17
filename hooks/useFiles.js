@@ -4,12 +4,9 @@ import { useState, useEffect } from 'react';
 import { createInitialFiles } from '../lib/fileManager';
 import { addMissingLoginButtonColors } from '../lib/theme';
 import { 
-  saveFiles,
   loadTheme,
-  loadFiles, 
-  saveCurrentFile, 
+  loadFiles,
   loadCurrentFile,
-  saveOpenTabs,
   loadOpenTabs
 } from '../lib/storage';
 
@@ -48,22 +45,6 @@ export function useFiles(initialSnapshot) {
       
     }
   }, [guest, initialSnapshot]);
-
-  useEffect(() => {
-    if (guest && isInitialized) {
-      saveCurrentFile(currentFile);
-    }
-  }, [currentFile, guest, isInitialized]);
-
-  useEffect(() => {
-    if (guest && isInitialized) {
-      saveOpenTabs(openTabs);
-    }
-  }, [openTabs, guest, isInitialized]);
-
-  useEffect(() => {
-    if (guest && files !== null) saveFiles(files);
-  }, [files, guest]);
 
   const updateFile = (filename, content) => {
     setFiles(prev => prev?.[filename] === content ? prev : { ...prev, [filename]: content });
