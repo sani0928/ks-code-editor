@@ -210,6 +210,27 @@ test('a legacy PUT cannot erase solutions at the current revision, an explicit e
   assert.match(guards[0][0], /revision = \$3\s+AND \(\$4::boolean OR COALESCE\(snapshot->'solutions'/);
 });
 
+test('a pre-batch writer with the latest revision cannot erase tests, but an explicit clear can', async t => {
+  browser(t);
+  const testCases = { 1000: [{ id: 'keep', source: 'user', input: '1 2', expected: '3', verified: true }] };
+  const server = { revision: 7, snapshot: { ...work('server'), testCases } };
+  const { put } = workspaceApi(t, (sql, args) => {
+    if (sql.includes('SELECT snapshot')) return { rows: [server] };
+    if (sql.includes("snapshot->'testCases'") && !args[4]) return { rows: [] };
+    return { rows: [{ revision: 8 }] };
+  });
+  const legacy = { files: { 'main.py': 'old tab edit' }, solutions: {} };
+  const response = await put(legacy);
+  assert.equal(response.status, 409);
+  assert.deepEqual((await response.json()).snapshot.testCases, testCases);
+  createDraft('42').write(7, legacy, true);
+  assert.deepEqual(resumeWorkspace('42', server).conflict, server);
+  assert.equal(resumeWorkspace('42').revision, 0);
+  const cleared = normalizeWorkspace({ ...legacy, testCases: {} });
+  assert.deepEqual(cleared.testCases, {});
+  assert.equal((await put(cleared)).status, 200);
+});
+
 test('reopening a refused legacy draft, including offline, protects the archive until a choice', async t => {
   browser(t);
   const server = { revision: 7, snapshot: normalizeWorkspace({

@@ -13,7 +13,7 @@ import WorkspaceRecovery from "../components/UI/WorkspaceRecovery";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
-import { readGuest, readWorkspaceDraft, resumeWorkspace } from "../lib/workspaceRecovery";
+import { readGuest, resumeWorkspace } from "../lib/workspaceRecovery";
 import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
 import { useDailyUsage } from "../hooks/useDailyUsage";
 import { getLanguageFromFile, getProblemPreviewFilename, getProfilePreviewFilename, isCodeFile } from "../lib/fileManager";
@@ -111,9 +111,8 @@ export default function Home() {
             workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, restoreProof: data.restoreProof });
           } catch (error) {
             if (controller.signal.aborted) return;
-            const draft = readWorkspaceDraft(user.id);
-            if (!draft) throw error;
-            workspace = { ...draft, pending: true };
+            workspace = resumeWorkspace(user.id);
+            if (!workspace) throw error;
           }
         } else {
           workspace = guestWorkspace();
