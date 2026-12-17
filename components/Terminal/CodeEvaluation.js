@@ -94,6 +94,7 @@ function EvaluationDetails({ view, onAdd, onRun }) {
   const { timeLimit, memoryLimit } = input.problem;
   return <>
     <h3>실행 근거</h3>
+    {input.missingRuns > 0 && <p>부분 평가 · 현재 코드에서 평가할 수 있는 실행 결과가 없는 테스트 {input.missingRuns}건을 제외했어요.</p>}
     {input.omitted > 0 && <p>부분 평가 · 전송 한도를 넘어 {input.omitted}건을 점수와 아래 집계에서 제외했어요.</p>}
     {input.execution.status === 'batch' && <p>예제 {example.passed}/{example.total} 통과 · 추가 테스트 {extra.passed}/{extra.total} 통과</p>}
     {unverified > 0 && <p>기대 출력 미확인 {unverified}건은 통과 집계에서 제외했어요.</p>}
@@ -182,7 +183,7 @@ export default function CodeEvaluation(props) {
   return <EvaluationControl key={identity} {...props} />;
 }
 
-function EvaluationControl({ accountId, problem, execution, unavailableReason, dailyUsage, batchResults = [],
+function EvaluationControl({ accountId, problem, execution, unavailableReason, dailyUsage, batchResults = [], caseCount,
   onAddCounterexample, onRunCounterexample }) {
   const [view, setView] = useState(null);
   const [open, setOpen] = useState(false);
@@ -203,7 +204,7 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
     setView(context);
     let contactedServer = false;
     try {
-      const input = evaluationInput(run, problem, execution, batchResults);
+      const input = evaluationInput(run, problem, execution, batchResults, caseCount);
       const key = await evaluationKey(input, run, execution).catch(() => null);
       if (controller.signal.aborted) return;
       const snapshot = { ...context, input, rows: evidenceRows(input), caseId: 'ai:' + (key || Date.now()) };

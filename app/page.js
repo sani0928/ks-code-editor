@@ -739,8 +739,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const canEvaluate = canEvaluateRun(evaluationExecution?.run, target);
   function addCase(value) {
     const item = customCase(value);
-    if (!problemId || !item || activeRun) return;
+    if (!problemId || !item || activeRun) return false;
     setTestCases(previous => addTestCase(previous, problemId, item));
+    return true;
   }
   function removeCase(id) {
     if (activeRun || !testCases[problemId]?.some(item => item.id === id)) return;
@@ -1236,7 +1237,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               runUnavailableReason={runUnavailableReason}
               onRunCode={() => runner.runSingle(files["input.txt"] ?? "")}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
-                batchResults, onAddCounterexample: addCase, onRunCounterexample: runner.runCounterexample,
+                batchResults, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: runner.runCounterexample,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
               onCollapseChange={handleTerminalCollapse}
               onStopCode={runner.stop}

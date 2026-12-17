@@ -75,7 +75,7 @@ function CaseValue({ label, value, emptyLabel, missingLabel, fullWidth }) {
   );
 }
 
-export default function TestCasePanel({ cases, results, running, onRunAll, onRetryFailed, onStop, onAdd, onRemove }) {
+export default function TestCasePanel({ cases, results, running, runUnavailableReason, onRunAll, onRetryFailed, onStop, onAdd, onRemove }) {
   const formId = useId();
   const addButton = useRef(null);
   const [adding, setAdding] = useState(false);
@@ -94,6 +94,7 @@ export default function TestCasePanel({ cases, results, running, onRunAll, onRet
   const passed = rows.filter(row => row.status === 'passed' && !row.result?.stale).length;
   const hasStaleResults = rows.some(row => row.result?.stale);
   const canRetry = rows.some(row => row.status === 'failed' || row.status === 'error');
+  const blocked = running || Boolean(runUnavailableReason);
 
   function addCase(testCase) {
     onAdd(testCase);
@@ -112,10 +113,10 @@ export default function TestCasePanel({ cases, results, running, onRunAll, onRet
         </div>
       </div>
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} disabled={running || !cases.length} onClick={() => onRunAll()}>
+        <button type="button" className={styles.primary} disabled={blocked || !cases.length} title={runUnavailableReason || undefined} onClick={() => onRunAll()}>
           전체 예제 실행
         </button>
-        <button type="button" disabled={running || !canRetry} onClick={() => onRetryFailed()}>
+        <button type="button" disabled={blocked || !canRetry} title={runUnavailableReason || undefined} onClick={() => onRetryFailed()}>
           실패만 다시 실행
         </button>
         {running && <button type="button" onClick={() => onStop()}>중단</button>}

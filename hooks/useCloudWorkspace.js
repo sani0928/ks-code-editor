@@ -70,7 +70,10 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
     }
     // Write before debouncing the network request, even while a request is in
     // flight and even when an edit has reverted to the last confirmed version.
-    const { revision: base, snapshot: current } = pendingWorkspace(revision, JSON.parse(json), missingSolutions);
+    // Monaco can dispatch an edit before React commits the previous save's state.
+    // Only advance the guest base from this tab's acknowledgement, never from shared storage.
+    const localRevision = () => confirmed.current?.revision ?? revision;
+    const { revision: base, snapshot: current } = pendingWorkspace(id ? revision : localRevision(), JSON.parse(json), missingSolutions);
     const backedUp = draft.write(base, current, unconfirmed.current);
     setWarning(backedUp ? '' : storageError);
     if (conflict || failure || controllerRef.current) return;
@@ -84,7 +87,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
       setSaving(true);
       try {
         const result = id ? await saveCloud(id, base, current, controller.signal)
-          : await saveGuest(revision, current);
+          : await saveGuest(localRevision(), current);
         if (controller.signal.aborted) return;
         if (result.expired) return onExpired();
         unconfirmed.current = false;
@@ -176,6 +179,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
       onOpen({ snapshot: conflict.snapshot, revision: conflict.revision, restoreProof: conflict.restoreProof });
     } else {
       draft.write(conflict.revision, snapshot);
+      if (!id) confirmed.current = conflict;
       previous.current = snapshot;
       setMissingSolutions(false);
       setSaved(null);

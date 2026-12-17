@@ -5,7 +5,7 @@ import { disposePythonWorker, runSnapshot } from '../lib/codeRunner.js';
 import { compareExample } from '../lib/exampleComparison.js';
 import { stoppedExecution } from '../lib/execution.js';
 import { batchView, caseResult, runBatch, sameTarget } from '../lib/testBatch.js';
-import { customCase, sameCase } from '../lib/testCases.js';
+import { customCase } from '../lib/testCases.js';
 
 export function useCodeExecution(target, problem, cases, unavailable) {
   const [execution, setExecution] = useState(null);
@@ -86,11 +86,11 @@ export function useCodeExecution(target, problem, cases, unavailable) {
   async function runCounterexample(value) {
     const item = customCase(value);
     if (item?.source !== 'ai') return caseResult(value, 'error', '반례 형식을 확인해 주세요.');
-    const saved = cases.some(c => sameCase(c, item));
     const result = await start('counterexample', async ({ signal, execute, job }) => {
-      const updates = await runBatch(target, [item], signal, execute, next => {
-        if (saved && current.current === job) setRecords(new Map([...records, ...next]));
-      });
+      // Keep the evaluation anchor while the dialog runs a suggestion. A not-yet-added
+      // suggestion becomes visible only when its exact case is added to the list.
+      const updates = await runBatch(target, [item], signal, execute, () => {});
+      if (current.current === job && !signal.aborted) setRecords(new Map([...records, ...updates]));
       return updates.get(item.id).result;
     });
     return {
@@ -111,7 +111,7 @@ export function useCodeExecution(target, problem, cases, unavailable) {
     execution, activeRun, runSingle, stop, resetProblem, forget,
     batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
     panel: {
-      cases, results: view.results, running: Boolean(activeRun),
+      cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,
       onRunAll: () => runTests(false), onRetryFailed: () => runTests(true), onStop: stop,
     },
   };

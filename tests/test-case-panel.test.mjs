@@ -25,9 +25,9 @@ const hooks = registerHooks({
 const { default: TestCasePanel } = await import('../components/Terminal/TestCasePanel.js');
 hooks.deregister();
 
-function render(cases, results, running = false) {
+function render(cases, results, running = false, runUnavailableReason = '') {
   const controls = { onRunAll() {}, onRetryFailed() {}, onStop() {}, onAdd() {}, onRemove() {} };
-  return load(renderToStaticMarkup(createElement(TestCasePanel, { cases, results, running, ...controls })));
+  return load(renderToStaticMarkup(createElement(TestCasePanel, { cases, results, running, runUnavailableReason, ...controls })));
 }
 
 function result(testCase, fields) {
@@ -36,6 +36,19 @@ function result(testCase, fields) {
 
 const button = ($, label) => $('button').filter((_, element) => $(element).text() === label);
 const passCount = $ => $('[role="status"] strong').text();
+
+test('empty code blocks both run buttons without blocking case edits and restoring code allows retry', () => {
+  const item = phase2EvaluationCases[1];
+  const failed = result(item, { status: 'failed', stale: true });
+  const blocked = render([item], [failed], false, '실행할 코드를 입력해 주세요.');
+  const ready = render([item], [failed]);
+  for (const name of ['전체 예제 실행', '실패만 다시 실행']) {
+    assert.ok(button(blocked, name).is(':disabled'));
+    assert.ok(button(ready, name).is(':enabled'));
+  }
+  assert.ok(button(blocked, '사용자 테스트 추가').is(':enabled'));
+  assert.ok(button(blocked, '삭제').is(':enabled'));
+});
 
 test('empty and single-case lists show the correct actions and totals', () => {
   const empty = render([], []);
