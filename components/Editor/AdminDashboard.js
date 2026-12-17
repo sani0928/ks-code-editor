@@ -3,6 +3,8 @@
 import { useEffect, useId, useState } from 'react';
 import { GoArrowDown, GoArrowUp, GoCheck, GoChevronLeft, GoChevronRight, GoSearch, GoSync } from 'react-icons/go';
 import { convertTierLevel } from '../../lib/utils';
+import AdminMonitoring from './AdminMonitoring';
+import styles from './AdminMonitoring.module.css';
 
 const number = new Intl.NumberFormat('ko-KR');
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Seoul' });
@@ -177,6 +179,27 @@ function MemberRow({ member, onSave, onAccessDenied, requestMax, tokenMax }) {
 }
 
 export default function AdminDashboard({ onAccessDenied, themeMode }) {
+  const titleId = useId();
+  const [view, setView] = useState('members');
+
+  return (
+    <section className="admin-dashboard" data-theme={themeMode} aria-labelledby={titleId}>
+      <header className="admin-header">
+        <h1 id={titleId}>관리자 대시보드</h1>
+        <div className={styles.views} role="group" aria-label="관리자 화면">
+          <button type="button" aria-pressed={view === 'members'} onClick={() => setView('members')}>회원·사용량</button>
+          <button type="button" aria-pressed={view === 'monitoring'} onClick={() => setView('monitoring')}>모니터링</button>
+        </div>
+      </header>
+      <div hidden={view !== 'members'}>
+        <MemberUsage onAccessDenied={onAccessDenied} />
+      </div>
+      {view === 'monitoring' && <AdminMonitoring onAccessDenied={onAccessDenied} />}
+    </section>
+  );
+}
+
+function MemberUsage({ onAccessDenied }) {
   const [query, setQuery] = useState({
     search: '', page: 1, period: 'today', role: 'all', activity: 'all', sort: 'lastLogin', direction: 'desc',
   });
@@ -237,10 +260,9 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
     : data.startDate === data.endDate ? data.endDate : `${data.startDate} ~ ${data.endDate}`);
 
   return (
-    <section className="admin-dashboard" data-theme={themeMode} aria-labelledby="admin-dashboard-heading">
-      <header className="admin-header">
+    <>
+      <div className="admin-header">
         <div className="admin-title">
-          <h1 id="admin-dashboard-heading">관리자 대시보드</h1>
           {periodRange && <small>{periodRange} · KST</small>}
         </div>
         <div className="admin-view-controls">
@@ -254,7 +276,7 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
             <GoSync aria-hidden="true" />
           </button>
         </div>
-      </header>
+      </div>
       {error && <p className="admin-message" role="alert">{error}</p>}
       {!data && loading && <p className="admin-message" role="status">회원과 사용량을 불러오는 중…</p>}
       {data && (
@@ -346,6 +368,6 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
           )}
         </section>
       </div>
-    </section>
+    </>
   );
 }
