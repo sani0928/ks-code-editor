@@ -1,7 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useRef } from 'react';
+import { useSyncExternalStore } from 'react';
+import { attachCompletions, completionOptions, prepareJavaScript } from '../../lib/editorCompletions';
+import {
+  getCompletionPreferences, getDefaultCompletionPreferences, subscribeCompletionPreferences,
+} from '../../lib/completionPreferences';
 
 // Monaco Editor를 동적으로 로드 (SSR 방지)
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
@@ -22,7 +26,9 @@ export default function MonacoEditorWrapper({
   options = {},
   editorKey
 }) {
-  const editorRef = useRef(null);
+  const { enabled } = useSyncExternalStore(
+    subscribeCompletionPreferences, getCompletionPreferences, getDefaultCompletionPreferences,
+  );
 
   const defaultOptions = {
     fontSize: 14,
@@ -44,14 +50,14 @@ export default function MonacoEditorWrapper({
     colorDecorators: true,
     undoRedo: 'full',
     mouseWheelZoom: true, // Ctrl + 마우스 휠로 확대/축소 활성화
-    ...options
+    ...options,
+    ...completionOptions(language, enabled),
   };
 
   const handleEditorDidMount = (editor, monaco) => {
-    editorRef.current = editor;
-    
     // 테마 설정
     if (monaco) {
+      attachCompletions(editor, monaco);
       monaco.editor.setTheme('custom-theme');
     }
     
@@ -68,6 +74,7 @@ export default function MonacoEditorWrapper({
       theme="custom-theme"
       value={value}
       onChange={onChange}
+      beforeMount={prepareJavaScript}
       onMount={handleEditorDidMount}
       options={defaultOptions}
     />

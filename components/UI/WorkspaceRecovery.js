@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listVersions } from '../../lib/workspaceRecovery';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
+import CompletionDialog from '../Editor/CompletionDialog';
 import styles from './WorkspaceRecovery.module.css';
 
 function Preview({ label, snapshot, file }) {
@@ -92,6 +93,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
     </>}
     <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
+    <CompletionDialog />
     {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>
       이전 미저장본 내려받기
     </button>}
