@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { interruptTurn, recentMessages, visibleHistory } from '../lib/chatHints.js';
 import {
   listChatbotThreads, loadChatbotThread, loadRecommendationMessages, saveChatbotThread, saveRecommendationMessages,
 } from '../lib/storage.js';
@@ -60,4 +61,40 @@ test('problem conversations preserve older records, drafts and interrupted repli
 
   saveChatbotThread('1', '1741', { messages: [], draft: '', title: '반 나누기' });
   assert.deepEqual(listChatbotThreads('1').map(thread => thread.id), ['1000']);
+});
+
+test('a stage can be resumed before the first turn, independently of other problems and members', t => {
+  useBrowserStorage(t);
+  saveChatbotThread('1', '2178', { messages: [], draft: '', hintStage: 3 });
+  saveChatbotThread('1', '1000', { messages: [], draft: '예제', hintStage: 2 });
+  assert.equal(loadChatbotThread('1', '2178').hintStage, 3);
+  assert.equal(loadChatbotThread('2', '2178').hintStage, 1);
+  assert.deepEqual(listChatbotThreads('1').map(entry => entry.id), ['1000']);
+  assert.equal(loadChatbotThread('1', '1000').draftStage, 2);
+  saveChatbotThread('1', '2178', { messages: [], draft: '', hintStage: 1 });
+  assert.equal(loadChatbotThread('1', '2178').hintStage, 1);
+});
+
+test('interruption keeps a draft or partial answer at its original stage, including legacy history', t => {
+  useBrowserStorage(t);
+  const legacy = { role: 'assistant', content: '예전 정답' };
+  const question = { role: 'user', content: '풀이를 보여줘', hintStage: 5 };
+  const thread = { messages: [legacy], draft: question.content, hintStage: 5, draftStage: 5 };
+  const waiting = { controller: new AbortController(), thread, question, answer: '' };
+  const stopped = interruptTurn(waiting);
+  assert.equal(stopped.draft, question.content);
+  assert.ok(waiting.controller.signal.aborted);
+  const partial = interruptTurn({ ...waiting, controller: new AbortController(), answer: '코드 일부' });
+  saveChatbotThread('1', '2178', { ...partial, hintStage: 2 });
+  const saved = loadChatbotThread('1', '2178');
+  assert.equal(saved.draft, '');
+  assert.equal(saved.hintStage, 2);
+  const messages = recentMessages(saved.messages);
+  assert.deepEqual(visibleHistory(messages, 4), []);
+  assert.deepEqual(visibleHistory(messages, 5), [
+    { ...legacy, hintStage: 5 }, question, { role: 'assistant', content: '코드 일부', hintStage: 5, interrupted: true },
+  ]);
+  const finished = interruptTurn({ ...waiting, controller: new AbortController(), answer: '일부', completedAnswer: '전체' });
+  assert.equal(finished.messages.at(-1).content, '전체');
+  assert.ok(!finished.messages.at(-1).interrupted);
 });

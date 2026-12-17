@@ -1,0 +1,114 @@
+.workspace {
+  container: tutor / inline-size;
+  min-inline-size: 0;
+}
+
+.steps {
+  flex: none;
+  padding: .45rem .8rem;
+  border-block-end: 1px solid var(--color-border-default);
+}
+
+.track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .25rem;
+  margin-inline: auto;
+  max-inline-size: 48rem;
+}
+
+.track .step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-block-size: 2.5rem;
+  padding: .3rem .1rem;
+  font: inherit;
+  font-size: .85rem;
+  background: transparent;
+  border-color: transparent;
+  word-break: keep-all;
+}
+
+.step span:first-child {
+  display: grid;
+  place-items: center;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  background: var(--color-bg-header);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.step svg {
+  vertical-align: -.1em;
+  margin-inline-start: .15rem;
+}
+
+.track .step:hover {
+  background: var(--color-bg-sidebar);
+}
+
+.track .step[aria-pressed='true'],
+.dialog .confirm {
+  background: color-mix(in srgb, var(--color-accent-primary) 14%, var(--color-bg-main));
+  border-color: var(--color-accent-primary);
+  font-weight: 700;
+}
+
+.step[aria-pressed='true'] span:first-child {
+  background: var(--color-text-primary);
+  color: var(--color-bg-main);
+}
+
+.workspace :is(button, select, textarea, input):focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: -2px;
+}
+
+.notice,
+.review {
+  color: var(--color-text-secondary);
+  font-size: .8rem;
+  text-align: center;
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.steps .notice { margin-block-start: .35rem; }
+.review { margin-block-end: .25rem; }
+.workspace .welcome h2 { font-size: 1.14rem; }
+.workspace .welcome p { color: var(--color-text-secondary); }
+
+.dialog {
+  margin: auto;
+  inline-size: min(22rem, 90vw);
+  padding: 1.2rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: .6rem;
+  background: var(--color-bg-main);
+  color: var(--color-text-primary);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.dialog h2 { font-size: 1.08rem; }
+.dialog p { margin: .45rem 0 1rem; }
+.dialog div { display: flex; justify-content: flex-end; gap: .5rem; }
+.dialog button { min-block-size: 2.5rem; padding-inline: .85rem; }
+
+@container tutor (max-width: 36rem) {
+  .steps { padding-inline: .35rem; }
+  .track { gap: .1rem; }
+  .track .step { flex-direction: column; gap: .2rem; font-size: .8rem; }
+  .workspace form { padding-inline: .6rem; }
+}
+
+@container tutor (max-width: 21rem) {
+  .track .step { word-break: normal; text-wrap: balance; }
+  .step svg { display: none; }
+}
