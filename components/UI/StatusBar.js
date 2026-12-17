@@ -27,7 +27,7 @@ export default function StatusBar({ cursorPosition, language, filename }) {
   }
 
   return (
-    <div style={{
+    <div className="workspace-status" style={{
       height: '22px',
       backgroundColor: 'var(--color-accent-primary)',
       display: 'flex',

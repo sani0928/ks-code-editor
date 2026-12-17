@@ -11,6 +11,7 @@ import TestCasePanel from "../components/Terminal/TestCasePanel";
 import StatusBar from "../components/UI/StatusBar";
 import WorkspaceRecovery from "../components/UI/WorkspaceRecovery";
 import ProblemViewer from "../components/viewers/ProblemViewer";
+import { useMobileWorkspace } from "../hooks/useMobileWorkspace";
 import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
 import { readGuest, resumeWorkspace } from "../lib/workspaceRecovery";
@@ -217,35 +218,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [recommendationSuggestion, setRecommendationSuggestion] = useState(null);
   const [copyNotice, setCopyNotice] = useState(null);
-  const [mobileView, setMobileView] = useState("code");
+  const { workspaceRef, isMobile, wide, mobileView, setMobileView } = useMobileWorkspace();
   const canAdmin = account?.isAdmin === true;
   const [exampleHint, setExampleHint] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const dailyUsage = useDailyUsage(account?.id);
-  const [isMobile, setIsMobile] = useState(false);
   const styleCss = files['style.css'];
   const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
 
   const editorRefs = useRef({});
   const latestSnapshot = useRef(null);
   const clearExampleHint = useCallback(() => setExampleHint(null), []);
-
-  // 모바일 화면 감지 (768px 이하)
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth <= 768);
-    };
-
-    // 초기 체크
-    checkMobile();
-
-    // 화면 크기 변경 시 체크
-    window.addEventListener("resize", checkMobile);
-
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
 
   const editorLayout = useEditorLayout(initial, !account, files, isInitialized);
   const {
@@ -457,9 +440,23 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setMobileView("code");
   }
 
+  const mobileCodeOpen = editorGroups.some(group => group.tabs.includes(lastCodeFile));
+  const split = wide && mobileView === "code" && !adminActive && (chatActive || recommendationActive) && mobileCodeOpen;
+
+  function openMobileAssistant(filename) {
+    if (wide && !mobileCodeOpen) handleOpenFile(lastCodeFile);
+    handleOpenFile(filename);
+    setMobileView("code");
+  }
+
+  function runMobileCode() {
+    if (runPhase) return runner.stop();
+    setMobileView("output");
+    runner.runSingle(files["input.txt"] ?? "");
+  }
 
   return (
-    <div className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}
+    <div ref={workspaceRef} className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -515,13 +512,16 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
         <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !adminActive && !chatActive && !recommendationActive}>코드</button>
         <button type="button" onClick={() => setMobileView("output")} aria-pressed={mobileView === "output"}>실행 결과</button>
-        <button type="button" onClick={() => { handleOpenFile("옜다정답.ai"); setMobileView("code"); }}
+        <button type="button" onClick={() => openMobileAssistant("옜다정답.ai")}
           aria-pressed={mobileView === "code" && !adminActive && chatActive}>힌트</button>
-        <button type="button" onClick={() => { handleOpenFile("옜다추천.ai"); setMobileView("code"); }}
+        <button type="button" onClick={() => openMobileAssistant("옜다추천.ai")}
           aria-pressed={mobileView === "code" && !adminActive && recommendationActive}>추천</button>
+        {mobileView === "code" && !adminActive && <button type="button" className="mobile-run"
+          onClick={runMobileCode} disabled={!runPhase && Boolean(runUnavailableReason)}
+          title={runUnavailableReason || runFilename}>{runPhase ? "중지" : "▶ 실행"}</button>}
       </nav>
-      {isMobile && mobileView === "problem" && (
-        <section className="workspace-mobile-problem" aria-label="백준 문제">
+      {isMobile && (
+        <section className="workspace-mobile-problem" aria-label="백준 문제" hidden={mobileView !== "problem"}>
           {problemHtml !== null && problemHtml !== undefined ? (
             <ProblemViewer html={problemHtml} css={files["style.css"]} problemNumber={currentProblemNumber} themeMode={themeMode} />
           ) : <p>위에서 백준 문제 번호를 입력하고 문제를 가져오세요.</p>}
@@ -585,7 +585,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             overflow: "hidden",
           }}
         >
-          <label className="workspace-mobile-file">
+          <label className="workspace-mobile-file" data-assistant={!adminActive && (chatActive || recommendationActive)}>
             파일 <select value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
               {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
               {Object.keys(files).map(file => <option key={file}>{file}</option>)}
@@ -612,6 +612,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             {editorGroups.map((group, groupIndex) => (
               <Fragment key={group.id}>
                 <EditorGroup
+                  onMobileCursorChange={isMobile ? setCursorPosition : undefined}
+                  mobileSideFile={split ? lastCodeFile : undefined}
                   account={account}
                   loginAvailable={loginAvailable}
                   profileFilename={profileFilename}
@@ -715,7 +717,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       </div>
 
-      <StatusBar cursorPosition={cursorPosition} language={language} filename={adminVisible ? adminTabId : activeFile} />
+      <StatusBar cursorPosition={cursorPosition} language={split ? codeLanguage : language}
+        filename={split ? lastCodeFile : adminVisible ? adminTabId : activeFile} />
     </div>
   );
 }

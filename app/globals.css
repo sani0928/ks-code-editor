@@ -1036,20 +1036,53 @@ body {
 .workspace-mobile-file,
 .workspace-mobile-problem { display: none; }
 
-@media (max-width: 768px) {
-  .workspace { height: 100dvh !important; }
-  .workspace-titlebar { gap: .3rem .45rem; }
-  .workspace-titlebar input { width: 6.8rem; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
+  .workspace {
+    height: var(--mobile-height, 100dvh) !important;
+    top: var(--mobile-top, 0px) !important;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .workspace-titlebar, .workspace .workspace-cloud {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: .45rem;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }
+  .workspace-titlebar > *, .workspace-cloud > * { flex: none; }
+  .workspace-titlebar input { width: 8.3rem; font-size: 16px; }
+  .workspace-titlebar form { order: -1; }
   .workspace-titlebar .workspace-title { padding-left: 0; }
   .workspace-submit { margin-left: 0; }
   .workspace-mobile-nav {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: .35rem;
-    padding: .4rem .55rem;
+    display: flex;
+    flex: none;
+    gap: .25rem;
+    padding: .3rem .4rem;
+    overflow-x: auto;
     border-bottom: 1px solid var(--color-border-default);
   }
-  .workspace-mobile-nav button[aria-pressed="true"] { border-color: var(--color-accent-primary); font-weight: 700; }
+  .workspace-mobile-nav button {
+    flex: 1 0 auto;
+    min-height: 2.25rem;
+    padding: .25rem;
+    white-space: nowrap;
+    font-size: .875rem;
+  }
+  .workspace-mobile-nav button[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--color-accent-primary) 18%, var(--color-bg-main));
+    border-color: var(--color-accent-primary);
+    font-weight: 700;
+  }
+  .workspace-mobile-nav .mobile-run {
+    background: var(--color-button-primary-bg);
+    color: var(--color-text-button);
+    position: sticky;
+    right: 0;
+  }
+  .mobile-run:disabled { opacity: .65; }
   .workspace-mobile-file {
     display: flex;
     align-items: center;
@@ -1058,7 +1091,7 @@ body {
     font-size: .8rem;
   }
   .workspace-mobile-file select { max-width: 80%; }
-  .workspace-mobile-problem { display: flex; flex: 1; min-height: 0; overflow: auto; }
+  .workspace-mobile-problem:not([hidden]) { display: flex; flex: 1; min-height: 0; overflow: auto; }
   .workspace-mobile-problem > p { padding: .85rem; }
   .workspace .workspace-sidebar,
   .workspace #resize-handle,
@@ -1070,6 +1103,59 @@ body {
   .workspace .workspace-editor-group { width: 100% !important; min-width: 0 !important; }
   .workspace .workspace-editor-row > :not(.workspace-editor-group) { display: none !important; }
   .workspace[data-mobile-view="output"] #terminal-container { height: auto !important; flex: 1; min-height: 0; }
+  .workspace .execution-toolbar { overflow-x: auto; white-space: nowrap; }
+  .workspace .execution-content { min-height: 0; }
+  .workspace-editor-group [role="tabpanel"] > section:has(.monaco-editor) {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .workspace-status { flex: none; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .workspace-status > div { flex: none; }
+  .workspace-status > div:first-child > div { margin-right: .65rem !important; }
+  .workspace-status > div:last-child span { display: none; }
+
+  /* The open code tab can live in the AI group or another saved group. */
+  .workspace .workspace-editor-group[data-mobile-pane="code"] {
+    display: flex !important;
+    order: -1;
+    border-right: 1px solid var(--color-border-default);
+  }
+  .workspace .workspace-editor-group[data-mobile-pane] { flex: 1 1 0 !important; }
+  [data-mobile-pane] :is(.tab-bar-container, .workspace-preview-controls),
+  [data-mobile-pane="code"] [role="tabpanel"]:not([data-mobile-code]) { display: none !important; }
+  [data-mobile-pane="both"] [role="tabpanel"][data-mobile-code] {
+    right: 50% !important;
+    border-right: 1px solid var(--color-border-default);
+  }
+  [data-mobile-pane="both"] [role="tabpanel"]:not([data-mobile-code]) { left: 50% !important; }
+
+  .workspace .chat-compose textarea { font-size: 16px; max-height: 20dvh; }
+  .workspace .chat-compose > :last-child button { min-height: 2.5rem; white-space: nowrap; }
+  .workspace[data-compact]:not([data-mobile-view="problem"]) .workspace-titlebar:not(:focus-within),
+  .workspace[data-compact]:not([data-mobile-view="problem"]) .workspace-cloud:not(:has([role="alert"], [data-state="conflict"], [data-state="failed"], dialog[open])),
+  .workspace[data-compact] :is(.tab-bar-container, .chat-prompt-resizer),
+  .workspace[data-compact] .workspace-mobile-file[data-assistant="true"],
+  .workspace[data-short] .workspace-mobile-file { display: none !important; }
+  .workspace[data-compact] .chat-workspace > header { block-size: 2.2rem; padding: .25rem .5rem; }
+  .workspace[data-compact] .chat-compose { padding: .25rem .4rem; }
+  .workspace[data-compact] .chat-compose-options { flex-wrap: nowrap; overflow-x: auto; }
+  .workspace[data-compact] .chat-compose-options > * { flex: none; flex-wrap: nowrap; }
+  .workspace[data-compact] .chat-compose textarea { block-size: 2.5rem; min-height: 2.5rem; }
+  .workspace[data-short] .chat-workspace > header,
+  .workspace[data-short] .chat-tutor-header + div:not(:has(dialog[open])),
+  .workspace[data-short] .chat-compose-options { display: none; }
+  .workspace[data-short] .workspace-mobile-nav { padding-block: .1rem; }
+  .workspace[data-short] .chat-history { padding-block: .25rem; }
+  .workspace[data-short] .chat-compose { max-block-size: 100%; }
+}
+
+@media (max-width: 480px) {
+  .workspace-status > div:first-child > div:nth-child(2),
+  .workspace-status > div:first-child > div:nth-child(3) { display: none !important; }
+  .workspace-status { font-size: .72rem !important; padding-inline: .4rem !important; }
+  .workspace .execution-toolbar { gap: .25rem; }
+  .workspace .execution-actions { gap: .3rem; }
 }
 .workspace[data-admin-active="true"] :is(.workspace-editor-group[data-active="false"], .workspace-group-resizer, #resize-handle, #terminal-container) {
   display: none !important;
