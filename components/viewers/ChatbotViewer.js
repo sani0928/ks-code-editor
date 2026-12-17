@@ -1,9 +1,9 @@
 'use client';
 
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import katex from 'katex';
 import { GoArrowDown, GoArrowLeft, GoHistory } from 'react-icons/go';
-import { chatRunEvidence, clipForContext, finishTurn, hintStages, interruptTurn, recentMessages, visibleHistory } from '../../lib/chatHints';
+import { chatRunEvidence, clipForContext, finishTurn, hintStages, interruptTurn, resumeHintThread, visibleHistory } from '../../lib/chatHints';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { readChatStream } from '../../lib/chatStream';
 import { createChatTyping } from '../../lib/chatTyping';
@@ -27,12 +27,7 @@ function threadLabel({ id, title }) {
 }
 
 function restoreThread(memberId, problemId) {
-  const saved = loadChatbotThread(memberId, problemId);
-  const locked = saved?.hintStage === 5;
-  return {
-    messages: recentMessages(saved?.messages ?? []), draft: saved?.draft ?? '',
-    draftStage: saved?.draftStage ?? 5, hintStage: locked ? 1 : saved?.hintStage ?? 1, locked,
-  };
+  return resumeHintThread(loadChatbotThread(memberId, problemId));
 }
 
 const ChatMath = memo(function ChatMath({ formula, displayMode }) {
@@ -118,6 +113,27 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
   const preparing = !review && Boolean(pending && !pending.answer);
   const headerStatus = review ? '이전 대화' : preparing ? '답변 준비 중' : status;
   const replyError = !review && !quotaExhausted ? error : '';
+
+  function lockAnswer() {
+    if (hintStage !== 5) return;
+    const request = requestRef.current;
+    requestRef.current = null;
+    const saved = request ? interruptTurn(request) : thread;
+    if (request) saveChatbotThread(memberId, problemId, saved);
+    setPending(null);
+    setThread(resumeHintThread(saved));
+  }
+
+  // Tabs stay mounted when hidden. End the reveal when this visible session closes.
+  const lockOnLeave = useEffectEvent(() => {
+    revealDialog.current?.close();
+    if (review?.hintStage === 5) setReview({ ...review, ...resumeHintThread(review) });
+    lockAnswer();
+  });
+
+  useLayoutEffect(() => {
+    if (isVisible) return () => lockOnLeave();
+  }, [isVisible]);
 
   useEffect(() => {
     if (!recentOpen) return;
@@ -224,6 +240,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
       setRecentThreads(current => current.filter(item => item.id !== entry.id));
       return;
     }
+    lockAnswer();
     setReview({ ...saved, id: entry.id, title: entry.title, hintStage: Math.min(saved.hintStage, hintStage, 4) });
     setStatus('');
     jumpToLatest();

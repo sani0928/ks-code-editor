@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { interruptTurn, recentMessages, visibleHistory } from '../lib/chatHints.js';
+import { interruptTurn, recentMessages, resumeHintThread, visibleHistory } from '../lib/chatHints.js';
 import {
   listChatbotThreads, loadChatbotThread, loadRecommendationMessages, saveChatbotThread, saveRecommendationMessages,
 } from '../lib/storage.js';
@@ -73,6 +73,33 @@ test('a stage can be resumed before the first turn, independently of other probl
   assert.equal(loadChatbotThread('1', '1000').draftStage, 2);
   saveChatbotThread('1', '2178', { messages: [], draft: '', hintStage: 1 });
   assert.equal(loadChatbotThread('1', '2178').hintStage, 1);
+});
+
+test('re-entry locks a previously revealed answer without losing its draft or recommendation exclusions', t => {
+  useBrowserStorage(t);
+  const messages = [
+    { role: 'assistant', content: '큐를 이용해요.', hintStage: 3 },
+    { role: 'assistant', content: '완성 코드', hintStage: 5 },
+  ];
+  saveRecommendationMessages('1', [{ role: 'assistant', text: '추천', seen: ['1000', '2178'] }]);
+  saveChatbotThread('1', '2178', { messages, hintStage: 5, draft: '코드에 관한 질문' });
+  saveChatbotThread('1', '1000', { messages: [messages[0]], hintStage: 3, draft: '' });
+  saveChatbotThread('2', '2178', { messages: [], hintStage: 2, draft: '다른 회원' });
+  const resumed = resumeHintThread(loadChatbotThread('1', '2178'));
+  assert.equal(resumed.locked, true);
+  assert.equal(resumed.hintStage, 1);
+  assert.ok(resumed.draftStage > resumed.hintStage);
+  assert.deepEqual(visibleHistory(resumed.messages, resumed.hintStage), []);
+  assert.deepEqual(visibleHistory(resumed.messages, 4), [messages[0]]);
+  assert.deepEqual(visibleHistory(resumed.messages, 5), messages);
+  assert.equal(loadChatbotThread('1', '2178').hintStage, 5);
+  assert.equal(resumeHintThread(loadChatbotThread('1', '1000')).hintStage, 3);
+  const other = resumeHintThread(loadChatbotThread('2', '2178'));
+  assert.deepEqual([other.hintStage, other.messages, other.draft], [2, [], '다른 회원']);
+  saveChatbotThread('1', '2178', { messages: [], draft: '' });
+  assert.deepEqual(loadRecommendationMessages('1')[0].seen, ['1000', '2178']);
+  saveRecommendationMessages('1', []);
+  assert.equal(loadChatbotThread('1', '1000').hintStage, 3);
 });
 
 test('interruption keeps a draft or partial answer at its original stage, including legacy history', t => {

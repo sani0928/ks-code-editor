@@ -1168,6 +1168,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   isLoadingProblem={isLoadingProblem}
                   profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
+                  groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
                   currentCode={target}
                   lastExecution={selectChatExecution(target, execution, runner.batchExecution, batchResults)}
