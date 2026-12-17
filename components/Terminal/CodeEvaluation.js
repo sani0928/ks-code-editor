@@ -1,12 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  PiCaretRightBold, PiCheckCircleBold, PiPlayBold, PiPlusBold, PiQuestionBold,
+  PiTargetBold, PiThumbsUpBold, PiWarningBold, PiXBold, PiXCircleBold,
+} from 'react-icons/pi';
 import {
   codeEvaluationPoints, counterexampleCase, evaluationInput, evaluationKey, evaluationRows, evaluationTotals,
   isCodeEvaluationResult, missingImpact,
 } from '../../lib/codeEvaluation';
 import { loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
-import { exampleOutputsMatch } from '../../lib/exampleComparison';
+import { exampleOutputsMatch, firstDiffLine } from '../../lib/exampleComparison';
 
 const statusLabels = {
   passed: '통과', failed: '불일치', error: '실행 오류', unverified: '기대 출력 확인 필요',
@@ -16,7 +21,7 @@ const statusLabels = {
 };
 const sourceLabels = { example: '백준 예제', user: '사용자 테스트', ai: 'AI 제안', single: '직접 입력' };
 const pointLabels = { execution: '실행', logic: '로직', efficiency: '효율', clarity: '가독성' };
-const block = { margin: '.4rem 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '10rem', overflow: 'auto' };
+const failureStatuses = new Set(['failed', 'error', 'compile_error', 'runtime_error', 'timeout']);
 
 function evidenceRows(input) {
   if (input.execution.status === 'batch') return input.batch;
@@ -28,13 +33,24 @@ function evidenceRows(input) {
     error: execution.compilerOutput || execution.stderr || execution.message }];
 }
 
+function TestStatus({ status, children }) {
+  const Icon = status === 'passed' ? PiCheckCircleBold : status === 'failed' ? PiXCircleBold
+    : status === 'unverified' ? PiQuestionBold : PiWarningBold;
+  return <span className="evaluation-status" data-verdict={status}>
+    <Icon aria-hidden="true" />{children || statusLabels[status]}
+  </span>;
+}
+
 function TestOutput({ row }) {
-  return <>
-    <pre style={block}>입력{'\n'}{row.input || '(빈 입력)'}</pre>
-    <pre style={block}>기대 출력{'\n'}{row.expected === null ? '미제공' : row.expected || '(빈 출력)'}</pre>
-    {row.actual !== undefined && <pre style={block}>실제 출력{'\n'}{row.actual === null ? '없음' : row.actual || '(빈 출력)'}</pre>}
-    {row.error && <pre style={block}>{row.error}</pre>}
-  </>;
+  const diff = row.status === 'failed' ? firstDiffLine(row.actual, row.expected) : null;
+  return <dl className="evaluation-output">
+    <div><dt>입력</dt><dd><pre>{row.input || '(빈 입력)'}</pre></dd></div>
+    <div><dt>기대 출력</dt><dd><pre>{row.expected === null ? '미제공' : row.expected || '(빈 출력)'}</pre></dd></div>
+    {row.actual !== undefined && <div><dt>실제 출력{diff && <span data-verdict="failed"> · 첫 차이 {diff}행</span>}</dt><dd>
+      <pre data-verdict={row.status}>{row.actual === null ? '없음' : row.actual || '(빈 출력)'}</pre>
+    </dd></div>}
+    {row.error && <div className="evaluation-error"><dt>오류 메시지</dt><dd><pre>{row.error}</pre></dd></div>}
+  </dl>;
 }
 
 function Counterexample({ view, onAdd, onRun }) {
@@ -68,61 +84,131 @@ function Counterexample({ view, onAdd, onRun }) {
     }
   }
 
-  return <section>
-    <h3>AI 반례 제안</h3>
+  return <section className="evaluation-proposal">
     <p>{view.result.counterexample.reason}</p>
-    <p>{basis ? `기대 출력 확인 · ${basis}와 일치` : '기대 출력 확인 필요 · 실행해도 통과로 집계하지 않아요.'}</p>
+    <p className="evaluation-note">{basis ? `기대 출력 확인 · ${basis}와 일치` : '기대 출력 확인 필요 · 실행해도 통과로 집계하지 않아요.'}</p>
     <TestOutput row={outcome ?? test} />
-    <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
+    <div className="evaluation-actions">
+      <button type="button" disabled={!onRun || !!busy} onClick={() => perform('run')}>
+        <PiPlayBold aria-hidden="true" />{busy === 'run' ? '실행 중' : '현재 코드로 실행'}
+      </button>
       <button type="button" disabled={!onAdd || !!busy || added} onClick={() => perform('add')}>
+        {added ? <PiCheckCircleBold aria-hidden="true" /> : <PiPlusBold aria-hidden="true" />}
         {added ? '테스트에 추가됨' : '테스트에 추가'}
       </button>
-      <button type="button" disabled={!onRun || !!busy} onClick={() => perform('run')}>
-        {busy === 'run' ? '실행 중' : '현재 코드로 실행'}
-      </button>
     </div>
-    <p role="status">{message || (outcome && (outcome.status === 'failed' ? '반례 확인 · 실제 출력 불일치'
-      : statusLabels[outcome.status]))}</p>
-    {outcome && <p className="code-evaluation-context">이번 실행은 위 평가 점수에 포함되지 않았어요.</p>}
+    <div role="status">
+      {message && <p>{message}</p>}
+      {outcome && <>
+        <TestStatus status={outcome.status}>{outcome.status === 'failed' && '반례 확인 · 실제 출력 불일치'}</TestStatus>
+        <p className="evaluation-note">이번 실행은 위 평가 점수에 포함되지 않았어요.</p>
+      </>}
+    </div>
   </section>;
 }
 
-function EvaluationDetails({ view, onAdd, onRun }) {
-  const { result, rows, input } = view;
+function RunEvidence({ view: { input, rows } }) {
+  const [failuresOnly, setFailuresOnly] = useState(false);
   const { example, extra, unverified } = evaluationTotals(rows);
-  const lines = input.code.split('\n');
-  const { timeLimit, memoryLimit } = input.problem;
+  const failures = rows.filter(row => failureStatuses.has(row.status)).length;
   return <>
-    <h3>실행 근거</h3>
-    {input.missingRuns > 0 && <p>부분 평가 · 현재 코드에서 평가할 수 있는 실행 결과가 없는 테스트 {input.missingRuns}건을 제외했어요.</p>}
-    {input.omitted > 0 && <p>부분 평가 · 전송 한도를 넘어 {input.omitted}건을 점수와 아래 집계에서 제외했어요.</p>}
-    {input.execution.status === 'batch' && <p>예제 {example.passed}/{example.total} 통과 · 추가 테스트 {extra.passed}/{extra.total} 통과</p>}
-    {unverified > 0 && <p>기대 출력 미확인 {unverified}건은 통과 집계에서 제외했어요.</p>}
-    {rows.map((row, index) => <details key={row.id} style={{ marginTop: '.45rem' }}>
-      <summary style={{ cursor: 'pointer' }}>테스트 {index + 1} · {sourceLabels[row.source]} · {statusLabels[row.status]}</summary>
+    <div className="evaluation-totals">
+      {input.execution.status === 'batch' && <>
+        <span>예제 {example.passed}/{example.total} 통과</span>
+        <span>추가 테스트 {extra.passed}/{extra.total} 통과</span>
+      </>}
+      {failures > 0 && failures < rows.length &&
+        <label><input type="checkbox" checked={failuresOnly} onChange={event => setFailuresOnly(event.target.checked)} />
+          실패·오류만 ({failures})</label>}
+    </div>
+    {input.missingRuns > 0 && <p className="evaluation-note">부분 평가 · 현재 코드에서 평가할 수 있는 실행 결과가 없는 테스트 {input.missingRuns}건을 제외했어요.</p>}
+    {input.omitted > 0 && <p className="evaluation-note">부분 평가 · 전송 한도를 넘어 {input.omitted}건을 점수와 아래 집계에서 제외했어요.</p>}
+    {unverified > 0 && <p className="evaluation-note">기대 출력 미확인 {unverified}건은 통과 집계에서 제외했어요.</p>}
+    {rows.map((row, index) => <details className="evaluation-row" key={row.id}
+      hidden={failuresOnly && !failureStatuses.has(row.status)}>
+      <summary>
+        <PiCaretRightBold aria-hidden="true" />
+        <strong>테스트 {index + 1}</strong>
+        <span>{sourceLabels[row.source]}</span>
+        <TestStatus status={row.status} />
+      </summary>
       <TestOutput row={row} />
     </details>)}
-    {result.missing.length > 0 && <section className="code-evaluation-context">
-      <h3>평가에 빠진 자료와 영향</h3>
-      {result.missing.map(key => <p key={key}>{missingImpact[key]}</p>)}
-    </section>}
-    <h3>AI 추론</h3>
-    <p>{result.analysis.logic}</p>
-    <p>시간 {result.analysis.time} · 공간 {result.analysis.space}</p>
-    <p>문제 제한 · 시간 {timeLimit || '미확인'} · 메모리 {memoryLimit || '미확인'}</p>
-    <p>{result.analysis.limits}</p>
-    {result.deductions.length > 0 && <h3>감점 근거</h3>}
-    {result.deductions.map(item => <details key={item.category} style={{ overflowWrap: 'anywhere' }}>
-      <summary style={{ cursor: 'pointer' }}>{pointLabels[item.category]} −{item.amount}점 · {item.reason}</summary>
-      {rows[item.testIndex] && <>
-        <p>테스트 {item.testIndex + 1} · {statusLabels[rows[item.testIndex].status]}</p>
-        <TestOutput row={rows[item.testIndex]} />
-      </>}
-      {item.line ? <pre style={block}>{item.line}행 · {lines[item.line - 1]}</pre>
-        : !rows[item.testIndex] && <pre style={block}>{input.code}</pre>}
-    </details>)}
-    {result.counterexample && <Counterexample view={view} onAdd={onAdd} onRun={onRun} />}
   </>;
+}
+
+function Analysis({ view: { result, input } }) {
+  const { timeLimit, memoryLimit } = input.problem;
+  const { logic, time, space, limits } = result.analysis;
+  return <dl className="evaluation-analysis">
+    <div><dt>로직</dt><dd>{logic}</dd></div>
+    <div><dt>시간 복잡도</dt><dd>{time}</dd></div>
+    <div><dt>공간 복잡도</dt><dd>{space}</dd></div>
+    <div><dt>문제 제한</dt><dd>시간 {timeLimit || '미확인'} · 메모리 {memoryLimit || '미확인'}</dd></div>
+    <div><dt>제한 해석</dt><dd>{limits}</dd></div>
+  </dl>;
+}
+
+function Deductions({ view: { input, rows, result } }) {
+  const lines = input.code.split('\n');
+  return result.deductions.map((item, index) => {
+    const row = rows[item.testIndex];
+    return <details className="evaluation-row" key={item.category} open={index === 0}>
+      <summary>
+        <PiCaretRightBold aria-hidden="true" />
+        <strong>{pointLabels[item.category]}</strong>
+        <span>{row && `테스트 ${item.testIndex + 1}`}{row && item.line && ' · '}{item.line && `${item.line}행`}</span>
+        <strong data-verdict="failed">−{item.amount}점</strong>
+      </summary>
+      <p>{item.reason}</p>
+      {row && <>
+        <TestStatus status={row.status} />
+        <TestOutput row={row} />
+      </>}
+      {item.line ? <pre>{item.line}행 · {lines[item.line - 1]}</pre> : !row && <pre>{input.code}</pre>}
+    </details>;
+  });
+}
+
+function EvaluationDetails({ view, onAdd, onRun }) {
+  const [selected, setSelected] = useState(0);
+  const details = useRef(null);
+  const tabs = [
+    ['실행 근거', <RunEvidence key="runs" view={view} />],
+    ['AI 분석', <Analysis key="analysis" view={view} />],
+  ];
+  if (view.result.deductions.length) tabs.push(['감점 근거', <Deductions key="deductions" view={view} />]);
+  if (view.result.counterexample) tabs.push(['AI 반례', <Counterexample key="proposal" view={view} onAdd={onAdd} onRun={onRun} />]);
+
+  function select(index) {
+    const group = details.current;
+    const content = group.parentElement;
+    const offset = group.getBoundingClientRect().top - content.getBoundingClientRect().top;
+    if (offset < 0) content.scrollTop += offset;
+    setSelected(index);
+  }
+
+  function navigate(event) {
+    const next = { ArrowRight: (selected + 1) % tabs.length, ArrowLeft: (selected + tabs.length - 1) % tabs.length,
+      Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    event.currentTarget.children[next].focus();
+    select(next);
+  }
+
+  return <div ref={details} className="evaluation-details">
+    <div role="tablist" aria-label="평가 상세" onKeyDown={navigate}>
+      {tabs.map(([label], index) => <button key={label} type="button" role="tab"
+        id={`evaluation-tab-${index}`} aria-controls={`evaluation-panel-${index}`}
+        aria-selected={selected === index} tabIndex={selected === index ? 0 : -1}
+        onClick={() => select(index)}>{label}</button>)}
+    </div>
+    {tabs.map(([label, panel], index) => <div key={label} role="tabpanel" tabIndex={0}
+      id={`evaluation-panel-${index}`} aria-labelledby={`evaluation-tab-${index}`} hidden={selected !== index}>
+      {panel}
+    </div>)}
+  </div>;
 }
 
 function scoreBand(score) {
@@ -146,27 +232,37 @@ export function EvaluationDialog({ view, close, retry, onAdd, onRun }) {
       <header>
         <div>
           <h2 id="code-evaluation-title">옜다평가</h2>
-          <p>문제 {problem.problemId}번: {title} / {filename}</p>
+          <p>문제 {problem.problemId}번 · {title} / {filename}</p>
         </div>
-        <button type="button" onClick={() => dialog.current.close()}>닫기</button>
+        <button type="button" aria-label="닫기" onClick={() => dialog.current.close()}><PiXBold aria-hidden="true" /></button>
       </header>
       <div className="code-evaluation-content">
         {result ? <>
-          <div className="code-evaluation-summary" role="status">
-            <strong data-score-band={scoreBand(result.score)}>{result.score}<small> / 100점</small></strong>
-            <span>백준 채점 미확인 · 평가 기준 v{result.version}{fromCache && ' · 저장된 평가'}</span>
+          <div className="evaluation-summary" role="status">
+            <div>
+              <strong data-score-band={scoreBand(result.score)}>{result.score}<small> / 100점</small></strong>
+              <p>백준 채점 미확인</p>
+              <p>평가 기준 v{result.version}{fromCache && ' · 저장된 평가'}</p>
+            </div>
+            <dl className="evaluation-points">
+              {Object.entries(codeEvaluationPoints).map(([key, max]) => <div key={key}>
+                <dt>{pointLabels[key]}</dt>
+                <dd>
+                  <span aria-hidden="true"><span style={{ width: `${result.points[key] / max * 100}%` }} /></span>
+                  <strong>{result.points[key]}</strong><small> / {max}</small>
+                </dd>
+              </div>)}
+            </dl>
           </div>
-          <dl className="code-evaluation-points">
-            <div><dt>실행</dt><dd>{result.points.execution}/{codeEvaluationPoints.execution}</dd></div>
-            <div><dt>로직</dt><dd>{result.points.logic}/{codeEvaluationPoints.logic}</dd></div>
-            <div><dt>효율</dt><dd>{result.points.efficiency}/{codeEvaluationPoints.efficiency}</dd></div>
-            <div><dt>가독성</dt><dd>{result.points.clarity}/{codeEvaluationPoints.clarity}</dd></div>
+          <dl className="evaluation-feedback">
+            <div><dt><PiTargetBold aria-hidden="true" />{result.score === 100 ? '한마디' : '먼저 고칠 점'}</dt><dd>{result.improvement}</dd></div>
+            <div><dt><PiThumbsUpBold aria-hidden="true" />좋은 점</dt><dd>{result.strength}</dd></div>
           </dl>
+          {result.missing.length > 0 && <details className="evaluation-missing">
+            <summary><PiCaretRightBold aria-hidden="true" />평가에 빠진 자료와 영향 ({result.missing.length})</summary>
+            {result.missing.map(key => <p key={key}>{missingImpact[key]}</p>)}
+          </details>}
           <EvaluationDetails view={view} onAdd={onAdd} onRun={onRun} />
-          <dl className="code-evaluation-comments">
-            <div data-feedback="strength"><dt>좋은 점</dt><dd>{result.strength}</dd></div>
-            <div data-feedback="improvement"><dt>개선할 점</dt><dd>{result.improvement}</dd></div>
-          </dl>
         </> : error ? <>
           <p role="alert">{error}</p>
           {retry && <button type="button" onClick={retry}>다시 시도</button>}
@@ -252,8 +348,10 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
         옜다평가
       </button>
     </span>
-    {open && view && (!view.input || view.input.code === execution?.run?.code) && <EvaluationDialog view={view} close={() => setOpen(false)}
-      onAdd={unavailable ? undefined : onAddCounterexample} onRun={unavailable ? undefined : onRunCounterexample}
-      retry={view.error && !view.quota && !pending && !unavailable ? evaluate : undefined} />}
+    {/* The terminal is hidden when a narrow viewport switches to the code view. */}
+    {open && view && (!view.input || view.input.code === execution?.run?.code) && createPortal(
+      <EvaluationDialog view={view} close={() => setOpen(false)}
+        onAdd={unavailable ? undefined : onAddCounterexample} onRun={unavailable ? undefined : onRunCounterexample}
+        retry={view.error && !view.quota && !pending && !unavailable ? evaluate : undefined} />, document.body)}
   </>;
 }

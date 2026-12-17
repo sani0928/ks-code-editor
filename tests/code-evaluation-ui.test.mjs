@@ -43,8 +43,15 @@ test('dialog separates run evidence, inferred complexity, line and test deductio
   const fixture = phase2EvaluationFixtures.find(row => row.id === 'boundary-error');
   const html = render(fixture, { input: '-10000 -10000', expected: '-20000', reason: '두 수가 모두 최솟값입니다.' });
   for (const text of ['백준 채점 미확인', '실행 근거', '예제 1/1 통과', '추가 테스트 1/2 통과', '테스트 3', '불일치',
-    '-19999', 'AI 추론', '시간 O(1) · 공간 O(1)', '128 MB', '감점 근거', '2행 · print(max', '기대 출력 확인 · 사용자 확인 테스트',
+    '-19999', 'AI 분석', '시간 복잡도</dt><dd>O(1)', '공간 복잡도</dt><dd>O(1)', '128 MB', '감점 근거',
+    '2행 · print(max', '기대 출력 확인 · 사용자 확인 테스트',
     '테스트에 추가', '현재 코드로 실행']) assert.ok(html.includes(text), text);
+  assert.equal((html.match(/role="tab"/g) ?? []).length, 4);
+  assert.match(html, /aria-selected="true" tabindex="0">실행 근거/);
+  assert.match(html, /실패·오류만 \(1\)/);
+  assert.match(html, /첫 차이 1행/);
+  assert.ok(html.indexOf('먼저 고칠 점') < html.indexOf('좋은 점'));
+  assert.ok(html.indexOf('좋은 점') < html.indexOf('실행 근거'));
   assert.doesNotMatch(html, /반례 확인 · 실제 출력 불일치/);
 });
 
@@ -52,4 +59,17 @@ test('missing evidence and unverified answers are explicit even with empty input
   const html = render(phase2EvaluationMissingEvidence, { input: '', expected: '', reason: '빈 문자열 테스트' });
   for (const text of ['문제 본문', '입력 조건', '출력 조건', '실행 자료', '기대 출력 확인 필요', '(빈 입력)', '(빈 출력)'])
     assert.ok(html.includes(text), text);
+});
+
+test('point bars use the category maximum and tabs only appear for available details', () => {
+  const perfect = render(phase2EvaluationFixtures.find(row => row.id === 'correct'));
+  assert.equal((perfect.match(/width:100%/g) ?? []).length, 4);
+  assert.equal((perfect.match(/role="tab"/g) ?? []).length, 2);
+  assert.doesNotMatch(perfect, /먼저 고칠 점|감점 근거|AI 반례|실패·오류만/);
+  const failed = render(phase2EvaluationFixtures.find(row => row.id === 'syntax-error'));
+  assert.match(failed, /width:0%/);
+  assert.match(failed, /data-verdict="error"/);
+  assert.match(failed, /오류 메시지/);
+  assert.match(failed, /SyntaxError/);
+  assert.doesNotMatch(failed, /실패·오류만|첫 차이/);
 });
