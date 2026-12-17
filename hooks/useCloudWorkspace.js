@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  createDraft, describeChanges, prepareRestore, preserveConflict, rememberVersion, saveCloud, saveGuest, storageError,
+  createDraft, describeChanges, pendingWorkspace, prepareRestore, preserveConflict, rememberVersion,
+  saveCloud, saveGuest, storageError,
 } from '../lib/workspaceRecovery.js';
 
 export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpen) {
   const [revision, setRevision] = useState(initial?.revision ?? 0);
+  const [missingSolutions, setMissingSolutions] = useState(initial?.missingSolutions ?? false);
   const [conflict, setConflict] = useState(initial?.conflict);
   const [failure, setFailure] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -49,8 +51,8 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
     }
     // Write before debouncing the network request, even while a request is in
     // flight and even when an edit has reverted to the last confirmed version.
-    const current = JSON.parse(json);
-    const backedUp = draft.write(revision, current, unconfirmed.current);
+    const { revision: base, snapshot: current } = pendingWorkspace(revision, JSON.parse(json), missingSolutions);
+    const backedUp = draft.write(base, current, unconfirmed.current);
     setWarning(backedUp ? '' : storageError);
     if (conflict || failure || controllerRef.current) return;
     const timer = setTimeout(async () => {
@@ -58,11 +60,11 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
       controllerRef.current = controller;
       if (id) {
         unconfirmed.current = true;
-        draft.write(revision, current, true);
+        draft.write(base, current, true);
       }
       setSaving(true);
       try {
-        const result = id ? await saveCloud(id, revision, current, controller.signal)
+        const result = id ? await saveCloud(id, base, current, controller.signal)
           : await saveGuest(revision, current);
         if (controller.signal.aborted) return;
         if (result.expired) return onExpired();
@@ -72,6 +74,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
           return;
         }
         failures.current = 0;
+        setMissingSolutions(false);
         setSaved(json);
         setRevision(result.revision);
         setFailure(null);
@@ -90,7 +93,7 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
       }
     }, id ? 650 : 0);
     return () => clearTimeout(timer);
-  }, [id, ready, json, revision, saved, pending, conflict, failure, draft, onExpired]);
+  }, [id, ready, json, revision, missingSolutions, saved, pending, conflict, failure, draft, onExpired]);
 
   // Keep checkpoints independent of network availability and retry counts.
   useEffect(() => {
@@ -110,23 +113,24 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
 
   function restore(next, { imported = false } = {}) {
     if (!snapshot || !next) throw new Error('작업공간의 파일과 형식을 확인해 주세요.');
-    const restored = prepareRestore(next, id);
+    const restored = prepareRestore(next, id, imported ? null : snapshot);
     rememberVersion(id, snapshot, '복원 직전');
     // A JSON file has no trusted base revision. An insert-only request either
     // creates a first workspace or returns the latest cloud copy for comparison.
     draft.clear();
-    onOpen({ snapshot: restored, revision: imported && id ? 0 : revision, pending: true });
+    onOpen({ snapshot: restored, revision: id && (imported || missingSolutions) ? 0 : revision, pending: true });
   }
 
   function resolve(useSaved, exported = false) {
-    const restored = useSaved ? prepareRestore(conflict.snapshot, id) : null;
-    if (!exported) preserveConflict(id, draft, revision, snapshot, conflict);
+    const restored = useSaved ? prepareRestore(conflict.snapshot, id, conflict.snapshot) : null;
+    if (!exported) preserveConflict(id, draft, revision, snapshot, conflict, missingSolutions);
     if (useSaved) {
       draft.clear();
       onOpen({ snapshot: restored, revision: conflict.revision });
     } else {
       draft.write(conflict.revision, snapshot);
       previous.current = snapshot;
+      setMissingSolutions(false);
       setSaved(null);
       setRevision(conflict.revision);
       setConflict(null);

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { PUT } from '../app/api/workspace/route.js';
+import { GET, PUT } from '../app/api/workspace/route.js';
 import {
   createDraft, describeChanges, listVersions, readGuest, readWorkspaceDraft,
-  prepareRestore, preserveConflict, rememberVersion, resumeWorkspace, saveCloud, saveGuest,
+  pendingWorkspace, prepareRestore, preserveConflict, rememberVersion, resumeWorkspace, saveCloud, saveGuest,
 } from '../lib/workspaceRecovery.js';
 import { normalizeWorkspace, parseWorkspaceBackup, readWorkspaceBackup, switchSolution, workspaceMaxBytes } from '../lib/workspaceSnapshot.js';
 
@@ -166,7 +166,7 @@ test('a guest can reopen a UTF-8 export above 5 MB while member limits still app
   assert.equal(prepareRestore(snapshot, null).files['input.txt'], input);
 });
 
-test('a legacy PUT cannot erase solutions at the current revision, an explicit empty archive can', async t => {
+function workspaceApi(t, query) {
   const auth = { DATABASE_URL: 'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID: 'test',
     SOLVED_AC_CLIENT_SECRET: 'test', SOLVED_AC_REDIRECT_URI: 'http://localhost/api/auth/solved-ac/callback' };
   for (const [key, value] of Object.entries(auth)) {
@@ -174,18 +174,30 @@ test('a legacy PUT cannot erase solutions at the current revision, an explicit e
     process.env[key] = value;
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
   }
-  const archived = { 1000: { title: 'A', files: { 'main.py': 'original' } } };
-  const guards = [];
   t.mock.method(pg.Pool.prototype, 'query', async (sql, args) => {
     if (sql.includes('member_sessions')) return { rows: [{ solved_ac_id: '42' }] };
+    return query(sql, args);
+  });
+  const request = options => new Request('http://localhost/api/workspace', {
+    ...options, headers: { origin: 'http://localhost', cookie: 'ksc-session=' + 'a'.repeat(43) },
+  });
+  t.mock.method(globalThis, 'fetch', async (_, options) => PUT(request(options)));
+  return {
+    get: async () => (await GET(request())).json(),
+    put: (snapshot, revision = 7) => PUT(request({
+      method: 'PUT', body: JSON.stringify({ memberId: '42', revision, snapshot }),
+    })),
+  };
+}
+
+test('a legacy PUT cannot erase solutions at the current revision, an explicit empty archive can', async t => {
+  const archived = { 1000: { title: 'A', files: { 'main.py': 'original' } } };
+  const guards = [];
+  const { put } = workspaceApi(t, (sql, args) => {
     if (sql.includes('SELECT snapshot')) return { rows: [{ revision: 7, snapshot: { files: {}, solutions: archived } }] };
     guards.push([sql, args[3]]);
     return { rows: args[3] ? [{ revision: 8 }] : [] };
   });
-  const put = snapshot => PUT(new Request('http://localhost/api/workspace', {
-    method: 'PUT', headers: { origin: 'http://localhost', cookie: 'ksc-session=' + 'a'.repeat(43) },
-    body: JSON.stringify({ memberId: '42', revision: 7, snapshot }),
-  }));
   const legacy = { files: { 'main.py': 'edit' } };
   const rejected = await put(legacy);
   assert.equal(rejected.status, 409);
@@ -195,6 +207,155 @@ test('a legacy PUT cannot erase solutions at the current revision, an explicit e
   assert.equal((await put(upgraded)).status, 200);
   assert.deepEqual(guards.map(([, explicit]) => explicit), [false, true]);
   assert.match(guards[0][0], /revision = \$3\s+AND \(\$4::boolean OR COALESCE\(snapshot->'solutions'/);
+});
+
+test('reopening a refused legacy draft, including offline, protects the archive until a choice', async t => {
+  browser(t);
+  const server = { revision: 7, snapshot: normalizeWorkspace({
+    files: { 'main.py': 'server' }, solutions: { 1000: { title: 'A', files: { 'main.py': 'KEEP' } } },
+  }) };
+  const { get, put } = workspaceApi(t, (sql, args) => {
+    if (sql.includes('SELECT snapshot')) return { rows: [server] };
+    if (args[3] && args[2] === server.revision) {
+      server.snapshot = JSON.parse(args[1]);
+      return { rows: [{ revision: ++server.revision }] };
+    }
+    return { rows: [] };
+  });
+  const legacy = { files: { 'main.py': 'legacy edit' } };
+  assert.equal((await put(legacy)).status, 409);
+  localStorage.setItem('kscode_workspace_draft:42', JSON.stringify({ memberId: '42', snapshot: legacy, revision: 7 }));
+  assert.deepEqual(resumeWorkspace('42', await get()).conflict.snapshot, server.snapshot);
+
+  // A failed GET opens only the cached draft. Repeat this before reconnecting.
+  for (let reload = 0; reload < 2; reload++) {
+    const cached = readWorkspaceDraft('42');
+    assert.equal(cached.missingSolutions, true);
+    const payload = pendingWorkspace(cached.revision, prepareRestore(cached.snapshot, '42'), cached.missingSolutions);
+    assert.ok(!Object.hasOwn(payload.snapshot, 'solutions'));
+    createDraft('42', cached.source).write(payload.revision, payload.snapshot, true);
+  }
+  const latest = readWorkspaceDraft('42');
+  const pending = pendingWorkspace(latest.revision, latest.snapshot, latest.missingSolutions);
+  const result = await saveCloud('42', pending.revision, pending.snapshot, new AbortController().signal);
+  assert.equal(result.conflict, true);
+  assert.equal(server.revision, 7);
+  assert.equal(server.snapshot.solutions[1000].files['main.py'], 'KEEP');
+  const reopened = resumeWorkspace('42', await get());
+  assert.deepEqual(reopened.conflict.snapshot, server.snapshot);
+  assert.equal(reopened.snapshot.files['main.py'], 'legacy edit');
+  preserveConflict('42', createDraft('42', reopened.source), 7, reopened.snapshot, reopened.conflict, true);
+  assert.equal((await put(reopened.snapshot)).status, 200);
+  assert.deepEqual(server.snapshot.solutions, {});
+  const versions = listVersions('42');
+  assert.ok(versions.some(v => v.snapshot.solutions[1000]?.files['main.py'] === 'KEEP'));
+  assert.ok(versions.some(v => v.snapshot.files['main.py'] === 'legacy edit'));
+});
+
+test('offline archive edits survive a legacy recovery without authorizing a replacement', t => {
+  browser(t);
+  const snapshot = { ...work('changed'), solutions: { 1001: { title: 'new', files: { 'a.py': 'local' } } } };
+  const pending = pendingWorkspace(7, snapshot, true);
+  assert.equal(pending.revision, 0);
+  createDraft('42').write(pending.revision, pending.snapshot);
+  const restored = resumeWorkspace('42', { revision: 7, snapshot: work('server') });
+  assert.equal(restored.snapshot.solutions[1001].files['a.py'], 'local');
+  assert.equal(restored.conflict.revision, 7);
+  assert.deepEqual(pendingWorkspace(7, work('clear'), false).snapshot.solutions, {});
+});
+
+test('existing 200-file rows remain editable, new or expanded oversized workspaces are rejected', async t => {
+  const files = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [i + '.py', String(i)]));
+  const server = { revision: 7, snapshot: { files } };
+  const { get, put } = workspaceApi(t, (sql, args) => {
+    if (sql.includes('SELECT snapshot')) return { rows: [server] };
+    server.snapshot = JSON.parse(args[1]);
+    return { rows: [{ revision: ++server.revision }] };
+  });
+  assert.equal((await put({ files }, 0)).status, 400);
+  assert.equal((await put({ files }, 6)).status, 409);
+  const loaded = normalizeWorkspace((await get()).snapshot);
+  assert.equal(loaded.groups[0].activeTab, '0.py');
+  const withArchive = { ...loaded, solutions: { 1000: { title: 'A', files: { 'new.py': 'original' } } } };
+  assert.throws(() => switchSolution(withArchive, '1000'), /200개/);
+  assert.equal(withArchive.solutions[1000].files['new.py'], 'original');
+  const opened = prepareRestore(loaded, '42', loaded);
+  assert.deepEqual(opened.files, files);
+  opened.files['1.py'] = 'edited';
+  assert.equal((await put(opened)).status, 200);
+  assert.deepEqual((await get()).snapshot.files, { ...files, '1.py': 'edited' });
+  const replacement = { ...files, 'new.py': 'new' };
+  delete replacement['1.py'];
+  assert.equal((await put({ files: replacement }, 8)).status, 400);
+  assert.equal((await put({ files, solutions: { 1000: { title: 'A', files: { 'new.py': 'new' } } } }, 8)).status, 400);
+  assert.equal(server.revision, 8);
+  const defaults = prepareRestore({ files: {} }, '42').files;
+  const full = { ...defaults, ...Object.fromEntries(Object.entries(files).slice(Object.keys(defaults).length)) };
+  assert.equal((await put({ files: full }, 8)).status, 200);
+});
+
+test('session fallback retires only its persistent predecessor after repeated quota-bound reloads', t => {
+  browser(t);
+  const first = createDraft('42');
+  first.write(5, work('code', '1'));
+  localStorage.full = true;
+  first.write(5, work('code', '2'));
+  for (const [before, after] of [['2', '3'], ['3', '4']]) {
+    const recovered = readWorkspaceDraft('42');
+    assert.equal(recovered.snapshot.files['input.txt'], before);
+    assert.ok(recovered.source);
+    createDraft('42', recovered.source).write(5, work('code', after), true);
+  }
+  const saved = { revision: 6, snapshot: work('code', '4') };
+  assert.deepEqual(resumeWorkspace('42', saved), saved);
+  localStorage.full = false;
+  assert.equal(readWorkspaceDraft('42'), null);
+  assert.deepEqual(resumeWorkspace('42', saved), saved);
+});
+
+test('a duplicated tab editing the fallback predecessor keeps its own newer work', t => {
+  browser(t);
+  const original = createDraft('42');
+  original.write(5, work('shared'));
+  const originalSession = new Map(sessionStorage);
+  localStorage.full = true;
+  const copy = createDraft('42', readWorkspaceDraft('42').source);
+  copy.write(5, work('copy'));
+  const copySession = new Map(sessionStorage);
+  localStorage.full = false;
+  sessionStorage.clear();
+  for (const [key, value] of originalSession) sessionStorage.setItem(key, value);
+  original.write(5, work('new original'));
+  for (const [key, value] of copySession) sessionStorage.setItem(key, value);
+  const recovered = readWorkspaceDraft('42');
+  assert.deepEqual(recovered.snapshot, work('copy'));
+  assert.equal(recovered.source, undefined);
+  localStorage.full = true;
+  createDraft('42', recovered.source).write(5, work('copy updated'));
+  const retry = readWorkspaceDraft('42');
+  assert.deepEqual(retry.snapshot, work('copy updated'));
+  assert.equal(retry.source, undefined);
+  createDraft('42', retry.source).clear();
+  assert.deepEqual(readWorkspaceDraft('42').snapshot, work('new original'));
+});
+
+test('quota fallback before upgrading a legacy writer retains its exact source until confirmed', t => {
+  browser(t);
+  const key = 'kscode_workspace_draft:42';
+  localStorage.setItem(key, JSON.stringify({ revision: 1, snapshot: { files: { 'main.py': 'original' } } }));
+  localStorage.full = true;
+  for (const code of ['next', 'last']) {
+    const old = readWorkspaceDraft('42');
+    assert.equal(old.source.key, key);
+    const current = pendingWorkspace(1, work(code), old.missingSolutions);
+    createDraft('42', old.source).write(1, current.snapshot);
+  }
+  const fallback = readWorkspaceDraft('42');
+  assert.equal(fallback.missingSolutions, true);
+  assert.deepEqual(fallback.snapshot, work('last'));
+  assert.equal(fallback.source.key, key);
+  createDraft('42', fallback.source).clear();
+  assert.equal(readWorkspaceDraft('42'), null);
 });
 
 test('local quota failure keeps the newest draft for this tab and prevents destructive restores', async t => {

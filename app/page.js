@@ -1282,7 +1282,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
               onCollapseChange={handleTerminalCollapse}
               onStopCode={handleStopCode}
-              samples={problemInfo?.sampleInputs}
+              samples={Object.hasOwn(files, "input.txt") ? problemInfo?.sampleInputs : undefined}
               onApplySample={sample => updateFile("input.txt", sample)}
               onAskHint={chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
             />

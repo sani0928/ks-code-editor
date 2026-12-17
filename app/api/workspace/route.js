@@ -1,7 +1,7 @@
 import { getDb } from '../../../lib/db.js';
 import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { readJson } from '../../../lib/requestJson.js';
-import { normalizeWorkspace, workspaceMaxBytes } from '../../../lib/workspaceSnapshot.js';
+import { fitsWorkspaceFiles, normalizeWorkspace, workspaceMaxBytes, workspaceMaxFiles } from '../../../lib/workspaceSnapshot.js';
 
 function reply(payload, status = 200) {
   return Response.json(payload, { status, headers: privateHeaders });
@@ -37,6 +37,16 @@ export async function PUT(request) {
     }
     const snapshot = normalizeWorkspace(value.snapshot);
     if (!snapshot) return reply({ error: '작업공간 형식을 확인해 주세요.' }, 400);
+    if (!fitsWorkspaceFiles(snapshot)) {
+      // The conditional UPDATE below still checks this exact revision.
+      const existing = value.revision ? await loadWorkspace(member.solved_ac_id) : null;
+      if (existing && existing.revision !== value.revision) {
+        return reply({ error: '현재 작업과 클라우드 저장본이 다릅니다.', ...existing }, 409);
+      }
+      if (!fitsWorkspaceFiles(snapshot, normalizeWorkspace(existing?.snapshot))) {
+        return reply({ error: `기본 파일과 보관한 풀이를 합쳐 파일을 최대 ${workspaceMaxFiles}개까지 저장할 수 있어요.` }, 400);
+      }
+    }
     // Check the raw request before normalization supplies a missing archive.
     // Keep the guard atomic with the revision check, including for a fresh GET by an older tab.
     const writesSolutions = Object.hasOwn(value.snapshot, 'solutions');

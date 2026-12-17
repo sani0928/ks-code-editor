@@ -12,6 +12,7 @@ function Preview({ label, snapshot, file }) {
   return <section>
     <h3>{label}</h3>
     <p>{problem ? problem.problemId + '번 ' + problem.title : '문제 없음'}</p>
+    <p>문제 보관함 · {Object.keys(snapshot.solutions ?? {}).join(', ') || '없음'}</p>
     <p>열린 탭 · {snapshot.groups.flatMap(group => group.tabs).join(', ') || '없음'}</p>
     <pre>{text ?? '파일 없음'}</pre>
     {file !== 'input.txt' && <><strong>input.txt</strong><pre>{snapshot.files['input.txt'] ?? ''}</pre></>}
@@ -95,6 +96,8 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       </header>
       {comparing && conflict && <>
         <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
+        {JSON.stringify(snapshot.solutions) !== JSON.stringify(conflict.snapshot.solutions) &&
+          <p>문제 보관함이 달라요. 선택한 작업의 보관함만 남으니 덮어쓰기 전에 양쪽을 확인해 주세요.</p>}
         <Comparison current={snapshot} other={conflict.snapshot} label={remote} />
         <footer>
           <button type="button" onClick={() => apply(() => resolve(false, exported))}>현재 작업으로 덮어쓰기</button>

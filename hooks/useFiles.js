@@ -24,7 +24,7 @@ export function useFiles(initialSnapshot) {
     if (typeof window !== 'undefined') {
       const savedFiles = guest ? loadFiles() : initialSnapshot?.files;
       const savedTheme = guest ? loadTheme() : savedFiles?.['style.css'];
-      const restoredFiles = restoreFiles(savedFiles, savedTheme);
+      const restoredFiles = restoreFiles(savedFiles, savedTheme, initialSnapshot?.solutions);
 
       // 저장소는 첫 클라이언트 렌더 이후에 읽습니다.
       // eslint-disable-next-line react-hooks/set-state-in-effect
