@@ -98,7 +98,7 @@ export default function MockExam({ tools, scope, styleCss, initialProblem }) {
     }));
   }
 
-  const trigger = <button type="button" className="workspace-learning" aria-haspopup="dialog"
+  const trigger = <button id="open-mock-exam" type="button" className="workspace-learning" aria-haspopup="dialog"
       onClick={() => { setResultId(active?.id); setOpen(true); }}>
       모의시험{active && ' · ' + timer}{failed && ' · 저장 확인'}
     </button>;

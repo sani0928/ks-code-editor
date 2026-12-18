@@ -75,6 +75,7 @@ npm ci
 | 환경 변수 | 용도 |
 | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | 운영 사이트 주소. 예시 `https://ks-code-editor.com` |
+| `GOOGLE_SITE_VERIFICATION`, `NAVER_SITE_VERIFICATION` | 선택. 운영 소유 확인용 HTML 태그에서 content 값만 각각 지정 |
 | `NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID` | 선택. Railway `production`에서 GA4 연결에 사용할 `GTM-` 컨테이너 ID |
 | `OPENAI_API_KEY` | 옜다정답·옜다추천·옜다평가 요청에 사용 |
 | `OPENAI_CHAT_MODEL` | 옜다정답과 옜다추천에 사용할 모델 ID. 설정 예시 `gpt-6-luna` |
@@ -114,6 +115,8 @@ npm start
 
 ### Railway 배포
 
+> **2026-12-19 검색 주소 정책** · 아래 기존 절차 중 메타데이터와 루트 리디렉션 항목은 [새 운영 기준](#검색-공개-문서와-전환-측정)으로 대체한다. canonical은 환경 변수와 무관하게 www로 고정한다. 비www 전체 포워딩은 설정하지 않는다. 기존 초안과 로그인 쿠키가 남아 있는 루트는 해당 호스트에서 직접 열려야 한다.
+
 | Railway 환경 | GitHub 브랜치 | 용도 |
 | --- | --- | --- |
 | `develop` | `develop` | 개발 배포 및 기능 검증 |
@@ -129,6 +132,8 @@ npm start
 6. 가비아 도메인 통합 관리툴에서 Vercel 네임서버를 가비아 네임서버로 변경합니다. 외부에서 새 네임서버, 운영 주소의 HTTPS 및 `/api/health`, 루트 주소의 `www` 리디렉션을 확인합니다. 검증이 끝나면 Vercel 프로젝트의 Git 연동을 해제하고 프로젝트를 정리합니다. [가비아 네임서버 변경](https://customer.gabia.com/faq/detail/963/2665)
 
 #### Google 검색 및 방문 분석
+
+> 아래 초기 설치 기록을 적용하기 전에 [현재의 태그 설정과 중복 방지 절차](#검색-공개-문서와-전환-측정)를 확인한다. 운영에서 자동 페이지 조회와 맞춤 이벤트를 중복으로 보내지 않는다.
 
 1. [Search Console](https://search.google.com/search-console)에서 **도메인** 속성 `ks-code-editor.com`을 추가합니다. Google이 표시한 `google-site-verification=…` 값을 가비아 DNS의 새 `TXT` 레코드에 넣고 호스트는 `@`로 지정합니다. 소유권 확인을 마친 뒤 **Sitemaps**에서 `https://www.ks-code-editor.com/sitemap.xml`을 제출합니다. [소유권 확인](https://support.google.com/webmasters/answer/9008080?hl=ko) · [사이트맵 제출](https://support.google.com/webmasters/answer/7451001?hl=ko)
 2. [Google Analytics](https://analytics.google.com/)에서 `https://www.ks-code-editor.com`을 웹 스트림으로 추가합니다. [태그 관리자](https://tagmanager.google.com/)의 컨테이너에서 **Google 태그**를 만들고, 웹 스트림의 `G-` 측정 ID와 **초기화 - 모든 페이지** 트리거를 지정합니다. 방문과 유입 경로만 집계하려면 웹 스트림의 향상된 측정을 끈 상태에서 태그를 미리보기로 확인하고 게시합니다. [GA4 웹 스트림 설정](https://support.google.com/analytics/answer/9304153?hl=ko) · [태그 관리자 설정](https://support.google.com/tagmanager/answer/9442095?hl=ko)
@@ -270,3 +275,24 @@ npm start
 
 문의사항이나 피드백이 있으시면 아래 이메일로 연락해주세요.
 > **이메일**: [kksan12@gmail.com](mailto:kksan12@gmail.com)
+
+## 검색 공개 문서와 전환 측정
+
+루트는 에디터를 바로 열며 공개 문서는 `/about`, `/features/test-cases`, `/features/ai-hint`, `/features/ai-review`, `/features/recommendation`, `/features/mock-exam`, `/features/learning`, `/guide`, `/updates/2.1`이다. 새 글은 [업데이트 등록 규칙](update_docs/README.md)을 따르면 공개 페이지와 버전 링크, 캡처, 사이트맵에 자동 반영된다. 빌드 후 원문과 변경 이력을 유지한다. 공개 이미지 경로는 `/screens/{버전}/{상대 PNG 경로}`다.
+
+### 운영 적용 후 검색 등록
+
+1. www 운영 주소에서 홈과 공개 문서의 HTML 원본을 확인한다. 대표 주소는 `https://www.ks-code-editor.com`이다. Railway 개발 도메인과 프리뷰에는 `noindex, nofollow`가 있어야 한다. 외부 프록시가 Host를 바꾸거나 HTML을 다른 호스트와 공유하지 않는지 확인한다.
+2. [Google 소유권 확인](https://support.google.com/webmasters/answer/9008080?hl=ko)에서 기존 속성을 먼저 확인한다. 도메인 속성은 DNS로 검증한다. www URL 접두어 속성에서 HTML 태그를 쓰는 경우에만 `GOOGLE_SITE_VERIFICATION`에 content 값만 설정한다. [네이버 웹마스터 도구](https://searchadvisor.naver.com/guide/seo-basic-intro)에는 www 호스트를 등록하고 `NAVER_SITE_VERIFICATION`에 content 값만 설정한다. 운영 서비스에서 설정을 반영하고 홈페이지 원본 head의 두 태그를 대조한 다음 각 서비스에서 확인한다. 검증 값은 유지한다.
+3. [Google 사이트맵](https://support.google.com/webmasters/answer/7451001?hl=ko)과 네이버의 사이트맵 제출 목록에 `https://www.ks-code-editor.com/sitemap.xml`이 있는지 확인하고, 없을 때 제출한다. URL 검사로 홈, 소개, 가이드, 기능 1개, 버전 글과 PNG의 수집 가능 여부를 기록한다. 등록, 마지막 수집, 선택된 canonical, 색인 완료는 별개로 기록한다.
+4. 비www의 기존 브라우저 작업은 해당 주소에서 JSON 백업 후 www에서 복원하고 내용을 대조한다. 미동기화 초안과 로그인 쿠키에 대한 이관 절차가 마련되기 전에는 도메인 전체 전달을 설정하지 않는다. www에서 시작한 실제 OAuth와 기존 비www 세션의 동작도 운영 승인 후 별도로 확인한다.
+
+### 전환 측정과 해석
+
+- 운영에만 `NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID`를 설정하고 다시 빌드한다. 개인정보 고지와 동의 구성을 확인한다. [GTM 데이터 영역](https://developers.google.com/tag-platform/tag-manager/datalayer)에서 `landing_page`와 `page_path` 변수 두 개를 만들고, 아래 여섯 이름만 맞는 맞춤 이벤트 트리거를 만든다. GA4 이벤트 태그는 해당 이벤트 이름을 그대로 쓰고 두 경로 변수만 전달한다. 두 경로는 이벤트 범위 맞춤 측정기준으로 등록한다.
+- Google 태그에서 자동 page_view와 향상된 측정, 임의 URL·폼·DOM 변수 수집을 끈다. 기존 모든 페이지 태그와 중복 여부를 확인한다. 기본 페이지 주소·리퍼러도 앱에서 설정한 정규 경로와 허용 검색 출처만 사용하는지 미리보기와 실제 요청에서 확인한다. GTM 컨테이너에 별도 태그가 있으면 앱의 필터를 우회할 수 있다. 승인 전에는 게시하지 않는다.
+- `public_page_view`는 문서별 첫 열람, `editor_start`는 세션과 작업공간 확인 후 에디터 진입, `problem_loaded`는 사용자가 선택한 문제의 정상 반영, `first_run`은 실행기가 처음 성공을 반환한 경우다. 출력 일치나 백준 채점은 조건이 아니다. 복원용 자동 조회와 취소·컴파일 오류·실행 실패는 해당 성공 이벤트에서 제외한다.
+- `sign_up`은 회원 행과 세션을 새로 만든 로그인, `login`은 기존 회원의 새 로그인이다. 권한만 연결하거나 세션을 갱신해도 로그인으로 세지 않는다. URL의 auth 파라미터로 판정하지 않는다. 사용자·코드·입력·문제 번호·OAuth 값·임의 쿼리와 UTM은 전송하지 않는다.
+- GTM 미리보기와 GA4 DebugView에서 문서 → 에디터 → 문제 → 일괄 실행 → 새로고침, 신규·기존 회원과 관리자 시나리오를 각각 확인한다. 실제 수신을 검증한 뒤 [GA4 주요 이벤트](https://support.google.com/analytics/answer/13128484?hl=ko)로 `first_run`과 `sign_up`을 표시한다. `login`은 별도 집계한다.
+- 첫 유입 경로와 중복 방지는 동일 출처의 탭 세션 기준이다. 문서는 경로마다 한 번, 나머지는 종류마다 한 번이다. 새 탭·다른 호스트·다른 기기는 연결하지 않는다. 세션 저장 차단, 태그 차단, 확인 실패, 로그인 뒤 장시간 지연 등은 누락을 만들 수 있다. GA4 세션이나 순회원 수와 동일한 수치로 해석하지 않는다.
+- 배포일을 제외하고 같은 요일 구성을 가진 28일씩 비교한다. Search Console에서는 같은 국가·기기 조건에서 KS Code Editor, kscode, ks editor 등 브랜드 변형을 제외한 공개 검색어의 노출·클릭을 집계한다. 비공개 검색어의 의도는 추정하지 않는다. 검색 유입 GA4 탐색에서는 `landing_page`별로 첫 페이지의 `public_page_view`가 있는 세션 중 이후 `first_run`에 도달한 세션 비율과 `sign_up`에 도달한 세션 비율을 각각 계산한다. 최초 문서는 `page_path = landing_page`로 제한하고 홈 직접 진입은 `editor_start`를 기준으로 따로 본다. 문제 불러오기 없이 실행한 경우도 있어 순차 퍼널의 이탈은 별도로 해석한다. 분자·분모와 측정 누락을 병기하고, 기준 구간에 이벤트가 없으면 첫 28일을 기준선으로 삼는다.

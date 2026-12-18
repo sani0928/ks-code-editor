@@ -9,6 +9,7 @@ import { sameTarget } from '../lib/testBatch.js';
 import { getLanguageFromFile } from '../lib/fileManager.js';
 import { firstWorkspaceFile } from '../lib/workspaceSnapshot.js';
 import { skeletonCodes } from '../constants/skeletonCode.js';
+import { trackConversion } from '../lib/googleTagManager.js';
 
 const runnable = file => Boolean(file) && runnableLanguages.includes(getLanguageFromFile(file));
 
@@ -102,7 +103,11 @@ export function useCodeExecution(target, problem, unavailable, onComplete) {
     const phase = value => {
       if (ownsRun()) setRunning({ kind, environment, problemId, phase: value });
     };
-    const execute = run => runSnapshot(run, signal, phase);
+    const execute = async run => {
+      const output = await runSnapshot(run, signal, phase);
+      if (ownsRun() && !signal.aborted && output.status === 'success') trackConversion('first_run');
+      return output;
+    };
     if (kind === 'single') setExecution(null);
     try {
       return await work({ signal, execute, environment, ownsRun });

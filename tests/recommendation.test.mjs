@@ -99,7 +99,7 @@ test('recommendation login requests both permissions and keeps the session when 
     if (sql.includes('INSERT INTO members')) {
       assert.deepEqual(values.slice(0, 2), [5, 'member']);
       signedIn = true;
-      return;
+      return { rows: [{ registered: false }] };
     }
     assert.match(sql, /INSERT INTO solved_ac_solves_grants/);
     assert.equal(signedIn, true);

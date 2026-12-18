@@ -69,6 +69,8 @@ export default function TitleBar({
           <button type="button" onClick={onOpenLearning}>내 학습{learningPending && ' · 저장 대기'}</button>
           <AiDailyUsage dailyUsage={dailyUsage} />
         </>}
+        <a href="/about" target="_blank" rel="noopener noreferrer">기능 소개 ↗</a>
+        <a href="/guide" target="_blank" rel="noopener noreferrer">시작 가이드 ↗</a>
         <button type="button" aria-haspopup="dialog" onClick={() => setShowUpdates(true)}>업데이트 내역</button>
         {account && <button type="button" onClick={onLogout} disabled={isLoggingOut}>
           {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
