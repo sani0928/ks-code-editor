@@ -54,7 +54,7 @@ function Metrics({ values }) {
 }
 
 export function MonitoringReport({ data }) {
-  const { period, execution, ai, pricingAsOf, problems, activity, dependencies, notes } = data;
+  const { period, execution, ai, pricingAsOf, lunaPricing, problems, activity, dependencies, notes } = data;
   const headings = useId();
   const { timeZone } = period;
   const unavailable = !execution.length && !ai.length && problems.requests == null
@@ -125,9 +125,22 @@ export function MonitoringReport({ data }) {
         <h3 id={`${headings}-ai`}>서비스 AI 요청·오류율</h3>
         <p className={styles.note}>
           오류율은 오류 건수를 전체 요청으로 나눈 값입니다. 캐시된 입력은 입력 토큰에 포함됩니다.
-          비용은 비캐시 입력(입력 − 캐시 입력)·캐시 입력·출력 토큰에 각각의 단가를 적용한 USD 추정치입니다.
+          비용은 입력·캐시 읽기·캐시 쓰기·출력 토큰을 구분해 계산한 USD 추정치입니다.
         </p>
         <p className={styles.note}>단가 기준일 {pricingAsOf ? dateLabel(pricingAsOf, timeZone) : '미설정'}</p>
+        {lunaPricing && (
+          <details className={styles.note}>
+            <summary>GPT-6 Luna 단가와 계산 기준</summary>
+            <p>100만 토큰당 USD · 입력 / 캐시 읽기 / 캐시 쓰기 / 출력 순서</p>
+            {[lunaPricing, lunaPricing.long].map((price, index) => (
+              <p key={index}>
+                {index ? '긴 입력' : '기본'} · {[price.input, price.cached, price.write, price.output].join(' / ')}
+              </p>
+            ))}
+            <p>호출당 입력이 {count(lunaPricing.threshold)}토큰을 넘으면 해당 호출 전체에 긴 입력 단가를 적용합니다.
+              과거 기록은 요청 단위로 추정하며, 별도로 보고되지 않은 캐시 쓰기는 일반 입력으로 계산합니다.</p>
+          </details>
+        )}
         {ai.length ? (
           <ul className={styles.breakdown}>
             {ai.map(row => (
@@ -136,7 +149,7 @@ export function MonitoringReport({ data }) {
                 <Metrics values={[
                   ['요청', count(row.requests, '건')], ['오류율', rate(row.errors, row.requests), `오류 ${count(row.errors, '건')}`],
                   ['평균 지연', latency(row.avgMs)], ['입력 토큰', count(row.inputTokens)],
-                  ['캐시 입력 토큰', count(row.cachedTokens)], ['출력 토큰', count(row.outputTokens)],
+                  ['캐시 읽기 토큰', count(row.cachedTokens)], ['출력 토큰', count(row.outputTokens)],
                   ['추정 비용', estimate(row, pricingAsOf)],
                 ]} />
               </li>

@@ -79,7 +79,7 @@ test('admin authorization precedes all probes, periods are strict, missing table
     assert.equal(report.period.days, days);
     assert.equal(report.activity.dau, 2);
     assert.equal(report.problems.requests, 0);
-    assert.equal(report.pricingAsOf, null);
+    assert.equal(report.pricingAsOf, '2026-12-19');
     assert.equal(report.dependencies.length, 4);
     assert.doesNotMatch(JSON.stringify(report), /private|runner\.test/);
   }

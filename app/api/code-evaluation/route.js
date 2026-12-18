@@ -144,7 +144,7 @@ export async function POST(request) {
         continue;
       }
       const tokens = answer.usage_metadata;
-      metric.observe(tokens);
+      metric.observe(tokens, answer.response_metadata);
       usage.input_tokens += tokens?.input_tokens ?? 0;
       usage.output_tokens += tokens?.output_tokens ?? 0;
       usage.input_token_details.cache_read += tokens?.input_token_details?.cache_read ?? 0;

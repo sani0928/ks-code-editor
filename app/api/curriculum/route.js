@@ -91,7 +91,7 @@ export async function POST(request) {
         { role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(data) },
       ], { signal, response_format: { type: 'json_object' } }));
       usage = response.usage_metadata;
-      metric.observe(usage);
+      metric.observe(usage, response.response_metadata);
       try {
         order = JSON.parse(response.content)?.order;
       } catch {

@@ -127,7 +127,7 @@ export async function POST(request) {
     });
     async function ask(messages, format) {
       const answer = await metric.measure(() => model.invoke(messages, { signal, ...(format && { response_format: { type: format } }) }));
-      metric.observe(answer.usage_metadata);
+      metric.observe(answer.usage_metadata, answer.response_metadata);
       if (answer.usage_metadata) {
         usage.input_tokens += answer.usage_metadata.input_tokens ?? 0;
         usage.output_tokens += answer.usage_metadata.output_tokens ?? 0;
