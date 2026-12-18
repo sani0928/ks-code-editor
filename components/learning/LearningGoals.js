@@ -48,7 +48,7 @@ function WeeklyProgress({ progress, target, headingId }) {
             <meter className={styles.meter} min={0} max={target} value={Math.min(count, target)}
               aria-label="확인된 해결 문제 수 기준 주간 목표 진행률" />
           )}
-          {coverage === 'partial' && <p className={styles.detail}>조회된 기록만 반영했어요.</p>}
+          {coverage === 'partial' && <p className={styles.detail}>일부 확인 · 조회된 기록만 반영했어요.</p>}
           {coverage === 'unavailable' && <p className={styles.detail}>이번 주 해결 기록을 확인할 수 없어요.</p>}
           {coverage === 'complete' && !reached && <p className={styles.detail}>{remainingLabel(count, target)}</p>}
         </div>
@@ -133,7 +133,7 @@ function SettingsFields({ settings, locked, onEdit, onSubmit }) {
               aria-labelledby={`${id}-widget`} aria-describedby={`${id}-widget-help`} />
             <span>
               <strong id={`${id}-widget`}>학습 목표 위젯 표시</strong>
-              <small id={`${id}-widget-help`}>에디터에서 이번 주 진행률을 빠르게 확인해요.</small>
+              <small id={`${id}-widget-help`}>에디터에 이번 주 목표 바로가기를 표시해요.</small>
             </span>
           </label>
           <label className={styles.option}>
@@ -195,7 +195,12 @@ export default function LearningGoals({ settings = defaultSettings, progress, on
     <div className={styles.goals} role="region" aria-labelledby={`${id}-title`}>
       <header className={styles.header}>
         <h1 id={`${id}-title`}><PiFlag aria-hidden="true" />학습 목표</h1>
-        <button className={styles.button} type="button" onClick={() => settingsHeading.current.focus()}>
+        <button className={`${styles.button} ${styles.jump}`} type="button" onClick={() => {
+          const heading = settingsHeading.current;
+          heading.scrollIntoView({ block: 'start' });
+          const first = heading.parentElement.querySelector('input:enabled');
+          (first ?? heading).focus({ preventScroll: true });
+        }}>
           <PiGear aria-hidden="true" />목표 설정으로 이동
         </button>
       </header>
@@ -237,20 +242,18 @@ export default function LearningGoals({ settings = defaultSettings, progress, on
   );
 }
 
+export function goalLabel(settings, progress) {
+  if (!progress || progress.coverage === 'unavailable' || progress.solvedCount == null) return '해결 수 미확인';
+  const partial = progress.coverage === 'partial' ? '일부 확인 ' : '';
+  return `${partial}${numberFormat.format(progress.solvedCount)} / ${settings.weeklyTarget}문제`;
+}
+
 export function GoalWidget({ settings, progress, onOpen }) {
   if (!settings?.enabled || !settings.showWidget) return null;
-  const { weeklyTarget } = settings;
-  const count = progress?.coverage === 'unavailable' ? null : progress?.solvedCount;
   return (
-    <button className={styles.widget} type="button" onClick={onOpen}>
+    <button className={styles.widget} type="button" onClick={onOpen} aria-label={`이번 주 학습 목표 · ${goalLabel(settings, progress)}`}>
       <PiFlag aria-hidden="true" />
-      <span className={styles.widgetText}>
-        <strong>이번 주 학습 목표</strong>
-        <span>{count == null
-          ? '해결 수 미확인'
-          : `${progress.coverage === 'partial' ? '확인된 ' : ''}${numberFormat.format(count)} / ${weeklyTarget}문제`}</span>
-        {count != null && count >= weeklyTarget && <span className={styles.reached}>목표 달성</span>}
-      </span>
+      <span className={styles.widgetText}>이번 주 · {goalLabel(settings, progress)}</span>
       <PiArrowRight aria-hidden="true" />
     </button>
   );

@@ -31,6 +31,7 @@ test('KST Monday through Sunday across year, leap month and delayed deduplicated
   assert.equal(current.weekEnd, '2027-01-03');
   assert.equal(current.solvedCount, 2);
   assert.equal(current.nextAction.kind, 'recommend');
+  assert.equal(current.nextAction.label, '옜다추천 열기');
   assert.match(current.milestones.at(-1).description, /이번 주 solved.ac에서 확인/);
   assert.deepEqual(current.milestones.map(m => m.date), ['2027-01-03', '2026-12-28']);
   assert.equal(goalProgress({ ...settings, weeklyTarget: 3 }, {}, external, now).milestones.length, 1);

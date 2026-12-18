@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  createExam, examKey, historyLimit, loadExamProblem, parseExamIds, readExams, remaining, updateExam, written,
+  changedAnswers, createExam, examKey, historyLimit, loadExamProblem, parseExamIds, readExams, remaining, updateExam, written,
 } from '../lib/mockExam.js';
 import { useMockExam } from '../hooks/useMockExam.js';
 
@@ -118,4 +118,16 @@ test('changing the language preset does not change saved templates, existing cod
   assert.equal(restored.answers[0].code, 'print(3)');
   assert.equal(restored.answers[1].code, template);
   assert.equal(next.answers[0].code, '# 새 기본 코드');
+});
+
+test('review changes across questions include input-only edits and spare the final answers', () => {
+  const originalAnswers = create().answers;
+  const review = { originalAnswers, answers: originalAnswers.map(answer => ({ ...answer })) };
+  assert.deepEqual(changedAnswers(review), []);
+  review.answers[1].input = '';
+  review.answers[0].code = 'print(4)';
+  assert.deepEqual(changedAnswers(review).map(item => item.id), ids);
+  assert.equal(originalAnswers[0].code, template);
+  review.answers[0].code = template;
+  assert.deepEqual(changedAnswers(review).map(item => item.id), ['1001']);
 });

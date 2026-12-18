@@ -2,19 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { requestLearning } from '../../lib/learningClient.js';
-import LearningGoals from './LearningGoals';
+import LearningGoals, { goalLabel } from './LearningGoals';
 import styles from './LearningHub.module.css';
 
 export function GoalSummary({ goals: { settings, progress, error }, onOpen }) {
   if (!settings?.enabled || error) return null;
-  const { solvedCount, coverage, reviewCount } = progress;
   return (
     <button type="button" className={styles.goalSummary} onClick={onOpen}>
       <strong>이번 주 목표</strong>
-      <span>solved.ac {coverage === 'partial' && '일부 확인 · '}
-        {solvedCount ?? '미확인'} / {settings.weeklyTarget}문제</span>
-      <span>에디터 복습 {reviewCount}건 완료</span>
-      <span>목표 보기 →</span>
+      <span>{goalLabel(settings, progress)}</span>
+      <span aria-hidden="true">→</span>
     </button>
   );
 }

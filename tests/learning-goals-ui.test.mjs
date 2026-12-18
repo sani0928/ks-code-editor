@@ -70,7 +70,7 @@ test('partial coverage gives a verified lower bound while unknown coverage keeps
   assert.match(partial('body').text(), /조회된 기록만 반영했어요/);
   assert.doesNotMatch(partial('body').text(), /문제 남았어요/);
   assert.equal(partial('meter').attr('value'), '1');
-  assert.match(widget(goalProgress.partial)('button').text(), /확인된 1 \/ 3문제/);
+  assert.match(widget(goalProgress.partial)('button').text(), /일부 확인 1 \/ 3문제/);
   for (const progress of [goalProgress.partialUnknown, goalProgress.unavailable]) {
     const $ = render(progress);
     assert.match($('body').text(), /미확인\/ 목표 3문제/);
@@ -85,7 +85,7 @@ test('achieved counts remain visible above target while the meter caps at the ta
   assert.match($('body').text(), /목표 달성.*5\/ 목표 3문제/s);
   assert.equal($('meter').attr('value'), '3');
   assert.equal($('meter').attr('max'), '3');
-  assert.match(widget(goalProgress.reached)('button').text(), /5 \/ 3문제목표 달성/);
+  assert.match(widget(goalProgress.reached)('button').text(), /5 \/ 3문제/);
 });
 
 test('widget and in-app notices have independent opt-ins and settings stay available', () => {

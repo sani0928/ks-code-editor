@@ -42,7 +42,9 @@ function Task({ task, reviews, onRetry, onOpenProblem }) {
       <button type="button" className={styles.task}
         onClick={() => retry ? onRetry(note, attempt) : onOpenProblem(task.problemId)}>
         <span className={review ? styles.review : styles.level}>{review ? '복습' : task.tier}</span>
-        <span><b>{task.problemId}번</b> {review ? note?.title || task.topic : task.title}</span>
+        <span><b>{task.problemId}번</b> {review ? note?.title || task.topic : task.title}
+          <span className={styles.destination}>{retry ? '최근 시도로 재도전' : '문제 열기'}</span>
+        </span>
         <span className={styles.duration}>{task.minutes}분 <FiChevronRight aria-hidden /></span>
       </button>
     </li>
@@ -64,6 +66,7 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
   const scheduled = preview || plan;
   const changed = plan && (minutes !== plan.minutes || goal !== plan.goal);
   const moved = plan && weeks.some((week, i) => week.start !== plan.weeks[i].start);
+  const scheduleOnly = moved && !changed;
   const settings = { goal, minutes, weeks, reviews, summary };
   const prepared = preparePlan(settings);
   const usesAi = prepared.request.slots.some(Boolean);
@@ -84,6 +87,8 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
   async function generate(event) {
     event.preventDefault();
     if (busy) return;
+    // Enter in the date field should keep the existing tasks and avoid an AI request.
+    if (scheduleOnly && event.nativeEvent.submitter?.value !== 'generate') return save({ ...plan, weeks });
     setError(null);
     setNotice('');
     setBusy('generate');
@@ -177,15 +182,15 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
             </label>
           </fieldset>
           <div className={styles.actions}>
-            <button type="submit" className={styles.primary} disabled={!!busy}>
+            {scheduleOnly && <button type="submit" className={styles.primary} disabled={!!busy}>일정만 저장</button>}
+            <button type="submit" value="generate" className={scheduleOnly ? undefined : styles.primary} disabled={!!busy}>
               {plan ? <FiRefreshCw aria-hidden /> : <FiArrowRight aria-hidden />}
-              {busy === 'generate' ? '계획 만드는 중…' : plan ? '남은 주차 다시 제안' : '계획 미리보기'}
+              {busy === 'generate' ? '계획 만드는 중…' : plan
+                ? (usesAi ? 'AI로 남은 주차 다시 제안' : '남은 복습 다시 배정') : '계획 미리보기'}
             </button>
-            {moved && !changed && <button type="button" disabled={!!busy} onClick={event => {
-              if (event.currentTarget.form.reportValidity()) save({ ...plan, weeks });
-            }}>일정만 저장</button>}
             {(changed || moved) && <button type="button" disabled={!!busy} onClick={reset}>변경 취소</button>}
           </div>
+          {scheduleOnly && <p className={styles.hint}>일정만 저장하면 기존 과제와 완료한 주차를 유지하고 AI를 사용하지 않아요.</p>}
           <p className={styles.hint}>새 문제 30분 · 복습 15분 기준 · {usesAi
             ? '생성 시 AI 추천 1회 사용' : '복습만 배정 · AI 사용 없음'}</p>
         </form>}
@@ -200,7 +205,7 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
             <button type="button" className={styles.primary} disabled={!!busy} onClick={() => save(preview)}>
               <FiCheck aria-hidden />{plan ? '변경 확정' : '계획 저장'}
             </button>
-            <button type="button" disabled={!!busy} onClick={reset}>{plan ? '기존 계획 유지' : '다시 설정'}</button>
+            <button type="button" disabled={!!busy} onClick={reset}>{plan ? '취소 · 기존 계획 유지' : '다시 설정'}</button>
           </div>
         </div>}
       </div>
