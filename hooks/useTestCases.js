@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { batchView, caseResult, runBatch } from '../lib/testBatch.js';
+import { matchExampleIndex } from '../lib/exampleComparison.js';
+import { batchView, recordSingle, caseResult, runBatch } from '../lib/testBatch.js';
 import { testOutcome } from '../lib/learning.js';
 import { addTestCase, customCase, problemCases, removeTestCase } from '../lib/testCases.js';
 
@@ -9,7 +10,8 @@ const empty = new Map();
 
 export function useTestCases(initialCases, problem, target, runner, unavailable, onComplete) {
   const { problemId } = target;
-  const { activeRun, start, stop, isCurrentTarget } = runner;
+  const key = problemId || 'standalone';
+  const { activeRun, start, isCurrentTarget } = runner;
   const [testCases, setTestCases] = useState(initialCases ?? {});
   const [results, setResults] = useState(() => new Map());
   const records = results.get(problemId) ?? empty;
@@ -23,16 +25,28 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
 
   function addCase(value) {
     const item = customCase(value);
-    if (!isCurrentTarget() || !problemId || !item || activeRun) return false;
-    setTestCases(previous => addTestCase(previous, problemId, item));
+    if (!isCurrentTarget() || !item || activeRun) return false;
+    setTestCases(previous => addTestCase(previous, key, item));
     return true;
   }
   function removeCase(id) {
-    if (activeRun || !testCases[problemId]?.some(item => item.id === id)) return;
-    setTestCases(previous => removeTestCase(previous, problemId, id));
+    if (activeRun || !testCases[key]?.some(item => item.id === id)) return;
+    setTestCases(previous => removeTestCase(previous, key, id));
     const next = new Map(records);
     next.delete(id);
     setRecords(next);
+  }
+
+  function runSingle(inputText, sample) {
+    // problemCases keeps the problem's examples first, in their original order.
+    const item = cases[matchExampleIndex(problem, inputText, sample)];
+    if (!item) return runner.runSingle(inputText, sample);
+    return runner.runSingle(inputText, sample, {
+      caseId: item.id,
+      onResult(output) {
+        setRecords(recordSingle(records, item, output));
+      },
+    });
   }
 
   function runTests(retry) {
@@ -65,12 +79,15 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
     };
   }
 
+  // A later batch or retry supersedes the single result for that ID.
+  const single = runner.execution;
+  const execution = single?.caseId && records.get(single.caseId)?.output !== single ? null : single;
   return {
-    testCases, cases, addCase, removeCase,
+    execution, runSingle, testCases, cases, addCase, removeCase,
     batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
     panel: {
       cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,
-      onRunAll: () => runTests(false), onRetryFailed: () => runTests(true), onStop: stop,
+      onRunAll: () => runTests(false), onRetryFailed: () => runTests(true), batchRunning: activeRun?.kind === 'batch',
     },
   };
 }

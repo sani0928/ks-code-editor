@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMockExam } from '../../hooks/useMockExam';
-import { remaining, written } from '../../lib/mockExam';
+import { changedAnswers, remaining, written } from '../../lib/mockExam';
 import ExamSetup, { languages } from './ExamSetup';
 import ExamWorkspace from './ExamWorkspace';
 import styles from './MockExam.module.css';
@@ -36,11 +36,12 @@ function ExamDialog({ children, close, wide }) {
   );
 }
 
-export default function MockExam({ scope, styleCss, initialProblem }) {
+export default function MockExam({ tools, scope, styleCss, initialProblem }) {
   const { entries, status, active, now, start, dispatch, retry } = useMockExam(scope);
   const [open, setOpen] = useState(Boolean(active));
   const [resultId, setResultId] = useState(active?.id);
   const [review, setReview] = useState(null);
+  const [copy, setCopy] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [problems, setProblems] = useState(new Map());
   const result = entries.find(item => item.id === resultId && item.ended !== null);
@@ -48,10 +49,40 @@ export default function MockExam({ scope, styleCss, initialProblem }) {
   const failed = status !== 'saved';
   const timer = active && remaining(active, now);
 
+  const changed = changedAnswers(review);
+  const dirty = changed.length > 0;
+
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  async function copyCode(answer) {
+    try {
+      await navigator.clipboard.writeText(answer.code);
+      setCopy({ answer, message: '수정 코드를 복사했어요.' });
+    } catch {
+      setCopy({ answer, message: '복사하지 못했어요. 답안에서 코드를 선택해 직접 복사해 주세요.' });
+    }
+  }
+
+  function leaveReview() {
+    if (dirty && !window.confirm(changed.map(answer => answer.id + '번').join(', ') +
+      ' 복습에서 수정한 코드나 입력이 사라집니다. 확정 답안은 그대로입니다. 나갈까요?')) return false;
+    setReview(null);
+    setCopy(null);
+    return true;
+  }
+
   function close() {
+    if (!leaveReview()) return;
     setOpen(false);
     setConfirm(false);
-    setReview(null);
   }
 
   function select(index) {
@@ -67,11 +98,12 @@ export default function MockExam({ scope, styleCss, initialProblem }) {
     }));
   }
 
-  return <>
-    <button type="button" className="workspace-learning" aria-haspopup="dialog"
+  const trigger = <button type="button" className="workspace-learning" aria-haspopup="dialog"
       onClick={() => { setResultId(active?.id); setOpen(true); }}>
       모의시험{active && ' · ' + timer}{failed && ' · 저장 확인'}
-    </button>
+    </button>;
+  return <>
+    {tools && !active && !failed ? createPortal(trigger, tools) : trigger}
     {open && <ExamDialog close={close} wide={Boolean(exam)}>
       <div className={styles.header}>
         <h2 id="exam-title">{active ? '모의시험' : review ? '답안 복습' : result ? '시험 결과' : '모의시험'}</h2>
@@ -79,9 +111,9 @@ export default function MockExam({ scope, styleCss, initialProblem }) {
           data-urgent={active.deadline - now <= 60000}>{timer}</strong>}
         <div className={styles.row}>
           {active && <button onClick={() => setConfirm(!confirm)} aria-expanded={confirm}>시험 종료</button>}
-          {!active && review && <button onClick={() => setReview(null)}>결과 보기</button>}
+          {!active && review && <button onClick={leaveReview}>결과 보기</button>}
           {!active && !review && result && <button onClick={() => setResultId(null)}>목록</button>}
-          <button onClick={close} aria-label={active ? '시험 창 닫기 · 시간은 계속 흐릅니다' : '닫기'}>닫기</button>
+          <button onClick={close}>{active ? '접기 · 시간 계속' : '닫기'}</button>
         </div>
       </div>
       {failed && <div className={styles.notice} role="alert">
@@ -98,13 +130,19 @@ export default function MockExam({ scope, styleCss, initialProblem }) {
           dispatch({ type: 'finish' });
         }}>종료 확정</button>
       </div>}
+      {!active && dirty && <div className={styles.notice}>
+        <span>복습 수정본 · {changed.map(answer => answer.id + '번').join(', ')}</span>
+        {changed.includes(review.answers[review.index]) &&
+          <button onClick={() => copyCode(review.answers[review.index])}>수정 코드 복사</button>}
+        {copy?.answer === review.answers[review.index] && <span role="status">{copy.message}</span>}
+      </div>}
       {exam ? <ExamWorkspace key={exam.id + (active ? '-live' : '-review')} exam={exam} scope={scope}
         styleCss={styleCss} select={select} edit={edit} problems={problems} />
         : result ? <section className={styles.result}>
           <h3 role="status">{result.ended === result.deadline ? '제한 시간 만료' : '시험 종료'} · {summary(result)}</h3>
           <p>{examDate(result)} 시작 · 제한 시간 {(result.deadline - result.started) / 60000}분</p>
           <p>빈 답안과 원본 템플릿은 미작성으로 표시합니다. 문제를 선택하면 복습할 수 있습니다.</p>
-          {result.answers.map((answer, index) => <button key={answer.id} onClick={() => setReview({ ...result, index })}>
+          {result.answers.map((answer, index) => <button key={answer.id} onClick={() => setReview({ ...result, originalAnswers: result.answers, index })}>
             <b>{answer.id} · {answer.title}</b>
             <span>{answer.flagged && '★ '}{written(result, answer) ? '작성' : '미작성'} · 복습 ›</span>
           </button>)}
@@ -129,7 +167,7 @@ export default function MockExam({ scope, styleCss, initialProblem }) {
           </div>}
       <footer className={styles.footer}>
         {active ? (failed ? '저장 대기' : '이 브라우저에 자동 저장 · 닫아도 시간은 계속 흐릅니다.')
-          : review ? '복습 중 변경한 내용은 결과로 돌아가거나 닫으면 사라집니다.' : null}
+          : review ? '복습 수정본은 확정 답안에 저장되지 않습니다.' : null}
         {' '}백준에 제출하거나 채점하지 않습니다.
       </footer>
     </ExamDialog>}

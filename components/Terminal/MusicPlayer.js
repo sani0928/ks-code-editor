@@ -279,7 +279,7 @@ export default function MusicPlayer({ isCompact = false }) {
 
       {/* 이전 곡 버튼 */}
       <button
-        onClick={handlePrevious}
+        aria-label="이전 곡" onClick={handlePrevious}
         style={{
           padding: isCompact ? '3px 4px' : '4px 6px',
           backgroundColor: 'transparent',
@@ -338,7 +338,7 @@ export default function MusicPlayer({ isCompact = false }) {
 
       {/* 다음 곡 버튼 */}
       <button
-        onClick={handleNextClick}
+        aria-label="다음 곡" onClick={handleNextClick}
         style={{
           padding: isCompact ? '3px 4px' : '4px 6px',
           backgroundColor: 'transparent',

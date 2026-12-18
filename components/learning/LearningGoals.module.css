@@ -347,16 +347,10 @@
   padding: .625rem .75rem;
 }
 
-.widgetText {
-  display: grid;
-  gap: .0625rem;
-  min-inline-size: 0;
-}
-
-.widgetText span { color: var(--goal-muted); }
-.widgetText .reached { color: var(--goal-accent-ink); }
+.widgetText { min-inline-size: 0; font-variant-numeric: tabular-nums; }
 
 @container (min-width: 44rem) {
+  .header .jump { display: none; }
   .layout { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
 }
 

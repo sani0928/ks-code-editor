@@ -19,7 +19,7 @@ const statusLabels = {
   unverified: '확인 필요',
 };
 
-function TestCaseForm({ id, onAdd, running }) {
+function TestCaseForm({ initial, id, onAdd, running }) {
   const [expectedUnknown, setExpectedUnknown] = useState(false);
 
   function submit(event) {
@@ -44,7 +44,7 @@ function TestCaseForm({ id, onAdd, running }) {
         <div className={styles.columns}>
           <label>
             입력
-            <textarea name="input" rows={3} spellCheck={false} />
+            <textarea defaultValue={initial} name="input" rows={3} spellCheck={false} />
           </label>
           <label>
             기대 출력
@@ -75,10 +75,11 @@ function CaseValue({ label, value, emptyLabel, missingLabel, fullWidth }) {
   );
 }
 
-export default function TestCasePanel({ cases, results, running, runUnavailableReason, onRunAll, onRetryFailed, onStop, onAdd, onRemove }) {
+export default function TestCasePanel({ cases, results, running, runUnavailableReason, onRunAll, onRetryFailed, input, filename, batchRunning, recordable, onRecord, onAdd, onRemove }) {
   const formId = useId();
   const addButton = useRef(null);
   const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState('');
   const resultsById = new Map(results.map(result => [result.id, result]));
   const sourceCounts = { example: 0, user: 0, ai: 0 };
   const rows = cases.map(testCase => {
@@ -91,13 +92,15 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
     return { testCase, result, status, comparable, label };
   });
   const comparableCount = rows.filter(row => row.comparable).length;
+  const judged = rows.filter(row => row.comparable && !row.result?.stale && ['passed', 'failed', 'error'].includes(row.status)).length;
   const passed = rows.filter(row => row.status === 'passed' && !row.result?.stale).length;
+  const remaining = rows.filter(row => row.result?.stale || ['pending', 'cancelled'].includes(row.status)).length;
   const hasStaleResults = rows.some(row => row.result?.stale);
   const canRetry = rows.some(row => row.status === 'failed' || row.status === 'error');
   const blocked = running || Boolean(runUnavailableReason);
 
   function addCase(testCase) {
-    onAdd(testCase);
+    if (onAdd(testCase) === false) return;
     setAdding(false);
     addButton.current?.focus();
   }
@@ -105,29 +108,31 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
   return (
     <section className={styles.panel} aria-label="테스트케이스">
       <div className={styles.header}>
-        <h3>테스트케이스</h3>
+        <h3>전체 테스트 · {filename}</h3>
         <div className={styles.summary} role="status">
-          <strong>{passed}/{comparableCount} 통과</strong>
+          <strong>{!results.length ? `미실행 · ${cases.length}개` : judged ? `${passed}/${judged} 통과` : '판정 없음'}</strong>
+          {remaining > 0 && remaining < cases.length && !batchRunning && <span>부분 실행 · 미실행 {remaining}개</span>}
+          <span>{Object.entries(sourceCounts).filter(([, n]) => n).map(([key, n]) => `${sourceLabels[key]} ${n}`).join(' · ')}</span>
           {comparableCount < cases.length && <span>기대 출력 확인 필요 {cases.length - comparableCount}개</span>}
-          {running && <span>실행 중</span>}
+          {batchRunning && <span>실행 중</span>}
         </div>
       </div>
       <div className={styles.actions}>
         <button type="button" className={styles.primary} disabled={blocked || !cases.length} title={runUnavailableReason || undefined} onClick={() => onRunAll()}>
-          전체 예제 실행
+          전체 테스트 실행 ({cases.length})
         </button>
         <button type="button" disabled={blocked || !canRetry} title={runUnavailableReason || undefined} onClick={() => onRetryFailed()}>
           실패만 다시 실행
         </button>
-        {running && <button type="button" onClick={() => onStop()}>중단</button>}
+        {!adding && <button type="button" disabled={running} onClick={() => { setDraft(input); setAdding(true); }}>현재 입력으로 추가</button>}
         <button type="button" ref={addButton} disabled={running} aria-expanded={adding}
-          aria-controls={adding ? formId : undefined} onClick={() => setAdding(!adding)}>
+          aria-controls={adding ? formId : undefined} onClick={() => { setDraft(''); setAdding(!adding); }}>
           {adding ? '추가 취소' : '사용자 테스트 추가'}
         </button>
       </div>
-      {adding && <TestCaseForm id={formId} onAdd={addCase} running={running} />}
+      {adding && <TestCaseForm initial={draft} id={formId} onAdd={addCase} running={running} />}
       {hasStaleResults && (
-        <p className={styles.note}>이전 코드 결과는 집계에서 제외됩니다. 최신 통과 수를 확인하려면 전체 예제를 다시 실행하세요.</p>
+        <p className={styles.note}>이전 코드 결과는 집계에서 제외됩니다. 최신 통과 수를 확인하려면 전체 테스트를 다시 실행하세요.</p>
       )}
       {rows.length ? (
         <ul className={styles.cases}>
@@ -159,6 +164,8 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
                   )}
                 </div>
               </details>
+              {!running && !result?.stale && (status === 'failed' || status === 'error') && recordable?.has(testCase.id) &&
+                <button type="button" aria-label={label + ' 오답 기록'} onClick={() => onRecord(testCase.id)}>오답 기록</button>}
             </li>
           ))}
         </ul>

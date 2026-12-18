@@ -121,7 +121,7 @@ export function MonitoringReport({ data }) {
       </section>
 
       <section className={styles.panel} aria-labelledby={`${headings}-ai`}>
-        <h3 id={`${headings}-ai`}>AI 요청</h3>
+        <h3 id={`${headings}-ai`}>서비스 AI 요청·오류율</h3>
         <p className={styles.note}>
           오류율은 오류 건수를 전체 요청으로 나눈 값입니다. 캐시된 입력은 입력 토큰에 포함됩니다.
           비용은 비캐시 입력(입력 − 캐시 입력)·캐시 입력·출력 토큰에 각각의 단가를 적용한 USD 추정치입니다.
@@ -190,7 +190,7 @@ export default function AdminMonitoring({ onAccessDenied }) {
   return (
     <section className={styles.monitoring} aria-labelledby={heading}>
       <header className={styles.header}>
-        <h2 id={heading}>서비스 모니터링</h2>
+        <h2 id={heading}>서비스 모니터링 · 최근 {query.days}일</h2>
         <div className={styles.controls}>
           <div role="group" aria-label="모니터링 집계 기간">
             {[1, 7, 30].map(days => (
@@ -198,7 +198,7 @@ export default function AdminMonitoring({ onAccessDenied }) {
                 onClick={() => { if (query.days !== days) setQuery({ days }); }}>{days}일</button>
             ))}
           </div>
-          <button type="button" onClick={() => setQuery({ days: query.days })}>새로고침</button>
+          <button type="button" onClick={() => setQuery({ days: query.days })}>서비스 지표 새로고침</button>
         </div>
       </header>
       {!current && <p className={styles.empty} role="status">모니터링 지표를 불러오는 중…</p>}

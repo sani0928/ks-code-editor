@@ -72,6 +72,7 @@ function RecommendationCards({ message, onLoadProblem, isLoadingProblem, onSearc
 export default function RecommendationViewer({ account, loginAvailable, dailyUsage, suggestion, connectionResult,
   onLoadProblem, isLoadingProblem, isVisible }) {
   const [draft, setDraft] = useState(suggestion?.text ?? '');
+  const [proposal, setProposal] = useState(null);
   const [appliedSuggestion, setAppliedSuggestion] = useState(suggestion);
   const [messages, setMessages] = useState([]);
   const [connection, setConnection] = useState('checking');
@@ -102,10 +103,24 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
 
   if (suggestion && suggestion !== appliedSuggestion) {
     setAppliedSuggestion(suggestion);
-    setDraft(suggestion.text);
+    if (draft && draft !== suggestion.text) setProposal({ text: suggestion.text });
+    else {
+      setDraft(suggestion.text);
+      setProposal(null);
+    }
+  }
+
+  function propose(text, search, change) {
+    if (search || (draft && draft !== text)) setProposal({ text, search, change });
+    else {
+      setDraft(text);
+      setProposal(null);
+      input.current?.focus();
+    }
   }
 
   function clearConversation() {
+    setProposal(null);
     setMessages([]);
     saveRecommendationMessages(memberId, []);
   }
@@ -269,8 +284,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
             <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
             {canRecommend && <div className="chat-prompt-examples">
               {examples.map(question => <button type="button" key={question} disabled={pending || connectionBusy || quotaExhausted} onClick={() => {
-                input.current?.focus();
-                void send(question);
+                propose(question);
               }}>{question}</button>)}
             </div>}
             {!account && <SolvedAcLogin available={loginAvailable} connectSolves />}
@@ -290,7 +304,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
             <div>{message.text}</div>
             {message.role === 'assistant' && <RecommendationCards message={message}
               onLoadProblem={onLoadProblem} isLoadingProblem={isLoadingProblem}
-              onSearch={index === messages.length - 1 || (pending && index === messages.length - 2) ? send : null}
+              onSearch={index === messages.length - 1 || (pending && index === messages.length - 2) ? propose : null}
               disabled={pending || quotaExhausted || connectionBusy} />}
           </article>)}
           {canRecommend && pending && typingAnswer && (
@@ -303,8 +317,19 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       </ChatbotTranscript>
       {canRecommend && <form className="chat-compose chat-resizable-compose" onSubmit={event => {
         event.preventDefault();
-        void send(draft);
+        if (!proposal) void send(draft);
       }}>
+        {proposal && <div className={styles.proposal} role="group" aria-label="추천 요청 확인">
+          <p>{proposal.search ? '이 조건으로 검색할까요?' : '작성 중인 질문을 바꿀까요?'}</p>
+          <p>{proposal.text}</p>
+          <button type="button" onClick={() => { setProposal(null); input.current?.focus(); }}>취소</button>
+          <button type="button" disabled={pending || connectionBusy || quotaExhausted} onClick={() => {
+            if (proposal.search) void send(proposal.text, proposal.search, proposal.change);
+            else setDraft(proposal.text);
+            setProposal(null);
+            input.current?.focus();
+          }}>{proposal.search ? '검색 보내기' : '질문 교체'}</button>
+        </div>}
         <ChatPromptResizer textareaRef={input} textareaId={questionId} />
         <div className="chat-compose-options">
           <div className="chat-compose-checks">
@@ -321,7 +346,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
               setFeedback(current => current?.status ? null : current);
             }}
             onKeyDown={handleChatInputKeyDown} />
-          <button type="submit" disabled={!draft.trim() || pending || connectionBusy || quotaExhausted}>보내기</button>
+          <button type="submit" disabled={Boolean(proposal) || !draft.trim() || pending || connectionBusy || quotaExhausted}>보내기</button>
         </div>
       </form>}
     </section>

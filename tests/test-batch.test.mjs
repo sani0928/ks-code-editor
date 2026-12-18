@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { batchView, judgeCase, runBatch } from '../lib/testBatch.js';
+import { evaluationInput } from '../lib/codeEvaluation.js';
+import { selectChatExecution } from '../lib/chatHints.js';
+import { compareExample, matchExampleIndex } from '../lib/exampleComparison.js';
+import { batchView, judgeCase, recordSingle, runBatch } from '../lib/testBatch.js';
 import { addTestCase, customCase, problemCases, removeTestCase } from '../lib/testCases.js';
 import { captureWorkspace, normalizeWorkspace, parseWorkspaceBackup, switchSolution } from '../lib/workspaceSnapshot.js';
 import { describeChanges, readGuest, saveGuest } from '../lib/workspaceRecovery.js';
@@ -34,6 +37,46 @@ test('zero and missing outputs, duplicate sample inputs, and user then AI order'
   assert.deepEqual(view.failed, [cases[2]]);
   assert.equal(view.execution.run.inputText, '');
   assert.equal(view.execution.run.code, target.code);
+});
+
+test('single results replace only their selected ID and contribute once to retry, evaluation and chat', async () => {
+  const cases = problemCases(problem, {});
+  const item = cases[matchExampleIndex(problem, '1 2', 2)];
+  assert.equal(item.id, 'example:1000:3');
+  assert.equal(matchExampleIndex(problem, '1 2', null), -1);
+  assert.equal(matchExampleIndex(problem, '1 2', 0), -1);
+  assert.equal(matchExampleIndex(problem, '\r\n'), 0);
+  assert.equal(compareExample({ ...problem, sampleOutputs: ['', '3'] }, '1 2', '3'), null);
+  const output = (status, stdout) => ({
+    caseId: item.id, status, stdout, run: { ...target, status, inputText: item.input, sample: 2 },
+  });
+  const pass = output('success', '4');
+  const first = recordSingle(new Map(), item, pass);
+  assert.equal(batchView(cases, first, target).results[0].status, 'passed');
+  assert.equal(recordSingle(first, item, output('cancelled')), first);
+  assert.equal(recordSingle(first, cases[1], pass), first);
+  const mismatch = recordSingle(first, item, output('success', '3'));
+  assert.deepEqual(batchView(cases, mismatch, target).failed, [item]);
+  const error = output('runtime_error', '');
+  const failed = recordSingle(mismatch, item, error);
+  const view = batchView(cases, failed, target);
+  assert.equal(view.results.length, 1);
+  assert.equal(view.results[0].status, 'error');
+  assert.deepEqual(view.failed, [item]);
+  const request = evaluationInput(error.run, problem, error, view.batchResults, cases.length);
+  assert.deepEqual(request.batch.map(row => row.id), [item.id]);
+  assert.equal(request.missingRuns, 2);
+  const chat = selectChatExecution(target, error, view.execution, view.batchResults);
+  assert.equal(chat.expected, '4');
+  assert.deepEqual(chat.tests, []);
+  assert.equal(batchView(cases, failed, { ...target, revision: 2 }).batchResults.length, 0);
+  assert.deepEqual(batchView(cases, failed, { ...target, problemId: '1001' }).results, []);
+  const retried = await run(view.failed, () => success('4'));
+  assert.deepEqual(batchView(cases, new Map([...failed, ...retried]), target).failed, []);
+  const all = await run(cases, () => success('3'));
+  const replaced = batchView(cases, recordSingle(all, item, pass), target);
+  assert.deepEqual(replaced.results.map(row => row.status), ['failed', 'passed', 'passed']);
+  assert.equal(selectChatExecution(target, null, replaced.execution, replaced.batchResults).tests.length, 2);
 });
 
 test('only one terminal newline is optional, and the first differing line is one-based', () => {

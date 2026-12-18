@@ -54,7 +54,7 @@ export default function EditorGroup({
   profileInfo,
   chatAvailable,
   groupVisible = true,
-  mobileSideFile,
+  singleMobileTab, mobileSideFile,
   onMobileCursorChange,
   codeLanguage,
   currentCode,
@@ -201,7 +201,7 @@ export default function EditorGroup({
         style={{
           height: '35px',
           backgroundColor: 'var(--color-bg-tab)',
-          display: 'flex',
+          display: singleMobileTab ? 'none' : 'flex',
           alignItems: 'flex-end',
           overflowX: 'auto',
           overflowY: 'hidden',
@@ -322,7 +322,8 @@ export default function EditorGroup({
             };
 
             const tabId = editorTabId(group.id, filename);
-            const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': tabId,
+            const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': singleMobileTab ? undefined : tabId,
+              'aria-label': singleMobileTab ? filename : undefined,
               'data-mobile-code': sideCode || undefined, style: containerStyle };
             if (filename === adminTabId) {
               return account?.isAdmin === true ? (

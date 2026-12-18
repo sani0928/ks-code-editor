@@ -135,7 +135,7 @@ function RunEvidence({ view: { input, rows }, onRecord }) {
       </summary>
       <TestOutput row={row} />
       {onRecord && <div className="evaluation-actions">
-        <button type="button" onClick={() => onRecord(row)}>테스트 {index + 1}과 평가를 오답노트에 기록</button>
+        <button type="button" onClick={() => onRecord(row)}>테스트 {index + 1} 오답 기록 · 평가 포함</button>
       </div>}
     </details>)}
   </>;
@@ -222,7 +222,7 @@ function scoreBand(score) {
   return 'low';
 }
 
-export function EvaluationDialog({ view, close, retry, onAdd, onRun, onRecordMistake }) {
+export function EvaluationDialog({ view, close, retry, onStopCounterexample, onAdd, onRun, onRecordMistake }) {
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -245,6 +245,7 @@ export function EvaluationDialog({ view, close, retry, onAdd, onRun, onRecordMis
           <h2 id="code-evaluation-title">옜다평가</h2>
           <p>문제 {problem.problemId}번 · {title} / {filename}</p>
         </div>
+        {onStopCounterexample && <button type="button" onClick={onStopCounterexample}>반례 중지</button>}
         <button type="button" aria-label="닫기" onClick={() => dialog.current.close()}><PiXBold aria-hidden="true" /></button>
       </header>
       <div className="code-evaluation-content">
@@ -294,7 +295,7 @@ export default function CodeEvaluation(props) {
 }
 
 function EvaluationControl({ accountId, problem, execution, unavailableReason, dailyUsage, batchResults = [], caseCount,
-  onAddCounterexample, onRunCounterexample, onRecordMistake }) {
+  onAddCounterexample, onRunCounterexample, onStopCounterexample, onRecordMistake }) {
   const [view, setView] = useState(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -366,7 +367,7 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
     {open && view && (!view.input || view.input.code === execution?.run?.code) && createPortal(
       <EvaluationDialog view={view} close={() => setOpen(false)}
         onRecordMistake={onRecordMistake}
-        onAdd={unavailable ? undefined : onAddCounterexample} onRun={unavailable ? undefined : onRunCounterexample}
+        onStopCounterexample={onStopCounterexample} onAdd={unavailable ? undefined : onAddCounterexample} onRun={unavailable ? undefined : onRunCounterexample}
         retry={view.error && !view.quota && !pending && !unavailable ? evaluate : undefined} />, document.body)}
   </>;
 }

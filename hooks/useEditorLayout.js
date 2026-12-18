@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { codeLayout } from "../lib/workspaceInput.js";
 import { uniqueEditorTabs } from "../lib/editorTabs.js";
 import { loadActiveGroupId, loadCurrentFile, loadEditorGroups, loadOpenTabs } from "../lib/storage.js";
 import { firstWorkspaceFile } from "../lib/workspaceSnapshot.js";
@@ -16,9 +17,9 @@ function initialLayout(groups, preferred, fallback, tabs) {
 }
 
 export function useEditorLayout(initial, guest, files, isInitialized) {
-  const [layout, setEditorLayout] = useState(() => initialLayout(
+  const [layout, setEditorLayout] = useState(() => codeLayout(initialLayout(
     initial?.groups, initial?.activeGroupId, initial?.currentFile ?? "파이쑝.py", initial?.openTabs,
-  ));
+  ), initial?.lastCodeFile));
   const restored = useRef(false);
   useEffect(() => {
     if (!isInitialized || restored.current || initial) return;
@@ -26,8 +27,8 @@ export function useEditorLayout(initial, guest, files, isInitialized) {
     const fallback = firstWorkspaceFile(files);
     const current = guest && loadCurrentFile();
     // 구 버전은 그룹 없이 현재 파일과 열린 탭만 저장했습니다.
-    setEditorLayout(initialLayout(guest && loadEditorGroups(), guest && loadActiveGroupId(),
-      current && Object.hasOwn(files, current) ? current : fallback, guest && loadOpenTabs()));
+    setEditorLayout(codeLayout(initialLayout(guest && loadEditorGroups(), guest && loadActiveGroupId(),
+      current && Object.hasOwn(files, current) ? current : fallback, guest && loadOpenTabs())));
   }, [files, guest, initial, isInitialized]);
 
   const isResizingRef = useRef(false);

@@ -51,7 +51,7 @@ export default function WorkspaceFileImport({ memberId, onRestore, onDownloadCur
           <button type="button" disabled={busy} onClick={() => { setBackup(null); setError(''); }}>취소</button>
         </>
       ) : (
-        <button type="button" disabled={busy} onClick={() => input.current?.click()}>작업 JSON 불러오기</button>
+        <button type="button" disabled={busy} onClick={() => input.current?.click()}>백업 파일 열기</button>
       )}
       {error && <p role="alert">{error}</p>}
     </div>

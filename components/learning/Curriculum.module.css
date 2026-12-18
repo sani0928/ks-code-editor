@@ -122,3 +122,5 @@
   .root button { min-height: 2.75rem; }
   .actions, .actions button, .root .finish { width: 100%; }
 }
+
+.destination { display: block; color: var(--blue); font-size: .8125rem; margin-top: .2rem; }

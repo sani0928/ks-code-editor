@@ -50,10 +50,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .25rem 1rem;
+  gap: .25rem .5rem;
   width: 100%;
   margin-bottom: .9rem;
-  padding: .8rem 1rem;
+  padding: .5rem .65rem;
   color: inherit;
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   border: 1px solid var(--line);
