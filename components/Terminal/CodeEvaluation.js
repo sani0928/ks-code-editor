@@ -12,6 +12,7 @@ import {
 } from '../../lib/codeEvaluation';
 import { loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
 import { exampleOutputsMatch, firstDiffLine } from '../../lib/exampleComparison';
+import { directEvidence, reviewAttempt } from '../../lib/reviewNotebook';
 
 const statusLabels = {
   passed: '통과', failed: '불일치', error: '실행 오류', unverified: '기대 출력 확인 필요',
@@ -107,7 +108,7 @@ function Counterexample({ view, onAdd, onRun }) {
   </section>;
 }
 
-function RunEvidence({ view: { input, rows } }) {
+function RunEvidence({ view: { input, rows }, onRecord }) {
   const [failuresOnly, setFailuresOnly] = useState(false);
   const { example, extra, unverified } = evaluationTotals(rows);
   const failures = rows.filter(row => failureStatuses.has(row.status)).length;
@@ -133,6 +134,9 @@ function RunEvidence({ view: { input, rows } }) {
         <TestStatus status={row.status} />
       </summary>
       <TestOutput row={row} />
+      {onRecord && <div className="evaluation-actions">
+        <button type="button" onClick={() => onRecord(row)}>테스트 {index + 1}과 평가를 오답노트에 기록</button>
+      </div>}
     </details>)}
   </>;
 }
@@ -170,11 +174,11 @@ function Deductions({ view: { input, rows, result } }) {
   });
 }
 
-function EvaluationDetails({ view, onAdd, onRun }) {
+function EvaluationDetails({ view, onAdd, onRun, onRecord }) {
   const [selected, setSelected] = useState(0);
   const details = useRef(null);
   const tabs = [
-    ['실행 근거', <RunEvidence key="runs" view={view} />],
+    ['실행 근거', <RunEvidence key="runs" view={view} onRecord={onRecord} />],
     ['AI 분석', <Analysis key="analysis" view={view} />],
   ];
   if (view.result.deductions.length) tabs.push(['감점 근거', <Deductions key="deductions" view={view} />]);
@@ -218,7 +222,7 @@ function scoreBand(score) {
   return 'low';
 }
 
-export function EvaluationDialog({ view, close, retry, onAdd, onRun }) {
+export function EvaluationDialog({ view, close, retry, onAdd, onRun, onRecordMistake }) {
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -226,6 +230,13 @@ export function EvaluationDialog({ view, close, retry, onAdd, onRun }) {
   }, []);
 
   const { filename, problem, result, fromCache, error } = view;
+  function record(row) {
+    const evidence = view.input.execution.status === 'batch' ? row : directEvidence(problem, view.execution);
+    if (!evidence) return;
+    const attempt = reviewAttempt(problem, view.execution.run, evidence, result);
+    dialog.current.close();
+    onRecordMistake(attempt);
+  }
   const title = problem.title.replace(/\b([A-Za-z])\s*\+\s*(?=[A-Za-z]\b)/g, '$1 + ');
   return (
     <dialog ref={dialog} className="code-evaluation-dialog" aria-labelledby="code-evaluation-title" onClose={close}>
@@ -262,7 +273,10 @@ export function EvaluationDialog({ view, close, retry, onAdd, onRun }) {
             <summary><PiCaretRightBold aria-hidden="true" />평가에 빠진 자료와 영향 ({result.missing.length})</summary>
             {result.missing.map(key => <p key={key}>{missingImpact[key]}</p>)}
           </details>}
-          <EvaluationDetails view={view} onAdd={onAdd} onRun={onRun} />
+          {onRecordMistake && view.rows.length > 0 && <p className="evaluation-note">
+            실행 근거에서 테스트를 펼치면 평가와 함께 오답노트에 기록할 수 있어요.
+          </p>}
+          <EvaluationDetails view={view} onAdd={onAdd} onRun={onRun} onRecord={onRecordMistake && record} />
         </> : error ? <>
           <p role="alert">{error}</p>
           {retry && <button type="button" onClick={retry}>다시 시도</button>}
@@ -280,7 +294,7 @@ export default function CodeEvaluation(props) {
 }
 
 function EvaluationControl({ accountId, problem, execution, unavailableReason, dailyUsage, batchResults = [], caseCount,
-  onAddCounterexample, onRunCounterexample }) {
+  onAddCounterexample, onRunCounterexample, onRecordMistake }) {
   const [view, setView] = useState(null);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -303,7 +317,7 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
       const input = evaluationInput(run, problem, execution, batchResults, caseCount);
       const key = await evaluationKey(input, run, execution).catch(() => null);
       if (controller.signal.aborted) return;
-      const snapshot = { ...context, input, rows: evidenceRows(input), caseId: 'ai:' + (key || Date.now()) };
+      const snapshot = { ...context, execution, input, rows: evidenceRows(input), caseId: 'ai:' + (key || Date.now()) };
       const cached = key && loadCodeEvaluation(accountId, key);
       if (cached) {
         setView({ ...snapshot, result: cached, fromCache: true });
@@ -351,6 +365,7 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
     {/* The terminal is hidden when a narrow viewport switches to the code view. */}
     {open && view && (!view.input || view.input.code === execution?.run?.code) && createPortal(
       <EvaluationDialog view={view} close={() => setOpen(false)}
+        onRecordMistake={onRecordMistake}
         onAdd={unavailable ? undefined : onAddCounterexample} onRun={unavailable ? undefined : onRunCounterexample}
         retry={view.error && !view.quota && !pending && !unavailable ? evaluate : undefined} />, document.body)}
   </>;
