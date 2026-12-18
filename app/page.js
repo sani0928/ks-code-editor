@@ -21,6 +21,7 @@ import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
 import { readGuest, resumeWorkspace } from "../lib/workspaceRecovery";
 import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
+import { notifySessionChange, watchSession } from "../lib/sessionActivity";
 import { useDailyUsage } from "../hooks/useDailyUsage";
 import { isCodeFile, getProblemPreviewFilename } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
@@ -92,7 +93,9 @@ export default function Home() {
         const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
         const response = await fetch("/api/auth/session", { signal: signal() });
         if (!response.ok) throw new Error("로그인 상태를 확인하지 못했습니다.");
-        const { user, loginAvailable } = await response.json();
+        const { user, loginAvailable, serverNow } = await response.json();
+        const serverOffset = (Date.parse(serverNow) || Date.now()) - Date.now();
+        if (user && !controller.signal.aborted && (authResult === "success" || recommendationConnection)) notifySessionChange();
         let workspace;
         if (user) {
           try {
@@ -116,7 +119,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
-        setBoot({ account: user, loginAvailable, workspace, recommendationConnection, trackVisit: user?.isAdmin !== true });
+        setBoot({ account: user, serverOffset, loginAvailable, workspace, recommendationConnection, trackVisit: user?.isAdmin !== true });
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(error.message || "작업공간을 불러오지 못했습니다.");
       } finally {
@@ -139,36 +142,16 @@ export default function Home() {
   }, [loadError, boot]);
 
   const account = boot?.account;
+  const accountId = account?.id;
+  const expiresAt = account?.expiresAt;
+  const serverOffset = boot?.serverOffset;
   useEffect(() => {
-    if (!account) return;
-    const expiration = window.setTimeout(() => {
+    if (!accountId) return;
+    return watchSession({ id: accountId, expiresAt }, serverOffset, () => {
       setAccount(null);
-      setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
-    }, Math.max(0, Date.parse(account.expiresAt) - Date.now()));
-    const controller = new AbortController();
-    async function verifySession() {
-      if (document.hidden) return;
-      try {
-        const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
-        if (!response.ok) return;
-        const { user } = await response.json();
-        if (!controller.signal.aborted && user?.id !== account.id) {
-          setAccount(null);
-          setLoginError("로그인 정보가 변경되었습니다. 다시 로그인해 주세요.");
-        }
-      } catch { /* Offline edits remain private to the last verified account. */ }
-    }
-    document.addEventListener("visibilitychange", verifySession);
-    window.addEventListener("pageshow", verifySession);
-    window.addEventListener("online", verifySession);
-    return () => {
-      controller.abort();
-      document.removeEventListener("visibilitychange", verifySession);
-      window.removeEventListener("pageshow", verifySession);
-      window.removeEventListener("online", verifySession);
-      window.clearTimeout(expiration);
-    };
-  }, [account, setAccount]);
+      setLoginError("로그인 세션이 만료되었거나 계정이 변경되었습니다. 다시 로그인해 주세요.");
+    });
+  }, [accountId, expiresAt, serverOffset, setAccount]);
 
   function importBrowserWorkspace() {
     const guest = guestWorkspace();
@@ -434,9 +417,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setIsLoggingOut(true);
     setLoginError("");
     try {
-      const response = await fetch("/api/auth/session", { method: "DELETE", signal: AbortSignal.timeout(12000) });
+      const response = await fetch("/api/auth/session", {
+        method: "DELETE", headers: { "X-Member-Id": account.id }, signal: AbortSignal.timeout(12000),
+      });
       if (!response.ok) throw new Error();
       setAccount(null);
+      notifySessionChange();
     } catch {
       setLoginError("로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {

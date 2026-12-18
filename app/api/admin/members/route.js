@@ -6,6 +6,7 @@ import { usageDate } from '../../../../lib/usage.js';
 const pageSize = 25;
 const periods = { today: 1, week: 7, month: 30, all: null };
 const sortColumns = {
+  lastSeen: 'seen_date',
   lastLogin: 'last_login_at', joined: 'created_at', requests: 'request_total', tokens: 'token_total',
   execution: 'execution_total', remote: 'remote_total', limit: 'daily_limit', tier: 'tier', handle: 'lower(handle)',
 };
@@ -49,7 +50,8 @@ export async function GET(request) {
       || !['all', 'admin', 'member'].includes(role) || !['all', 'active', 'idle'].includes(activity)) {
       return reply({ error: '기간, 정렬 또는 회원 필터를 확인해 주세요.' }, 400);
     }
-    const orderBy = `${sortColumns[sort]} ${direction} NULLS LAST, solved_ac_id DESC`;
+    const secondary = sort === 'lastSeen' ? `last_seen_at ${direction} NULLS LAST, ` : '';
+    const orderBy = `${sortColumns[sort]} ${direction} NULLS LAST, ${secondary}solved_ac_id DESC`;
     const { rows: [dashboard] } = await getDb().query(`
       WITH bounds AS (
         SELECT ${usageDate} AS end_date, ${usageDate} - ($1::integer - 1) AS start_date
@@ -77,6 +79,8 @@ export async function GET(request) {
         FROM usage_by_member
       ), members_with_usage AS (
         SELECT m.solved_ac_id, handle, tier, created_at, last_login_at, daily_limit, is_admin,
+          last_seen_at, COALESCE((last_seen_at AT TIME ZONE 'Asia/Seoul')::date,
+            (SELECT max(visit_date) FROM monitoring_visits v WHERE v.solved_ac_id = m.solved_ac_id)) AS seen_date,
           COALESCE(u.chatbot, 0) + COALESCE(u.recommendation, 0) + COALESCE(u.evaluation, 0) AS request_total,
           COALESCE(u.remote, 0) AS remote_total, COALESCE(u.execution, 0) AS execution_total, COALESCE(t.total, 0) AS token_total,
           jsonb_build_object('chatbot', COALESCE(u.chatbot, 0)::text,
@@ -91,12 +95,13 @@ export async function GET(request) {
       ), selected AS (
         SELECT * FROM matches ORDER BY ${orderBy} LIMIT $5 OFFSET $6
       )
-      SELECT end_date::text AS "endDate", start_date::text AS "startDate",
+      SELECT now() AS "asOf", end_date::text AS "endDate", start_date::text AS "startDate",
         (SELECT COUNT(*)::int FROM members) AS "memberCount",
         (SELECT COUNT(*)::int FROM matches) AS matches,
         (SELECT COALESCE(jsonb_agg(jsonb_build_object(
           'id', solved_ac_id::text, 'handle', handle, 'tier', tier, 'isAdmin', is_admin,
           'createdAt', created_at, 'lastLoginAt', last_login_at, 'dailyLimit', daily_limit,
+          'lastSeenAt', last_seen_at, 'lastSeenDate', seen_date,
           'aiRequests', ai_requests, 'aiTokens', ai_tokens,
           'requestTotal', request_total::text, 'tokenTotal', token_total::text,
           'remoteTotal', remote_total::text, 'executionTotal', execution_total::text

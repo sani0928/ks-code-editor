@@ -121,7 +121,7 @@ test('recommendation login requests both permissions and keeps the session when 
       { headers: { cookie: flowCookie } },
     ));
     assert.equal(signedIn, true);
-    assert.match(callback.headers.getSetCookie()[1], /^__Host-ksc-session=/);
+    assert.match(callback.headers.getSetCookie()[1], /^__Host-ksc-session-\d{13}-[a-f0-9]{16}=/);
     return new URL(callback.headers.get('location')).searchParams.get('recommendation');
   }
 
