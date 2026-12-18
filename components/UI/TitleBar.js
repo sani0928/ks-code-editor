@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import UpdateHistory from './UpdateHistory';
 import SolvedAcLogin from './SolvedAcLogin';
 import AiDailyUsage from './AiDailyUsage';
 import MockExam from '../Exam/MockExam';
@@ -12,6 +13,8 @@ export default function TitleBar({
   tools, setTools, mobile, onCopyCode, codeAvailable, onOpenLearning, learningPending, styleCss,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showUpdates, setShowUpdates] = useState(false);
+  const moreButton = useRef(null);
 
   useEffect(() => {
     function update() { setIsFullscreen(Boolean(document.fullscreenElement)); }
@@ -61,7 +64,7 @@ export default function TitleBar({
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
           target="_blank" rel="noopener noreferrer">백준 제출</a>}
       </div>
-      <button type="button" popoverTarget="workspace-more">더보기</button>
+      <button type="button" ref={moreButton} popoverTarget="workspace-more">더보기</button>
       <div id="workspace-more" popover="auto" className="workspace-more" ref={setTools}
         onClick={event => {
           if (event.target.closest('button')) event.currentTarget.hidePopover();
@@ -70,10 +73,15 @@ export default function TitleBar({
           <button type="button" onClick={onOpenLearning}>내 학습{learningPending && ' · 저장 대기'}</button>
           <AiDailyUsage dailyUsage={dailyUsage} />
         </>}
+        <button type="button" aria-haspopup="dialog" onClick={() => setShowUpdates(true)}>업데이트 내역</button>
         {account && <button type="button" onClick={onLogout} disabled={isLoggingOut}>
           {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
         </button>}
       </div>
+      {showUpdates && <UpdateHistory onClose={() => {
+        setShowUpdates(false);
+        moreButton.current?.focus({ preventScroll: true });
+      }} />}
     </header>
   );
 }
