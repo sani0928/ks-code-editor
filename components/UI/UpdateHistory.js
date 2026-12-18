@@ -6,16 +6,7 @@ import Image from 'next/image';
 import { PiMagnifyingGlassPlus, PiNewspaper, PiX } from 'react-icons/pi';
 import styles from './UpdateHistory.module.css';
 
-// Only format the inline syntax used in release notes. All other text stays escaped.
-function inline(text) {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https:\/\/[^\s)]+\))/g).map((part, index) => {
-    if (index % 2 === 0) return part;
-    if (part.startsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>;
-    const end = part.indexOf('](');
-    return <a key={index} href={part.slice(end + 2, -1)} target="_blank" rel="noopener noreferrer">{part.slice(1, end)}</a>;
-  });
-}
+import { inline } from './updateInline';
 
 function Article({ article, onZoom }) {
   return (
@@ -118,6 +109,7 @@ export default function UpdateHistory({ onClose }) {
         <button type="button" aria-label="업데이트 내역 닫기" onClick={() => dialog.current.close()}><PiX /></button>
       </div>
       {article ? <div className={styles.scroll} tabIndex={0}>
+        <a className={styles.permalink} href={'/updates/' + article.version} target="_blank" rel="noopener noreferrer">업데이트 글 새 탭에서 읽기 ↗</a>
         <Article article={article} onZoom={setZoom} />
       </div> : failed ? <div className={styles.status} role="alert">
         업데이트 내역을 불러오지 못했습니다.

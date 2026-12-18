@@ -1,0 +1,108 @@
+html:has(.site), body:has(.site) {
+  height: auto;
+  overflow: visible;
+  background: var(--color-bg-main, #1e1e1e);
+  color-scheme: dark;
+}
+.site {
+  --accent: #5edcca;
+  --ink: #f1f1f2;
+  --copy: var(--color-text-primary, #ccc);
+  --muted: #aaaeb3;
+  --line: var(--color-border-default, #3e3e42);
+  --panel: var(--color-bg-sidebar, #252526);
+  --surface: #2d2d30;
+  --mono: Consolas, 'Courier New', monospace;
+  color: var(--ink);
+  max-width: 1220px;
+  margin: auto;
+  padding-inline: clamp(20px, 5vw, 60px);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  letter-spacing: -.02em;
+}
+.site a { color: var(--accent); text-underline-offset: .26em; }
+.site a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.site a:hover { text-decoration: underline; }
+.skip { position: absolute; top: -10rem; background: var(--panel); padding: .6rem; z-index: 3; }
+.skip:focus { top: 1rem; }
+.header, .header nav, .brand, .footer div { display: flex; align-items: center; }
+.header { min-height: 72px; gap: 32px; border-bottom: 1px solid var(--line); }
+.header nav, .footer div { gap: 26px; font-size: .94rem; font-weight: 500; }
+.header a, .footer a { color: var(--copy); text-decoration: none; }
+.header a:hover, .footer a:hover { color: var(--accent); text-decoration: none; }
+.header .brand { color: var(--ink); font-size: 1.16rem; letter-spacing: -.03em; gap: 10px; font-weight: 700; margin-right: auto; }
+.header .enter, .site .action { display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-weight: 650; text-decoration: none; }
+.header .enter { color: var(--accent); border: 1px solid #42736c; background: #223330; padding: 8px 15px; font-size: .92rem; }
+.site .action { background: var(--accent); color: #202024; gap: 22px; padding: 12px 22px; margin: 26px 0 12px; }
+.action span { font-size: 1.28rem; line-height: 1; }
+.header .enter:hover, .site .action:hover { background: #86ebdd; color: #202024; }
+.hero, .walk { display: grid; align-items: center; gap: 6%; grid-template-columns: 40% 54%; padding-block: clamp(48px, 6vw, 86px); }
+.site h1, .site h2, .site h3 { letter-spacing: -.045em; line-height: 1.35; text-wrap: balance; }
+.site h1 { font-size: clamp(2.1rem, 3.7vw, 3.25rem); line-height: 1.2; }
+.site h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); }
+.site h3 { font-size: 1.21rem; }
+.site .label { display: flex; align-items: center; gap: 10px; color: var(--accent); margin-bottom: 18px; font-weight: 750; font-size: .95rem; }
+.label::before { content: '//'; font: bold 1.05rem var(--mono); }
+.site .lead { color: var(--copy); margin-top: 22px; font-size: 1.13rem; }
+.condition, .disclosure, .capture figcaption { color: var(--muted); font-size: .9rem; }
+.capture a {
+  display: grid;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid #4b4b50;
+  border-radius: 8px;
+  text-decoration: none;
+  box-shadow: 0 12px 28px #0003;
+}
+.capture a:hover { border-color: var(--accent); text-decoration: none; }
+.capture img { display: block; width: 100%; height: auto; max-height: 510px; object-fit: contain; background: #181818; }
+.capture span { padding: 8px 14px; border-top: 1px solid var(--line); text-align: right; font-size: .85rem; font-weight: 600; }
+.capture figcaption { margin-top: 16px; color: var(--copy); font-weight: 600; }
+.disclosure, .capture figcaption { text-align: center; }
+.article { max-width: 740px; padding: clamp(36px, 6vw, 80px) 0; margin: auto; color: var(--copy); font-size: 1.08rem; line-height: 1.88; }
+.article :is(h1,h2,strong) { color: var(--ink); }
+.article h2 { margin: 52px 0 18px; }
+.article p, .article li { margin-block: 16px; }
+.article ul { padding-left: 22px; }
+.article aside { margin: 28px 0; padding: 20px; background: var(--panel); border-left: 4px solid var(--accent); }
+.article code { font: .94em/1.7 var(--mono); color: var(--accent); }
+.article pre { background: #181818; border: 1px solid var(--line); padding: 20px; border-radius: 6px; margin-block: 20px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.article .capture { margin: 32px 0; }
+.article .capture img { max-height: 820px; }
+.walk, .footer { border-top: 1px solid var(--line); }
+.walk { grid-template-columns: 56% 37%; align-items: start; gap: 7%; }
+.walk ol { counter-reset: step; list-style: none; }
+.walk li { margin-top: 32px; padding-left: 54px; position: relative; counter-increment: step; }
+.walk li::before { content: counter(step, decimal-leading-zero); color: var(--accent); position: absolute; left: 0; font: bold 1rem/2.3 var(--mono); border-radius: 5px; text-align: center; width: 2.3rem; background: #223330; }
+.walk li p { margin-top: 6px; color: var(--copy); }
+.walk aside { background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--accent); padding: clamp(24px, 3vw, 38px); border-radius: 6px; }
+.walk aside h3 + p { color: var(--copy); margin: 12px 0 24px; }
+.footer { padding-block: 44px; }
+.footer nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-block: 24px 32px; }
+.footer nav a { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border: 1px solid var(--line); border-radius: 5px; font-weight: 600; background: var(--panel); }
+.footer nav a:hover { background: var(--surface); border-color: var(--accent); }
+.footer span { color: var(--accent); }
+.footer div { flex-wrap: wrap; gap: 10px 22px; }
+@media (max-width: 840px) {
+  .hero, .walk { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .hero { max-width: 640px; margin: auto; }
+  .footer nav { grid-template-columns: repeat(2, 1fr); }
+  .header { flex-wrap: wrap; gap: 6px; padding-block: 14px 4px; }
+  .header nav { order: 3; width: 100%; justify-content: space-around; gap: 10px; }
+  .header nav a { padding-block: 10px; }
+}
+@media (max-width: 500px) {
+  .site { padding-inline: 18px; }
+  .header .brand { font-size: 1rem; gap: 6px; }
+  .brand img { width: 26px; height: 26px; }
+  .header .enter { font-size: .86rem; padding: 10px; }
+  .hero, .walk { padding-block: 36px; gap: 28px; }
+  .site .lead { font-size: 1.03rem; margin-top: 16px; }
+  .action { margin-top: 20px; }
+  .walk li { padding-left: 42px; }
+  .walk li::before { width: 30px; font-size: .81rem; }
+  .footer nav { gap: 8px; }
+  .footer nav a { padding: 14px 10px; font-size: .94rem; }
+}

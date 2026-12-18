@@ -18,6 +18,7 @@ import WorkspaceRecovery from "../components/UI/WorkspaceRecovery";
 import ProblemViewer from "../components/viewers/ProblemViewer";
 import { useMobileWorkspace } from "../hooks/useMobileWorkspace";
 import GoogleTagManager from "../components/Providers/GoogleTagManager";
+import { trackConversion } from "../lib/googleTagManager";
 import { useFiles } from "../hooks/useFiles";
 import { readGuest, resumeWorkspace } from "../lib/workspaceRecovery";
 import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
@@ -91,9 +92,9 @@ export default function Home() {
     async function load() {
       try {
         const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
-        const response = await fetch("/api/auth/session", { signal: signal() });
+        const response = await fetch("/api/auth/session", { signal: signal(), headers: { "X-Editor-Boot": "1" } });
         if (!response.ok) throw new Error("로그인 상태를 확인하지 못했습니다.");
-        const { user, loginAvailable, serverNow } = await response.json();
+        const { user, loginAvailable, serverNow, authEvent } = await response.json();
         const serverOffset = (Date.parse(serverNow) || Date.now()) - Date.now();
         if (user && !controller.signal.aborted && (authResult === "success" || recommendationConnection)) notifySessionChange();
         let workspace;
@@ -119,7 +120,8 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
-        setBoot({ account: user, serverOffset, loginAvailable, workspace, recommendationConnection, trackVisit: user?.isAdmin !== true });
+        setBoot({ account: user, serverOffset, loginAvailable, workspace, recommendationConnection, authEvent,
+          trackVisit: user === null || user?.isAdmin === false });
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(error.message || "작업공간을 불러오지 못했습니다.");
       } finally {
@@ -181,7 +183,13 @@ export default function Home() {
     <main className="workspace-loading">
       <div role="status">
         <span className="workspace-loading-spinner" aria-hidden="true" />
+        <h1>백준 온라인 코드 에디터</h1>
+        <p>설치 없이 Python, C, C++, Java, JavaScript로 예제를 실행하고<br />모의시험과 회원 전용 AI 힌트로 코딩테스트를 연습하세요.</p>
         <p>작업공간을 불러오는 중…</p>
+        <nav aria-label="사용 안내">
+          <a href="/about" target="_blank" rel="noopener noreferrer">기능 소개</a> · {" "}
+          <a href="/guide" target="_blank" rel="noopener noreferrer">백준 1000번 시작 가이드</a>
+        </nav>
       </div>
     </main>
   );
@@ -195,7 +203,7 @@ export default function Home() {
   );
 
   return <>
-    {boot.trackVisit && <GoogleTagManager />}
+    {boot.trackVisit && <GoogleTagManager user={account} authEvent={boot.authEvent} />}
     <Workspace key={`${account ? "member:" + account.id : "guest"}:${boot.workspaceVersion ?? 0}`} account={account} setAccount={setAccount}
       loginAvailable={boot.loginAvailable} loginError={loginError} setLoginError={setLoginError}
       initialWorkspace={boot.workspace} onImportBrowser={importBrowserWorkspace} onOpen={openWorkspace}
@@ -246,7 +254,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   } = useProblem({
     initial, account, files, setFiles, isInitialized, latestSnapshot,
     installPreview, handleOpenFile, activeGroupId, setEditorLayout: editorLayout.setEditorLayout,
-    onProblemSelected: () => { clearExampleHint(); setFileDialog(null); },
+    onProblemSelected: () => {
+      trackConversion("problem_loaded");
+      clearExampleHint();
+      setFileDialog(null);
+    },
     onShowPreview: view => { if (isMobile) setMobileView(view); },
     onRestored: () => {
       if (!recommendationConnection) return;
@@ -484,6 +496,32 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     if (!cases.length) return testPanel.current?.openForm();
     tests.runAll();
   }
+
+  // Handle a public guide link once, after tabs and any pending edits have been restored.
+  const followGuide = useEffectEvent(() => {
+    const action = window.location.hash.slice(1);
+    const actions = {
+      problem: () => workspaceRef.current?.querySelector(".workspace-titlebar input")?.focus(),
+      "ai-hint": () => openMobileAssistant("옜다정답.ai"),
+      recommendation: () => openMobileAssistant("옜다추천.ai"),
+      "test-cases": openMobileOutput,
+      "ai-review": openMobileOutput,
+      "mock-exam": () => document.getElementById("open-mock-exam")?.click(),
+      learning: () => {
+        if (account) learning.open();
+        else {
+          setLoginError("내 학습은 solved.ac 로그인 후 더보기에서 열 수 있어요.");
+          workspaceRef.current?.querySelector(".workspace-profile .solved-ac-login")?.focus();
+        }
+      },
+    };
+    if (!Object.hasOwn(actions, action)) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    if (!document.querySelector("dialog[open]") && !adminVisible) actions[action]();
+  });
+  useEffect(() => {
+    if (workspaceReady) followGuide();
+  }, [workspaceReady]);
 
   const runShortcut = useEffectEvent(event => {
     if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey ||

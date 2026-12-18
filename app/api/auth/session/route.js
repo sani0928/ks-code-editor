@@ -1,12 +1,13 @@
 import {
-  deleteMemberSession, getAuthConfig, getSessionUser, isSameOrigin, privateHeaders, touchMemberSession,
+  consumeAuthReceipt, deleteMemberSession, getAuthConfig, getSessionUser, isSameOrigin, privateHeaders, touchMemberSession,
 } from '../../../../lib/memberAuth.js';
 import { recordVisit } from '../../../../lib/monitoringEvents.js';
 
-function reply(config, member, cookie) {
+function reply(config, member, cookie, bootRequest) {
   const headers = new Headers(privateHeaders);
   if (cookie) headers.set('Set-Cookie', cookie);
   return Response.json({
+    authEvent: bootRequest && consumeAuthReceipt(bootRequest, config, member, headers),
     loginAvailable: Boolean(config),
     serverNow: member?.server_now,
     user: member ? {
@@ -18,7 +19,7 @@ function reply(config, member, cookie) {
 export async function GET(request) {
   try {
     const config = getAuthConfig();
-    return reply(config, await getSessionUser(request, config));
+    return reply(config, await getSessionUser(request, config), null, request);
   } catch {
     return unavailable();
   }
