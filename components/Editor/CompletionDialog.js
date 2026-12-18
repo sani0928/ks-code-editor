@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 import {
   getCompletionPreferences, getDefaultCompletionPreferences, saveCompletionPreferences, subscribeCompletionPreferences,
@@ -16,7 +17,7 @@ const sections = [
   ['snippets', '사용자 스니펫'],
 ];
 
-export default function CompletionDialog({ scope, memberId }) {
+export default function CompletionDialog({ scope, memberId, tools }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [section, setSection] = useState('completion');
@@ -27,10 +28,11 @@ export default function CompletionDialog({ scope, memberId }) {
   const snapshot = useCallback(() => getUserCodePresets(scope), [scope]);
   const presets = useSyncExternalStore(subscribe, snapshot, getEmptyCodePresets);
 
-  return <>
-    <button type="button" aria-haspopup="dialog" onClick={() => dialog.current.showModal()}>
+  const trigger = <button type="button" aria-haspopup="dialog" onClick={() => dialog.current.showModal()}>
       편집기 설정
-    </button>
+    </button>;
+  return <>
+    {tools ? createPortal(trigger, tools) : trigger}
     <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}>
       <header className={styles.header}>
         <div>

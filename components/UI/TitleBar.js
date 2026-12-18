@@ -10,7 +10,7 @@ import { getTierColor } from '../../lib/utils';
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
   currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
-  onCopyCode, codeAvailable, onOpenLearning, learningPending, styleCss,
+  tools, setTools, mobile, onCopyCode, codeAvailable, onOpenLearning, learningPending, styleCss,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -34,19 +34,14 @@ export default function TitleBar({
       <button type="button" className="workspace-title" onClick={toggleFullscreen}
         title={isFullscreen ? '전체화면 종료' : '전체화면'}>KS Code Editor</button>
       <form onSubmit={event => { event.preventDefault(); onLoadProblem(); }}>
-        <input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder="백준 문제 번호"
+        <input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder={mobile ? "문제 번호" : "백준 문제 번호"}
           value={problemNumber} onChange={event => onProblemNumberChange(event.target.value)} maxLength={9} />
         <button type="submit" disabled={isLoadingProblem || !problemNumber.trim()}>
           {isLoadingProblem ? '불러오는 중…' : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
         </button>
       </form>
-      <details className="workspace-music"><summary>음악</summary><div><MusicPlayer /></div></details>
-      <MockExam key={account?.id ?? 'guest'} scope={String(account?.id ?? 'guest')}
+      <MockExam tools={tools} key={account?.id ?? 'guest'} scope={String(account?.id ?? 'guest')}
         styleCss={styleCss} initialProblem={currentProblemNumber} />
-      {account && <button className="workspace-learning" type="button" aria-haspopup="dialog" onClick={onOpenLearning}
-        aria-label={learningPending ? '내 학습 · 저장 대기' : '내 학습'}>
-        내 학습{learningPending && <span> · 저장 대기</span>}
-      </button>}
       <div className="workspace-profile">
         {account ? (
           <>
@@ -56,19 +51,30 @@ export default function TitleBar({
                 <span style={profileTier ? { color: getTierColor(profileTier) } : undefined}>@{account.handle}</span>
               )}
             </button>
-            <button type="button" onClick={onLogout} disabled={isLoggingOut}>
-              {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
-            </button>
           </>
         ) : (
-          <SolvedAcLogin available={loginAvailable} pending={account === undefined} />
+          <SolvedAcLogin compact={mobile} available={loginAvailable} pending={account === undefined} />
         )}
       </div>
       <div className="workspace-submit">
-        {account && <AiDailyUsage dailyUsage={dailyUsage} />}
-        <button type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
+
+        <button className="desktop-copy" type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
           target="_blank" rel="noopener noreferrer">백준 제출</a>}
+      </div>
+      <button type="button" popoverTarget="workspace-more">더보기</button>
+      <div id="workspace-more" popover="auto" className="workspace-more" ref={setTools}
+        onClick={event => {
+          if (event.target.closest('button') && !event.target.closest('.workspace-music')) event.currentTarget.hidePopover();
+        }}>
+        {account && <>
+          <button type="button" onClick={onOpenLearning}>내 학습{learningPending && ' · 저장 대기'}</button>
+          <AiDailyUsage dailyUsage={dailyUsage} />
+        </>}
+        <div className="workspace-music"><MusicPlayer /></div>
+        {account && <button type="button" onClick={onLogout} disabled={isLoggingOut}>
+          {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
+        </button>}
       </div>
     </header>
   );

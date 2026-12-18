@@ -223,6 +223,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [recommendationSuggestion, setRecommendationSuggestion] = useState(null);
   const [copyNotice, setCopyNotice] = useState(null);
+  const [tools, setTools] = useState(null);
   const [fileDialog, setFileDialog] = useState(null);
   const { workspaceRef, isMobile, wide, mobileView, setMobileView } = useMobileWorkspace();
   const canAdmin = account?.isAdmin === true;
@@ -524,7 +525,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         margin: "0 auto",
       }}
     >
-      <TitleBar
+      <TitleBar tools={tools} setTools={setTools} mobile={isMobile}
         styleCss={styleCss}
         onOpenLearning={() => learning.open()}
         learningPending={Boolean(learning.failed || learning.pending)}
@@ -532,7 +533,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onProblemNumberChange={setProblemNumber}
         onLoadProblem={handleLoadProblem}
         onCopyCode={handleCopyCode}
-        codeAvailable={Object.entries(files).some(([file, content]) => isCodeFile(file) && content.trim())}
+        codeAvailable={Boolean(runCode.trim())}
         isLoadingProblem={loadingSubmittedProblem}
         currentProblemNumber={currentProblemNumber}
         account={account}
@@ -563,7 +564,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       )}
       {workspaceReady && (
-        <WorkspaceRecovery storage={storage} memberId={account?.id} snapshot={snapshot}
+        <WorkspaceRecovery tools={tools} storage={storage} memberId={account?.id} snapshot={snapshot}
           onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
           onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}
@@ -656,6 +657,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               {Object.keys(files).filter(file => file !== "input.txt").map(file => <option key={file}>{file}</option>)}
               {canAdmin && <option value={adminTabId}>{adminTabLabel}</option>}
             </select>
+            {!adminActive && !chatActive && !recommendationActive && <button type="button" className="mobile-copy"
+              onClick={handleCopyCode} disabled={!runCode.trim()}>코드 복사</button>}
+            {!adminTab && openTabs.length === 1 && <button type="button" className="mobile-close"
+              aria-label={activeFile + " 탭 닫기"} onClick={event => handleCloseTab(activeFile, event, activeGroupId)}>×</button>}
             {workspaceReady && <FileActions create filename={adminActive ? undefined : activeFile} onAction={openFileDialog} />}
           </div>
           <div className="workspace-editor-row"
@@ -678,6 +683,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             {editorGroups.map((group, groupIndex) => (
               <Fragment key={group.id}>
                 <EditorGroup
+                  singleMobileTab={isMobile && !adminTab && openTabs.length === 1}
                   onMobileCursorChange={isMobile ? setCursorPosition : undefined}
                   mobileSideFile={split ? lastCodeFile : undefined}
                   account={account}

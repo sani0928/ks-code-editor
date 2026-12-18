@@ -36,7 +36,7 @@ function ExamDialog({ children, close, wide }) {
   );
 }
 
-export default function MockExam({ scope, styleCss, initialProblem }) {
+export default function MockExam({ tools, scope, styleCss, initialProblem }) {
   const { entries, status, active, now, start, dispatch, retry } = useMockExam(scope);
   const [open, setOpen] = useState(Boolean(active));
   const [resultId, setResultId] = useState(active?.id);
@@ -67,11 +67,12 @@ export default function MockExam({ scope, styleCss, initialProblem }) {
     }));
   }
 
-  return <>
-    <button type="button" className="workspace-learning" aria-haspopup="dialog"
+  const trigger = <button type="button" className="workspace-learning" aria-haspopup="dialog"
       onClick={() => { setResultId(active?.id); setOpen(true); }}>
       모의시험{active && ' · ' + timer}{failed && ' · 저장 확인'}
-    </button>
+    </button>;
+  return <>
+    {tools && !active && !failed ? createPortal(trigger, tools) : trigger}
     {open && <ExamDialog close={close} wide={Boolean(exam)}>
       <div className={styles.header}>
         <h2 id="exam-title">{active ? '모의시험' : review ? '답안 복습' : result ? '시험 결과' : '모의시험'}</h2>

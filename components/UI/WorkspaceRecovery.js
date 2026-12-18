@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { listVersions } from '../../lib/workspaceRecovery';
 import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
@@ -75,7 +76,7 @@ function Comparison({ current, other, label, showOriginals = false }) {
   </>;
 }
 
-export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
+export default function WorkspaceRecovery({ tools, storage, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
   const dialog = useRef(null);
   const [panel, setPanel] = useState(null);
   const [versions, setVersions] = useState([]);
@@ -115,6 +116,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
     }
   }
 
+  const backupButton = <button type="button" aria-haspopup="dialog" onClick={() => open('백업·복원')}>백업·복원</button>;
   return <div className="workspace-notices workspace-cloud">
     <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
       onResolve={() => open('충돌 해결')} />
@@ -123,8 +125,8 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
     </>}
     {snapshot && <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>}
-    <button type="button" aria-haspopup="dialog" onClick={() => open('백업·복원')}>백업·복원</button>
-    <CompletionDialog scope={String(memberId ?? 'guest')} memberId={memberId} />
+    {tools ? createPortal(backupButton, tools) : backupButton}
+    <CompletionDialog tools={tools} scope={String(memberId ?? 'guest')} memberId={memberId} />
     <VimToggle memberId={memberId} quick />
     {(!snapshot || state === 'failed' || conflict || warning) &&
       <button type="button" onClick={() => onDownload()}>현재 작업 JSON 내려받기</button>}

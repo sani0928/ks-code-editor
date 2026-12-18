@@ -1400,5 +1400,35 @@ body {
   font: inherit; padding: .32rem .5rem; border: 1px solid var(--color-border-default); border-radius: 4px;
 }
 .execution-input textarea { box-sizing: border-box; width: 100%; resize: vertical; line-height: 1.4; }
-.workspace-music summary { cursor: pointer; }
-.workspace-music > div { position: fixed; z-index: 30; top: 42px; right: 8px; padding: 8px; background: var(--color-bg-header); }
+.workspace-more {
+  inset: 3rem .5rem auto auto; margin: 0; padding: .65rem; max-height: 75dvh;
+  max-width: calc(100vw - 1rem); overflow: auto; border-radius: .5rem;
+  border: 1px solid var(--color-border-default); background: var(--color-bg-header);
+  color: var(--color-text-primary); box-shadow: 0 8px 30px #0005;
+}
+.workspace-more:popover-open { display: grid; gap: .45rem; }
+.workspace-more > button { min-height: 2.35rem; text-align: left; order: 1; }
+.workspace-more .workspace-music { order: 2; }
+.workspace-more > .workspace-ai-usage { white-space: normal; }
+.workspace-mobile-file button:is(.mobile-copy, .mobile-close) {
+  padding: .4rem; min-height: 2rem; color: inherit; font: inherit; white-space: nowrap;
+  border-radius: 4px; border: 1px solid var(--color-border-default); background: var(--color-bg-sidebar);
+}
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
+  .workspace .workspace-titlebar, .workspace .workspace-cloud {
+    flex-wrap: wrap; gap: .25rem; padding: .3rem .4rem; white-space: normal;
+    overflow: visible; word-break: keep-all; font-size: .85rem;
+  }
+  .workspace-titlebar .workspace-title, .workspace-titlebar .desktop-copy,
+  .workspace-titlebar .workspace-problem-prefix, .workspace-submit:not(:has(a)) { display: none; }
+  .workspace .workspace-titlebar form { flex: 1 1 9rem; min-width: 0; gap: .2rem; }
+  .workspace .workspace-titlebar input { flex: 1; min-width: 3.5rem; width: 0; padding-inline: .3rem; }
+  .workspace .workspace-titlebar :is(button, a, input) { min-height: 2.3rem; padding-inline: .4rem; }
+  .workspace .workspace-profile button:first-child { max-width: 5.5rem; }
+  .workspace-titlebar > .workspace-learning, .workspace-titlebar > .workspace-submit { order: 2; }
+  .workspace-titlebar > .workspace-learning { max-width: 100%; }
+  .workspace .workspace-mobile-file { gap: .28rem; padding-inline: .35rem; }
+  .workspace .workspace-mobile-file select { padding-inline: .2rem; }
+  .workspace-mobile-nav button { flex: 1 1 auto; }
+  .workspace .execution-toolbar { flex-wrap: wrap; }
+}

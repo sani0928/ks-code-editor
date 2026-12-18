@@ -7,7 +7,38 @@ import { extractCSSVariables } from '../../lib/theme';
 import { renderHtmlPreview } from '../../lib/htmlPreview';
 import { problemImages } from '../../lib/problemImages';
 
+// Apply the same layout to saved HTML and new problems without changing the source.
 function renderProblemContent(body) {
+  const heading = body.querySelector(':scope > h1');
+  const table = body.querySelector(':scope > table');
+  const [time, memory, submissions] = Array.from(table?.rows[0]?.cells ?? [], cell => cell.textContent.trim());
+  if (heading && time === '시간 제한' && memory === '메모리 제한' && submissions === '제출' && table.rows[1]) {
+    const limits = document.createElement('div');
+    limits.className = 'problem-limits';
+    for (const [index, name] of [time, memory].entries()) {
+      const value = document.createElement('span');
+      value.textContent = name + ' ' + (table.rows[1].cells[index]?.textContent.trim() || '미확인');
+      limits.append(value);
+    }
+    const tier = body.querySelector(':scope > .tier');
+    (tier ?? heading).after(limits);
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = '제출 통계 보기';
+    table.replaceWith(details);
+    details.append(summary, table);
+    table.style.whiteSpace = 'nowrap';
+    const count = Array.from(body.children).find(el => el.tagName === 'P' && el.textContent.startsWith('solved.ac 해결자'));
+    if (count) summary.after(count);
+  }
+  for (const item of body.querySelectorAll('table')) {
+    const scroll = document.createElement('div');
+    scroll.style.overflowX = 'auto';
+    scroll.tabIndex = 0;
+    item.replaceWith(scroll);
+    scroll.append(item);
+  }
+
   for (const image of body.querySelectorAll('img')) {
     const source = image.getAttribute('src')?.trim();
     if (source && /^(?:http:\/\/|\/)/i.test(source)) {
@@ -286,6 +317,16 @@ export default function ProblemViewer({ html, css, problemNumber, themeMode = 'd
         max-width: 100%;
       }
       
+      .html-preview-container h1 { overflow-wrap: anywhere; word-break: keep-all; }
+      .problem-limits { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-weight: 600; margin-bottom: .75rem; }
+      .html-preview-container summary { cursor: pointer; padding: .3rem 0; }
+      .html-preview-container :is(.katex-display, pre) { max-width: 100%; overflow-x: auto; }
+      @media (max-width: 540px) {
+        .html-preview-container { padding: 14px !important; }
+        .html-preview-container h1 { font-size: 1.35rem; }
+        .html-preview-container .tier { margin-bottom: .5rem; }
+      }
+
       /* 텍스트 선택 시 색상 */
       ::selection {
         background-color: var(--color-accent-primary, #007acc);
