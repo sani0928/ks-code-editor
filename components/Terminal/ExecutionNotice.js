@@ -54,7 +54,7 @@ function findIndexError(message) {
   return { line: editorFrames.at(-1)?.[1] };
 }
 
-export default function ExecutionNotice({ environment, status, errorKind, message, limits, compact }) {
+export default function ExecutionNotice({ environment, status, errorKind, message, limits, compact, headingAction }) {
   const isRemote = environment === 'remote';
   const isError = status === 'error';
   const stopped = status === 'stopped' || (isError && errorKind === 'cancelled');
@@ -73,6 +73,7 @@ export default function ExecutionNotice({ environment, status, errorKind, messag
       <div className={styles.heading}>
         <strong>{isRemote ? '원격 실행' : '브라우저 Python'}</strong>
         <span role="status" aria-atomic="true">{statusLabel}</span>
+        {headingAction}
       </div>
       {(!compact || isError || stopped) && <dl className={styles.limits} aria-label="실행 한도">
         <div><dt>시간</dt><dd>{formatTime(limits?.timeMs)}</dd>{isRemote && <dd>요청 기준</dd>}</div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { GoSync } from 'react-icons/go';
 import styles from './AdminMonitoring.module.css';
 
 const integer = new Intl.NumberFormat('ko-KR');
@@ -159,6 +160,8 @@ export default function AdminMonitoring({ onAccessDenied }) {
   const [query, setQuery] = useState({ days: 7 });
   const [response, setResponse] = useState(null);
   const current = response?.query === query ? response : null;
+  const periodLabel = `최근 ${query.days}일`;
+  const refreshLabel = `서비스 지표 ${periodLabel} 새로고침`;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -189,16 +192,19 @@ export default function AdminMonitoring({ onAccessDenied }) {
 
   return (
     <section className={styles.monitoring} aria-labelledby={heading}>
-      <header className={styles.header}>
-        <h2 id={heading}>서비스 모니터링 · 최근 {query.days}일</h2>
-        <div className={styles.controls}>
-          <div role="group" aria-label="모니터링 집계 기간">
+      <header className={`admin-header ${styles.header}`}>
+        <h2 id={heading}>서비스 모니터링 · {periodLabel}</h2>
+        <div className="admin-view-controls">
+          <div className="admin-periods" role="group" aria-label="모니터링 집계 기간">
             {[1, 7, 30].map(days => (
-              <button key={days} type="button" aria-pressed={query.days === days}
+              <button key={days} type="button" aria-pressed={query.days === days} aria-label={`최근 ${days}일`} title={`최근 ${days}일`}
                 onClick={() => { if (query.days !== days) setQuery({ days }); }}>{days}일</button>
             ))}
           </div>
-          <button type="button" onClick={() => setQuery({ days: query.days })}>서비스 지표 새로고침</button>
+          <button className="admin-icon-button" type="button" aria-label={refreshLabel} title={refreshLabel}
+            onClick={() => setQuery({ days: query.days })}>
+            <GoSync aria-hidden="true" />
+          </button>
         </div>
       </header>
       {!current && <p className={styles.empty} role="status">모니터링 지표를 불러오는 중…</p>}

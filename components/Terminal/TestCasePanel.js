@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useImperativeHandle, useRef, useState } from 'react';
+import { FiCopy, FiEdit3 } from 'react-icons/fi';
 import ExecutionNotice from './ExecutionNotice.js';
 import { executionNotice, stoppedExecution } from '../../lib/execution.js';
 import styles from './TestCasePanel.module.css';
@@ -69,10 +70,21 @@ function TestCaseForm({ legacyInput, id, onAdd, running }) {
   );
 }
 
-function CaseValue({ label, value, emptyLabel, missingLabel, fullWidth }) {
+function InlineAction({ action, label, icon: Icon, onClick, className }) {
+  return (
+    <button type="button" className={className} aria-label={label + ' ' + action} title={action} onClick={onClick}>
+      <Icon aria-hidden="true" />
+      <span className={styles.actionText}>{action}</span>
+    </button>
+  );
+}
+
+function CaseValue({ label, value, emptyLabel, missingLabel, action }) {
+  const lines = value?.split(/\r\n?|\n/) ?? [];
+  const fullWidth = lines.length > 4 || lines.some(line => line.length > 32 || line.includes('\t'));
   return (
     <div className={styles.value} data-full-width={fullWidth || undefined}>
-      <dt>{label}</dt>
+      <dt className={styles.valueHeading}>{label}{action}</dt>
       <dd>
         {value == null || value === ''
           ? <span>{value === '' ? emptyLabel : missingLabel}</span>
@@ -82,11 +94,14 @@ function CaseValue({ label, value, emptyLabel, missingLabel, fullWidth }) {
   );
 }
 
-function RowOutput({ result, label }) {
+function CaseOutput({ testCase, result, label, status }) {
   const [copyStatus, setCopyStatus] = useState('');
-  const { actual, error, output, environment, status } = result;
-  const notice = executionNotice(environment, null, status === 'cancelled' ? stoppedExecution(environment) : output);
+  const { actual, error, output, environment } = result ?? {};
+  const showDetails = Boolean(result) && !['pending', 'running'].includes(status);
+  const notice = executionNotice(environment, null, result?.status === 'cancelled' ? stoppedExecution(environment) : output);
+  const showNotice = showDetails && environment && ['error', 'cancelled'].includes(result.status);
   const messages = [...new Set([output?.compilerOutput, output?.stderr, error].filter(Boolean))];
+  const extraMessages = messages.filter(text => !showNotice || text !== notice.message);
 
   async function copy(text) {
     try {
@@ -97,17 +112,38 @@ function RowOutput({ result, label }) {
     }
   }
 
+  const copyError = showDetails && messages.length > 0 && (
+    <InlineAction action="오류 복사" label={label} icon={FiCopy} className={styles.copyButton}
+      onClick={() => copy(messages.join('\n'))} />
+  );
+
   return <>
-    {['error', 'cancelled'].includes(status) && environment && <ExecutionNotice {...notice} compact />}
-    {notice.status === 'stopped' && <p>{notice.message}</p>}
-    {messages.filter(text => text !== notice.message).map(text => (
-      <div key={text}><strong>{text === output?.stderr ? '표준 오류' : '오류 메시지'}</strong><pre>{text}</pre></div>
+    <dl className={styles.values}>
+      <CaseValue label="입력" value={testCase.input} emptyLabel="빈 입력" />
+      <CaseValue label="기대 출력" value={testCase.expected} emptyLabel="빈 출력" missingLabel="미정" />
+      <CaseValue label="실제 출력" value={actual} emptyLabel="빈 출력" missingLabel="출력 없음"
+        action={showDetails && actual != null && (
+          <InlineAction action="출력 복사" label={label} icon={FiCopy} className={styles.copyButton} onClick={() => copy(actual)} />
+        )} />
+    </dl>
+    {showNotice && <ExecutionNotice {...notice} compact headingAction={copyError} />}
+    {showDetails && notice.status === 'stopped' && <p>{notice.message}</p>}
+    {showDetails && extraMessages.map((text, index) => (
+      <div className={styles.diagnostic} key={text}>
+        <div className={styles.valueHeading}>
+          <strong>{text === output?.stderr ? '표준 오류' : '오류 메시지'}</strong>
+          {!showNotice && index === 0 && copyError}
+        </div>
+        <pre tabIndex={0}>{text}</pre>
+      </div>
     ))}
-    {output?.version && <small>런타임 {output.version}</small>}
-    {output?.exitCode != null && <small>종료 코드 {output.exitCode}</small>}
-    {actual != null && <button type="button" aria-label={label + ' 출력 복사'} onClick={() => copy(actual)}>출력 복사</button>}
-    {messages.length > 0 && <button type="button" aria-label={label + ' 오류 복사'} onClick={() => copy(messages.join('\n'))}>오류 복사</button>}
-    {copyStatus && <span role="status">{copyStatus}</span>}
+    {showDetails && (output?.version || output?.exitCode != null) && (
+      <div className={styles.detailsMeta}>
+        {output?.version && <small>런타임 {output.version}</small>}
+        {output?.exitCode != null && <small>종료 코드 {output.exitCode}</small>}
+      </div>
+    )}
+    <span className={styles.copyStatus} role="status">{copyStatus}</span>
   </>;
 }
 
@@ -175,7 +211,7 @@ export default function TestCasePanel({ ref, cases, results, running, runUnavail
       {rows.length ? (
         <ul className={styles.cases}>
           {rows.map(({ testCase, result, status, comparable, label }, index) => (
-            <li key={testCase.id}>
+            <li className={styles.caseRow} key={testCase.id}>
               <details className={styles.case}>
                 <summary>
                   <span className={styles.caseHeading}>
@@ -189,12 +225,7 @@ export default function TestCasePanel({ ref, cases, results, running, runUnavail
                 </summary>
                 <div className={styles.caseBody}>
                   {!comparable && testCase.expected != null && <p>기대 출력 확인 필요</p>}
-                  <dl className={styles.columns}>
-                    <CaseValue label="입력" value={testCase.input} emptyLabel="빈 입력" fullWidth />
-                    <CaseValue label="기대 출력" value={testCase.expected} emptyLabel="빈 출력" missingLabel="미정" />
-                    <CaseValue label="실제 출력" value={result?.actual} emptyLabel="빈 출력" missingLabel="출력 없음" />
-                  </dl>
-                  {result && !['pending', 'running'].includes(status) && <RowOutput result={result} label={label} />}
+                  <CaseOutput testCase={testCase} result={result} label={label} status={status} />
                   {onAskHint && !running && !result?.stale && status === 'failed' && testCase.source === 'example' &&
                     <button type="button" onClick={() => onAskHint(result, index + 1)}>불일치 힌트 받기</button>}
                   {testCase.source !== 'example' && (
@@ -205,7 +236,8 @@ export default function TestCasePanel({ ref, cases, results, running, runUnavail
                 </div>
               </details>
               {!running && !result?.stale && (status === 'failed' || status === 'error') && recordable?.has(testCase.id) &&
-                <button type="button" aria-label={label + ' 오답 기록'} onClick={() => onRecord(testCase.id)}>오답 기록</button>}
+                <InlineAction action="오답 기록" label={label} icon={FiEdit3} className={styles.recordButton}
+                  onClick={() => onRecord(testCase.id)} />}
             </li>
           ))}
         </ul>
