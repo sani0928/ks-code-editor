@@ -6,25 +6,18 @@ import RetryEditor from './RetryEditor';
 import { unavailableCoverage } from '../../lib/learning.js';
 import styles from './LearningHub.module.css';
 
-function screen(name) {
-  return lazy(() => import(`./${name}.js`).catch(() => ({
-    default: function Unavailable() {
-      return <p role="alert">화면을 불러오지 못했습니다. 편집 내용을 보관한 뒤 새로고침해 주세요.</p>;
-    },
-  })));
-}
-
 const pages = [
-  ['dashboard', '대시보드', screen('LearningDashboard')],
-  ['reviews', '오답노트', screen('ReviewNotebook')],
-  ['plan', '커리큘럼', screen('Curriculum')],
+  ['dashboard', '대시보드', lazy(() => import('./LearningDashboard'))],
+  ['reviews', '오답노트', lazy(() => import('./ReviewNotebook'))],
+  ['plan', '커리큘럼', lazy(() => import('./Curriculum'))],
 ];
 
-export default function LearningHub({ learning, member, onOpenProblem, onDownload, problemError }) {
+export default function LearningHub({ learning, member, onOpenProblem, onDownload, problemError, dailyUsage }) {
   const { tab, setTab, data, error, external, pending, saving, loading, screenProps } = learning;
   const [retry, setRetry] = useState(null);
   const [visited, setVisited] = useState([]);
   const dialog = useRef(null);
+  const body = useRef(null);
   const showing = Boolean(tab);
   if (tab && !visited.includes(tab)) setVisited([...visited, tab]);
 
@@ -34,6 +27,11 @@ export default function LearningHub({ learning, member, onOpenProblem, onDownloa
     else element.close();
     return () => element.close();
   }, [showing]);
+
+  useEffect(() => {
+    body.current.scrollTop = 0;
+    if (retry) body.current.querySelector('textarea')?.focus({ preventScroll: true });
+  }, [tab, retry]);
 
   function navigate(id) {
     setRetry(null);
@@ -67,7 +65,7 @@ export default function LearningHub({ learning, member, onOpenProblem, onDownloa
           <button key={id} type="button" aria-pressed={id === tab} onClick={() => navigate(id)}>{label}</button>
         ))}
       </nav>
-      <div className={styles.body}>
+      <div className={styles.body} ref={body}>
         {learning.failed && <div className={styles.notice} role="alert">
           학습 활동을 아직 저장하지 못했습니다.
           <button type="button" onClick={learning.flush}>다시 전송</button>
@@ -95,10 +93,10 @@ export default function LearningHub({ learning, member, onOpenProblem, onDownloa
           {retry && <RetryEditor key={retry.attempt.id} memberId={member.id} {...retry}
             review={data.reviews.find(item => item.id === retry.review.id) ?? retry.review}
             onBack={() => setRetry(null)} onSave={props.onSaveReview} onComplete={learning.record} busy={saving} />}
-          {pages.map(([id, , Screen]) => visited.includes(id) && (
+          {pages.map(([id, , Screen]) => visited.includes(id) && (id !== 'dashboard' || tab === id) && (
             <div key={id} hidden={id !== tab || Boolean(retry)}>
               <Suspense fallback={<p role="status">화면을 여는 중…</p>}>
-                <Screen {...props} />
+                <Screen {...props} dailyUsage={dailyUsage} />
               </Suspense>
             </div>
           ))}

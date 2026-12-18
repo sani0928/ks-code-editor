@@ -49,7 +49,7 @@ function Task({ task, reviews, onRetry, onOpenProblem }) {
   );
 }
 
-function Planner({ memberId, plan, activities, solves, coverage, reviews = [], onOpenProblem, onRetry, onSavePlan }) {
+function Planner({ memberId, plan, activities, solves, coverage, reviews = [], onOpenProblem, onRetry, onSavePlan, dailyUsage }) {
   const [weeks, setWeeks] = useState(() => plan?.weeks ?? defaultWeeks());
   const [goal, setGoal] = useState(plan?.goal ?? 11);
   const [minutes, setMinutes] = useState(plan?.minutes ?? 90);
@@ -96,6 +96,8 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
           body: JSON.stringify({ ...prepared.request, memberId }), signal: controller.current.signal,
         });
         result = await response.json();
+        if (result.code === 'DAILY_LIMIT' && result.quota) dailyUsage?.markExhausted(result.quota);
+        else void dailyUsage?.refresh();
         if (!response.ok) {
           setError(result);
           return;

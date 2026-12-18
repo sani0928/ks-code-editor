@@ -1053,7 +1053,8 @@ body {
   }
   .workspace-titlebar > *, .workspace-cloud > * { flex: none; }
   .workspace-titlebar input { width: 8.3rem; font-size: 16px; }
-  .workspace-titlebar form { order: -1; }
+  .workspace-titlebar form, .workspace-titlebar .workspace-learning { order: -1; }
+  .workspace-titlebar .workspace-learning { min-height: 40px; }
   .workspace-titlebar .workspace-title { padding-left: 0; }
   .workspace-submit { margin-left: 0; }
   .workspace-mobile-nav {
@@ -1151,6 +1152,8 @@ body {
 }
 
 @media (max-width: 480px) {
+  .workspace-titlebar .workspace-problem-prefix, .workspace-learning span { display: none; }
+  .workspace-learning:has(span)::after { content: ' •'; color: var(--color-accent-primary); }
   .workspace-status > div:first-child > div:nth-child(2),
   .workspace-status > div:first-child > div:nth-child(3) { display: none !important; }
   .workspace-status { font-size: .72rem !important; padding-inline: .4rem !important; }

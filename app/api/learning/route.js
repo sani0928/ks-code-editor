@@ -4,6 +4,7 @@ import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/membe
 import { readJson } from '../../../lib/requestJson.js';
 import { learningVersion, normalizeLearningWrite } from '../../../lib/learning.js';
 import { readSolves } from '../../../lib/learningSolves.js';
+import { isCurriculum } from '../../../lib/curriculum.js';
 
 const reply = (payload, status = 200) => Response.json(payload, { status, headers: privateHeaders });
 const signIn = () => reply({ error: 'solved.ac로 다시 로그인해 주세요.' }, 401);
@@ -45,6 +46,10 @@ async function writeDocument(memberId, { key, kind, value, revision }) {
   // A lost response can be retried without duplicating attempts or advancing the version.
   if (current && isDeepStrictEqual(current.content, value)) return current.revision;
   if ((current?.revision ?? 0) !== revision) return null;
+  if (current && kind === 'plan') {
+    if (!isCurriculum(current.content) || current.content.weeks.some((week, index) =>
+      week.done && !isDeepStrictEqual(week, value.weeks[index]))) return null;
+  }
   if (current && kind === 'review') {
     const previous = current.content;
     if (previous.id !== value.id || !isDeepStrictEqual(previous.attempts, value.attempts.slice(0, previous.attempts.length))) return null;
@@ -70,6 +75,7 @@ export async function PUT(request) {
     if (status) return reply({ error: status === 413 ? '저장 용량을 초과했습니다.' : '요청을 읽을 수 없습니다.' }, status);
     if (value?.memberId !== memberId) return reply({ error: '로그인 계정이 변경되었습니다.' }, 403);
     const write = normalizeLearningWrite(value);
+    if (write?.kind === 'plan' && !isCurriculum(write.value)) return reply({ error: '계획 형식과 버전을 확인해 주세요.' }, 400);
     if (!write) return reply({ error: '학습 기록의 형식과 버전을 확인해 주세요.' }, 400);
     if (write.kind === 'activity') {
       await getDb().query(`

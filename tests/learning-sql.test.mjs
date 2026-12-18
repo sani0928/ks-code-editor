@@ -49,9 +49,13 @@ test('009 migration, per-account GET/PUT, duplicate delivery and concurrent edit
   assert.equal((await put('review', next, 1)).status, 200);
   assert.equal((await put('review', note, 2)).status, 409);
   assert.equal((await put('review', { ...note, memo: 'stale' }, 1)).status, 409);
-  const plan = { target: 11, weeks: [{ done: true }] };
+  const plan = { version: 1, goal: 11, minutes: 90, basis: 'Silver III', weeks: [1, 8, 15, 22].map(day => ({
+    done: day === 1, start: '2026-12-' + String(day).padStart(2, '0'), topic: '정렬', reason: '', tasks: [],
+  })) };
+  assert.equal((await put('plan', { ...plan, version: 2 })).status, 400);
   assert.equal((await put('plan', plan)).status, 200);
-  const results = await Promise.all([put('plan', { ...plan, target: 12 }, 1), put('plan', { ...plan, target: 13 }, 1)]);
+  assert.equal((await put('plan', { ...plan, weeks: plan.weeks.map(week => ({ ...week, done: false })) }, 1)).status, 409);
+  const results = await Promise.all([put('plan', { ...plan, goal: 12 }, 1), put('plan', { ...plan, goal: 13 }, 1)]);
   assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
   const saved = await get();
   assert.deepEqual(saved.revisions, { 1000: 2, plan: 2 });

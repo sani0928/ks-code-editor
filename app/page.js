@@ -499,7 +499,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onLoadProfile={handleLoadProfile}
         isLoadingProfile={isLoadingProfile}
       />
-      {account && <LearningHub learning={learning} member={{ ...account, tier: profileInfo?.tierNumber, tierNumber: profileInfo?.tierNumber }}
+      {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
         onDownload={handleDownloadFile} onOpenProblem={id => loadProblem(id, true)} problemError={problemLoadError} />}
       {(problemLoadError || profileLoadError || loginError) && (
         <div className="workspace-notices" role="status">

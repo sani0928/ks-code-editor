@@ -30,6 +30,7 @@ export function useLearning(memberId, onExpired) {
     return events;
   });
   const sending = useRef(false);
+  const duringLoad = useRef(null);
   const sourceRequest = useRef(0);
   const writing = useRef(false);
   const mounted = useRef(false);
@@ -47,6 +48,7 @@ export function useLearning(memberId, onExpired) {
         await requestLearning(memberId, { kind: 'activity', value });
         if (!mounted.current) return;
         events.delete(id);
+        duringLoad.current?.push(value);
         storeRecovery(prefix + ':events', events.size ? [...events.values()] : null);
         setData(previous => withActivity(previous, value));
       }
@@ -96,13 +98,16 @@ export function useLearning(memberId, onExpired) {
     setError('');
     setExternal(null);
     void refreshSolves();
+    const completed = [];
+    duringLoad.current = completed;
     try {
       const next = await requestLearning(memberId);
-      setData(current => (current?.activities ?? []).reduce(withActivity, next));
+      setData(completed.reduce(withActivity, next));
     } catch (error) {
       handleError(error);
       setError(error.status ? error.message : '학습 기록을 불러오지 못했습니다. 연결을 확인해 주세요.');
     } finally {
+      duringLoad.current = null;
       setLoading(false);
     }
   }
