@@ -12,6 +12,7 @@ export default function FileExplorer({
   profileFilename,
   currentFile, 
   onFileClick,
+  onAction,
   canAdmin,
   currentThemeMode,
   onThemeToggle
@@ -36,6 +37,7 @@ export default function FileExplorer({
       {regularFiles.map((filename) => (
         <FileItem
           key={filename}
+          onAction={onAction}
           filename={filename}
           isActive={currentFile === filename}
           onClick={() => onFileClick(filename)}

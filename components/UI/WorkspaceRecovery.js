@@ -2,14 +2,21 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { listVersions } from '../../lib/workspaceRecovery';
+import { fileChange } from '../../lib/workspaceDiff';
+import WorkspaceDiff from './WorkspaceDiff';
+import VimToggle from '../Editor/VimToggle';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
 import CompletionDialog from '../Editor/CompletionDialog';
 import styles from './WorkspaceRecovery.module.css';
 
+function content(snapshot, file) {
+  return file === 'problem' ? snapshot.problem?.previewHtml : snapshot.files[file];
+}
+
 function Preview({ label, snapshot, file }) {
   const problem = snapshot.problem;
-  const text = file === 'problem' ? problem?.previewHtml : snapshot.files[file];
+  const text = content(snapshot, file);
   return <section>
     <h3>{label}</h3>
     <p>{problem ? problem.problemId + '번 ' + problem.title : '문제 없음'}</p>
@@ -20,24 +27,29 @@ function Preview({ label, snapshot, file }) {
   </section>;
 }
 
-function Comparison({ current, other, label }) {
+function Comparison({ current, other, label, showOriginals = false }) {
   const [chosen, setChosen] = useState('');
   const files = [...new Set([...Object.keys(current.files), ...Object.keys(other.files)])];
   if (current.problem || other.problem) files.push('problem');
-  const changed = name => name === 'problem' ? current.problem?.previewHtml !== other.problem?.previewHtml
-    : current.files[name] !== other.files[name];
-  const code = files.find(name => !['input.txt', 'style.css', 'problem'].includes(name) && changed(name));
+  const changed = name => content(other, name) !== content(current, name);
+  const changedCode = name => !['input.txt', 'style.css', 'problem'].includes(name) && changed(name);
+  const code = files.includes(current.currentFile) && changedCode(current.currentFile)
+    ? current.currentFile : files.find(changedCode);
   const file = files.includes(chosen) ? chosen : code ?? files.find(changed) ?? files[0];
   return <>
     <label>비교 파일 <select value={file} onChange={event => setChosen(event.target.value)}>
       {files.map(name => <option key={name} value={name}>
-        {name === 'problem' ? '문제 HTML' : name}{changed(name) ? ' · 변경' : ''}
+        {name === 'problem' ? '문제 HTML' : name} · {fileChange(content(other, name), content(current, name))}
       </option>)}
     </select></label>
-    <div className={styles.compare}>
-      <Preview label="이 탭의 초안" snapshot={current} file={file} />
-      <Preview label={label} snapshot={other} file={file} />
-    </div>
+    <WorkspaceDiff key={file} label={label} before={content(other, file)} after={content(current, file)} />
+    <details open={showOriginals}>
+      <summary>양쪽 원본과 작업공간 정보</summary>
+      <div className={styles.compare}>
+        <Preview label={label} snapshot={other} file={file} />
+        <Preview label="이 탭의 초안" snapshot={current} file={file} />
+      </div>
+    </details>
   </>;
 }
 
@@ -93,7 +105,8 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
     </>}
     <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
-    <CompletionDialog />
+    <CompletionDialog scope={String(memberId ?? 'guest')} />
+    <VimToggle memberId={memberId} />
     {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>
       이전 미저장본 내려받기
     </button>}
@@ -109,7 +122,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
         <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
         {JSON.stringify(snapshot.solutions) !== JSON.stringify(conflict.snapshot.solutions) &&
           <p>문제 보관함이 달라요. 선택한 작업의 보관함만 남으니 덮어쓰기 전에 양쪽을 확인해 주세요.</p>}
-        <Comparison current={snapshot} other={conflict.snapshot} label={remote} />
+        <Comparison current={snapshot} other={conflict.snapshot} label={remote} showOriginals />
         <footer>
           <button type="button" onClick={() => apply(() => resolve(false, exported))}>현재 작업으로 덮어쓰기</button>
           <button type="button" onClick={() => apply(() => resolve(true, exported))}>{remote} 열기</button>

@@ -10,16 +10,24 @@ import { getLanguageFromFile } from '../lib/fileManager.js';
 import { firstWorkspaceFile } from '../lib/workspaceSnapshot.js';
 import { skeletonCodes } from '../constants/skeletonCode.js';
 
-export function useExecutionTarget(initial, files, activeFile, problemId) {
+const runnable = file => Boolean(file) && runnableLanguages.includes(getLanguageFromFile(file));
+
+export function useExecutionTarget(initial, files, activeFile, problemId, restoredTarget) {
   const [codeRevisions, setCodeRevisions] = useState(() => new Map());
-  const [lastCodeFile, setLastCodeFile] = useState(() => {
+  const [last, setLast] = useState(() => {
     const group = initial?.groups?.find(group => group.id === initial.activeGroupId);
-    return group?.tabs.findLast(file => runnableLanguages.includes(getLanguageFromFile(file)))
-      ?? firstWorkspaceFile(initial?.files ?? skeletonCodes);
+    const filename = initial?.lastCodeFile ?? group?.tabs.findLast(runnable)
+      ?? initial?.openTabs?.findLast(runnable) ?? firstWorkspaceFile(initial?.files ?? skeletonCodes);
+    return { filename, problemId };
   });
   const language = getLanguageFromFile(activeFile || '');
   const activeFileRunnable = runnableLanguages.includes(language);
-  if (activeFileRunnable && lastCodeFile !== activeFile) setLastCodeFile(activeFile);
+  const preferred = last.problemId === problemId ? last.filename : restoredTarget ?? last.filename;
+  const names = Object.keys(files);
+  const keepPreferred = !names.length || (Object.hasOwn(files, preferred) && runnable(preferred));
+  const lastCodeFile = activeFileRunnable ? activeFile : keepPreferred ? preferred
+    : names.find(runnable) ?? firstWorkspaceFile(files);
+  if (lastCodeFile !== last.filename || last.problemId !== problemId) setLast({ filename: lastCodeFile, problemId });
   const codeLanguage = getLanguageFromFile(lastCodeFile);
   const runFilename = activeFileRunnable ? activeFile : lastCodeFile;
   const runLanguage = getLanguageFromFile(runFilename);
@@ -35,7 +43,13 @@ export function useExecutionTarget(initial, files, activeFile, problemId) {
     setCodeRevisions(previous => new Map(previous).set(key, (previous.get(key) ?? 0) + 1));
   }
 
-  return { target, markEdited, lastCodeFile, language, codeLanguage, activeFileRunnable };
+  function changeTarget(source, name) {
+    if (source) markEdited(source);
+    if (name) markEdited(name);
+    if (source === lastCodeFile && runnable(name)) setLast({ filename: name, problemId });
+  }
+
+  return { target, markEdited, changeTarget, lastCodeFile, language, codeLanguage, activeFileRunnable };
 }
 
 export function useCodeExecution(target, problem, unavailable, onComplete) {

@@ -5,6 +5,8 @@ import TitleBar from "../components/UI/TitleBar";
 import LearningHub from "../components/learning/LearningHub";
 import { useLearning } from "../hooks/useLearning";
 import FileExplorer from "../components/Sidebar/FileExplorer";
+import FileDialog, { FileActions } from "../components/Sidebar/FileDialog";
+import { changeWorkspaceFile } from "../lib/workspaceFiles";
 import EditorGroup from "../components/Editor/EditorGroup";
 import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
 import GroupResizer from "../components/Editor/GroupResizer";
@@ -220,6 +222,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [recommendationSuggestion, setRecommendationSuggestion] = useState(null);
   const [copyNotice, setCopyNotice] = useState(null);
+  const [fileDialog, setFileDialog] = useState(null);
   const { workspaceRef, isMobile, wide, mobileView, setMobileView } = useMobileWorkspace();
   const canAdmin = account?.isAdmin === true;
   const [exampleHint, setExampleHint] = useState(null);
@@ -248,13 +251,14 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const recommendationActive = activeFile === "옜다추천.ai";
 
   const {
-    workspaceReady, solutions, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
+    workspaceReady, solutions, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
     problemNumber, setProblemNumber, currentProblemNumber, isLoadingProblem, loadingSubmittedProblem,
     handleLoadProblem, openProblemPreview, profileInfo, profileFilename, profileHtmlViewMode, profileLoadError,
     isLoadingProfile, handleLoadProfile, handleTabDoubleClick,
   } = useProblem({
     initial, account, setAccount, setLoginError, files, setFiles, isInitialized, latestSnapshot,
-    installPreview, handleOpenFile, activeGroupId, onProblemSelected: clearExampleHint,
+    installPreview, handleOpenFile, activeGroupId, setEditorLayout: editorLayout.setEditorLayout,
+    onProblemSelected: () => { clearExampleHint(); setFileDialog(null); },
     onShowPreview: view => { if (isMobile) setMobileView(view); },
     onRestored: () => {
       if (!recommendationConnection) return;
@@ -265,8 +269,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
 
   const problemId = String(problemInfo?.problemId ?? "");
-  const { target, markEdited, lastCodeFile, language, codeLanguage, activeFileRunnable } =
-    useExecutionTarget(initial, files, activeFile, problemId);
+  const { target, markEdited, changeTarget, lastCodeFile, language, codeLanguage, activeFileRunnable } =
+    useExecutionTarget(initial, files, activeFile, problemId, restoredTarget);
   const { filename: runFilename, language: runLanguage, code: runCode } = target;
   const batchUnavailable = adminVisible || !runnableLanguages.includes(runLanguage)
     ? "실행을 지원하는 코드 파일을 열어 주세요."
@@ -295,11 +299,27 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : "";
 
   const backup = useMemo(() => workspaceReady ? workspaceBackup({
-    files, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs,
-  }) : null, [solutions, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
+    files, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
+  }) : null, [solutions, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
+
+  function openFileDialog(action, source) {
+    setFileDialog({ action, source });
+  }
+
+  function applyFileChange(change) {
+    const next = changeWorkspaceFile({ files, layout: editorLayout.layout, solutions }, change);
+    if (next.error) return next.error;
+    setFiles(next.files);
+    editorLayout.setEditorLayout(next.layout);
+    changeTarget(change.source, change.name);
+    if (change.action === "create") {
+      leaveAdminTab();
+      setMobileView("code");
+    }
+  }
 
   // 파일 다운로드 함수
   const handleDownloadFile = useCallback((filename, content) => {
@@ -347,7 +367,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   useEffect(() => {
     const handleKeyDown = event => {
-      if ((canAdmin && adminTab?.active) || !event.ctrlKey || event.key !== "s") return;
+      if (fileDialog || (canAdmin && adminTab?.active) || !event.ctrlKey || event.key !== "s") return;
       event.preventDefault();
       const editor = editorRefs.current[`${activeGroupId}-${activeFile}`];
       if (!editor?.getModel()) return;
@@ -357,7 +377,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeGroupId, activeFile, updateFile, handleDownloadFile, canAdmin, adminTab]);
+  }, [activeGroupId, activeFile, updateFile, handleDownloadFile, canAdmin, adminTab, fileDialog]);
 
   function askRecommendation(text, groupId) {
     setRecommendationSuggestion({ text });
@@ -375,6 +395,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const handleEditorMount = useCallback((editor, groupId, filename) => {
     const editorKey = `${groupId}-${filename}`;
     editorRefs.current[editorKey] = editor;
+    editor.onDidDispose(() => {
+      if (editorRefs.current[editorKey] === editor) delete editorRefs.current[editorKey];
+      if (editorRefs.current[groupId] === editor) delete editorRefs.current[groupId];
+    });
     // 기존 그룹별 참조도 유지 (하위 호환성)
     editorRefs.current[groupId] = editor;
 
@@ -481,6 +505,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       }}
     >
       <TitleBar
+        styleCss={styleCss}
         onOpenLearning={() => learning.open()}
         learningPending={Boolean(learning.failed || learning.pending)}
         problemNumber={problemNumber}
@@ -563,7 +588,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         >
           <div
             style={{
-              padding: "10px",
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+              padding: "5px 10px",
               fontSize: "11px",
               fontWeight: 600,
               textTransform: "uppercase",
@@ -572,6 +598,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             }}
           >
             Explorer
+            {workspaceReady && <FileActions create onAction={openFileDialog} />}
           </div>
           <FileExplorer
             files={files}
@@ -579,6 +606,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             currentFile={adminActive ? adminTabId : currentFile}
             canAdmin={canAdmin}
             onFileClick={handleOpenFile}
+            onAction={workspaceReady ? openFileDialog : undefined}
             currentThemeMode={themeMode}
             onThemeToggle={handleThemeToggle}
           />
@@ -597,13 +625,16 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             overflow: "hidden",
           }}
         >
-          <label className="workspace-mobile-file" data-assistant={!adminActive && (chatActive || recommendationActive)}>
-            파일 <select value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
+          {fileDialog && <FileDialog {...fileDialog} scope={String(account?.id ?? "guest")}
+            files={files} onClose={() => setFileDialog(null)} onApply={applyFileChange} />}
+          <div className="workspace-mobile-file" data-assistant={!adminActive && (chatActive || recommendationActive)}>
+            <select aria-label="파일" style={{ flex: 1, minWidth: 0 }} value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
               {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
               {Object.keys(files).map(file => <option key={file}>{file}</option>)}
               {canAdmin && <option value={adminTabId}>{adminTabLabel}</option>}
             </select>
-          </label>
+            {workspaceReady && <FileActions create filename={adminActive ? undefined : activeFile} onAction={openFileDialog} />}
+          </div>
           <div className="workspace-editor-row"
             style={{
               display: "flex",

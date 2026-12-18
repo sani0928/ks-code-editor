@@ -395,6 +395,7 @@ export default function EditorGroup({
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language="html"
@@ -422,6 +423,7 @@ export default function EditorGroup({
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language="html"
@@ -434,6 +436,7 @@ export default function EditorGroup({
               return (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language={fileLanguage}

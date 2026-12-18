@@ -4,6 +4,7 @@ import { attachCompletions, completionOptions, prepareJavaScript } from '../lib/
 import {
   getCompletionPreferences, saveCompletionPreferences, subscribeCompletionPreferences,
 } from '../lib/completionPreferences.js';
+import { deleteUserCodePreset, getUserCodePresets, saveUserCodePreset } from '../lib/userCodePresets.js';
 
 function mockMonaco() {
   const providers = new Set();
@@ -18,9 +19,9 @@ function mockMonaco() {
       },
     },
   };
-  function mount() {
-    const editor = { onDidDispose(callback) { this.dispose = callback; } };
-    attachCompletions(editor, monaco);
+  function mount(model, scope) {
+    const editor = { getModel: () => model, onDidDispose(callback) { this.dispose = callback; } };
+    attachCompletions(editor, monaco, scope);
     return editor;
   }
   function suggest(model) {
@@ -157,4 +158,60 @@ test('전체 및 스니펫 설정 분리, 새로고침, 잘못된 설정과 쓰�
   assert.deepEqual(suggest(model), []);
   unsubscribe();
   assert.equal(changes, 4);
+});
+
+test('같은 언어의 사용자 스니펫 우선, 모델 계정과 언어 분리, 삽입 문법 및 제안 끄기', async t => {
+  const values = new Map();
+  globalThis.window = Object.assign(new EventTarget(), { localStorage: {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  } });
+  t.after(() => {
+    saveCompletionPreferences({ enabled: true, snippetsEnabled: true });
+    delete globalThis.window;
+  });
+  saveCompletionPreferences({ enabled: true, snippetsEnabled: true });
+  const { SnippetParser } = await import('monaco-editor/esm/vs/editor/contrib/snippet/browser/snippetParser.js');
+  const body = '  ${1:한글} $1 $HOME \\$2 \\path {value}\n$0';
+  const preset = { name: '내 탐색', language: 'python', prefix: 'bfs', body };
+  saveUserCodePreset('member-a', 'snippets', preset);
+  saveUserCodePreset('guest', 'snippets', { ...preset, prefix: 'guest_code' });
+  saveUserCodePreset('member-a', 'snippets', { ...preset, prefix: 'types', language: 'typescript' });
+  const { monaco, mount, suggest, providers } = mockMonaco();
+  const a = file('python');
+  const b = file('python');
+  const ts = file('typescript');
+  const owner = mount(a, 'member-a');
+  const guest = mount(b, 'guest');
+  mount(ts, 'member-a');
+  assert.equal(providers.size, 1);
+  const [userBfs] = suggest(a).filter(item => item.label === 'bfs');
+  assert.equal(suggest(a).filter(item => item.label === 'bfs').length, 1);
+  assert.equal(userBfs.detail, '내 탐색 · 사용자 스니펫');
+  assert.equal(userBfs.insertTextRules, 4);
+  const parsed = new SnippetParser().parse(userBfs.insertText);
+  assert.equal(parsed.toString(), '  한글 한글 $HOME $2 \\path {value}\n');
+  assert.deepEqual(parsed.placeholders.map(item => item.index), [1, 1, 0]);
+  assert.ok(!suggest(a).some(item => item.label === 'guest_code' || item.label === 'types'));
+  assert.ok(suggest(b).some(item => item.label === 'guest_code'));
+  assert.ok(suggest(b).some(item => item.label === 'bfs' && item.detail !== userBfs.detail));
+  assert.deepEqual(suggest(ts).map(item => item.label), ['types']);
+  const shared = mount(a, 'member-b');
+  assert.ok(!suggest(a).some(item => item.detail === userBfs.detail));
+  shared.dispose();
+  assert.equal(providers.size, 1);
+
+  const [original] = getUserCodePresets('member-a').snippets;
+  saveUserCodePreset('member-a', 'snippets', { ...original, prefix: 'changed' }, original);
+  assert.ok(suggest(a).some(item => item.label === 'changed'));
+  deleteUserCodePreset('member-a', 'snippets', getUserCodePresets('member-a').snippets[0]);
+  assert.ok(!suggest(a).some(item => item.label === 'changed'));
+  attachCompletions(owner, monaco, 'member-b');
+  assert.ok(!suggest(a).some(item => item.detail === userBfs.detail));
+  saveCompletionPreferences({ enabled: true, snippetsEnabled: false });
+  assert.ok(!suggest(b).some(item => item.kind === 3));
+  assert.ok(suggest(b).some(item => item.label === 'print'));
+  saveCompletionPreferences({ enabled: false, snippetsEnabled: true });
+  assert.deepEqual(suggest(b), []);
+  guest.dispose();
 });
