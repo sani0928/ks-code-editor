@@ -32,6 +32,7 @@ test('Google Tag Manager loads once and drops arbitrary campaign, referrer and O
   assert.deepEqual(Array.from(browser.dataLayer[1]), ['set', {
     page_location: origin + '/',
     page_referrer: '',
+    send_page_view: false,
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
   }]);
