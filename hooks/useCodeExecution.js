@@ -84,7 +84,7 @@ export function useCodeExecution(target, problem, unavailable, onComplete) {
     job.controller.abort();
     current.current = null;
     setRunning(null);
-    if (job.kind !== 'counterexample') setExecution(stoppedExecution(job.environment));
+    if (job.kind === 'single') setExecution(stoppedExecution(job.environment));
   }
 
   function isCurrentTarget() {
@@ -103,7 +103,7 @@ export function useCodeExecution(target, problem, unavailable, onComplete) {
       if (ownsRun()) setRunning({ kind, environment, problemId, phase: value });
     };
     const execute = run => runSnapshot(run, signal, phase);
-    if (kind !== 'counterexample') setExecution(null);
+    if (kind === 'single') setExecution(null);
     try {
       return await work({ signal, execute, environment, ownsRun });
     } catch (error) {
@@ -116,12 +116,12 @@ export function useCodeExecution(target, problem, unavailable, onComplete) {
     }
   }
 
-  function runSingle(inputText) {
+  function runSingle(inputText, sample) {
     return start('single', async ({ signal, execute, environment }) => {
       const run = { ...target, inputText };
       const output = await execute(run);
       if (signal.aborted) return;
-      const comparison = output.status === 'success' ? compareExample(problem, inputText, output.stdout ?? '') : null;
+      const comparison = output.status === 'success' ? compareExample(problem, inputText, output.stdout ?? '', sample) : null;
       onComplete?.(problem, singleOutcome(output, comparison));
       setExecution({
         ...output, environment, run: { ...run, status: output.status },

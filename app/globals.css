@@ -1392,3 +1392,13 @@ body {
   .admin-summary > div:nth-child(3) { border-inline-start: 0; }
   .admin-summary > div:nth-child(n + 3) { border-top: 1px solid var(--admin-border); }
 }
+
+.execution-file { max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.execution-input { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.execution-input :is(select,textarea) {
+  color: inherit; background: var(--color-bg-input, var(--color-bg-sidebar));
+  font: inherit; padding: .32rem .5rem; border: 1px solid var(--color-border-default); border-radius: 4px;
+}
+.execution-input textarea { box-sizing: border-box; width: 100%; resize: vertical; line-height: 1.4; }
+.workspace-music summary { cursor: pointer; }
+.workspace-music > div { position: fixed; z-index: 30; top: 42px; right: 8px; padding: 8px; background: var(--color-bg-header); }

@@ -2,6 +2,8 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getProblemPreviewFilename, getProfilePreviewFilename } from "../lib/fileManager.js";
+import { inputForProblem } from "../lib/workspaceInput.js";
+import { skeletonCodes } from "../constants/skeletonCode.js";
 import { normalizeWorkspace, switchSolution } from "../lib/workspaceSnapshot.js";
 import { restoreSolutionFiles, reconcileSolutionTabs } from "../lib/workspaceFiles.js";
 import {
@@ -31,6 +33,7 @@ export function useProblem({
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
+  const [inputState, setInputState] = useState(initial?.inputState);
   const [solutions, setSolutions] = useState(initial?.solutions ?? {});
   const [restoredTarget, setRestoredTarget] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
@@ -89,8 +92,12 @@ export function useProblem({
       if (String(data.problemId) !== id || !normalizeWorkspace({ files: {}, problem: record })) {
         throw new Error("문제 형식을 확인할 수 없어 현재 작업을 유지합니다.");
       }
+      let initialInput;
       if (open && current && String(data.problemId) !== current.problem?.problemId) {
         const next = switchSolution(current, String(data.problemId));
+        const input = inputForProblem(current, data, skeletonCodes["input.txt"]);
+        initialInput = input.text;
+        setInputState(input.inputState);
         setRestoredTarget(current.solutions[id]?.lastCodeFile ?? null);
         setSolutions(next.solutions);
         if (next.restored && current.problem) {
@@ -107,7 +114,7 @@ export function useProblem({
       installPreview({
         filename, html: problemHtml, previousFilename, open, groupId,
         placeholderFilename: files["problem.html"] === "" ? "problem.html" : undefined,
-        initialInput: open && id !== currentProblemNumber && !current?.solutions?.[data.problemId] ? data.sampleInputs?.[0] : undefined,
+        initialInput,
       });
       setCurrentProblemNumber(id);
       setProblemInfo(record);
@@ -258,7 +265,7 @@ export function useProblem({
   };
 
   return {
-    workspaceReady, solutions, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
+    workspaceReady, solutions, inputState, setInputState, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
     problemNumber, setProblemNumber, currentProblemNumber, isLoadingProblem: pendingId !== null,
     loadingSubmittedProblem: pendingId === problemNumber.trim(), handleLoadProblem, openProblemPreview,
     profileInfo, profileFilename, profileHtmlViewMode, profileLoadError, isLoadingProfile, handleLoadProfile,

@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
 import ExecutionNotice from './ExecutionNotice';
-import MusicPlayer from './MusicPlayer';
 import CodeEvaluation from './CodeEvaluation';
 import { compileTimeoutMs, executionNotice, providerTimeoutMs } from '../../lib/execution';
 import { batchEvidence, directEvidence, reviewAttempt } from '../../lib/reviewNotebook.js';
@@ -46,29 +45,17 @@ const statusLabels = {
   running: '실행 중…',
 };
 
-const clockFormatter = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-});
-
 export default function OutputPanel({ result, stale, environment, runPhase, runUnavailableReason, onRunCode, onStopCode,
-  isCollapsed, onCollapseChange, samples, onApplySample, onAskHint, evaluation, onRecordMistake, children }) {
-  const [currentTime, setCurrentTime] = useState('');
+  isCollapsed, onCollapseChange, samples, input, selected, onEditInput, onSelectInput, oldInput, inputAvailable, stopLabel, filename, onAskHint, evaluation, onRecordMistake, children }) {
+  const [expanded, setExpanded] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
-  const [sampleStatus, setSampleStatus] = useState('');
   const canCopy = Boolean(result?.stdout || result?.stderr || result?.compilerOutput);
   const runDisabled = !runPhase && Boolean(runUnavailableReason);
   const statusLabel = statusLabels[runPhase] || statusLabels[result?.errorKind] || statusLabels[result?.status];
   const resultStatus = runPhase ? 'idle' : result?.status;
   const notice = executionNotice(environment, runPhase, result);
   const record = evaluation?.accountId && !runPhase ? onRecordMistake ?? evaluation.onRecordMistake : undefined;
-  const direct = record && !stale && directEvidence(evaluation.problem, result);
-
-  useEffect(() => {
-    const updateTime = () => setCurrentTime(clockFormatter.format(new Date()));
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
-  }, []);
+  const direct = record && !oldInput && !stale && directEvidence(evaluation.problem, result);
 
   async function copyOutput() {
     try {
@@ -92,11 +79,11 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
   return (
     <section className="execution-panel" aria-label="실행 결과">
       <div className="execution-toolbar">
-        <strong>OUTPUT</strong>
+        <strong className="execution-file" title={filename}>{filename}</strong>
         <div className="execution-actions">
           <button type="button" onClick={runOrStop} className="execution-run"
             disabled={runDisabled} title={runDisabled ? runUnavailableReason : undefined}>
-            {runPhase ? '중지' : '▶ 실행'}
+            {runPhase ? stopLabel : '▶ 입력 실행'}
           </button>
           <CodeEvaluation key={evaluation?.problem?.problemId} {...evaluation} onRecordMistake={record} />
         </div>
@@ -105,8 +92,6 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
           <PiCopySimple />
         </button>
         <div className="execution-tools">
-          <div className="execution-music"><MusicPlayer /></div>
-          <time>{currentTime}</time>
           <button type="button" aria-expanded={!isCollapsed} aria-label={isCollapsed ? '출력 펼치기' : '출력 접기'}
             onClick={() => onCollapseChange(!isCollapsed)}>
             {isCollapsed ? <PiCaretUp /> : <PiCaretDown />}
@@ -115,8 +100,22 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
       </div>
       {!isCollapsed && (
         <div className="execution-content">
+          <div className="execution-input">
+            <label htmlFor="stdin">입력</label>
+            <select aria-label="입력 선택" value={selected ?? 'direct'} disabled={!inputAvailable}
+              onChange={event => onSelectInput(event.target.value === 'direct' ? null : Number(event.target.value))}>
+              <option value="direct">직접 입력</option>
+              {samples?.map((_, i) => <option key={i} value={i}>예제 {i + 1}</option>)}
+            </select>
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? '입력 줄이기' : '입력 확장'}</button>
+            <textarea id="stdin" spellCheck={false} rows={expanded ? 10 : 2} placeholder="빈 입력" value={input}
+              disabled={!inputAvailable} onChange={event => onEditInput(event.target.value)} />
+          </div>
+          {!inputAvailable && <p>입력 저장 공간이 부족합니다. 백업 후 파일 수를 줄여 주세요.</p>}
+          {runUnavailableReason && <small>{runUnavailableReason}</small>}
+          {oldInput && <details><summary>이전 입력 결과 · 실행 당시 입력 보기</summary><pre>{result.run.inputText || '(빈 입력)'}</pre></details>}
           {stale && <p role="status">{result.run.filename}의 이전 코드 실행 결과입니다. 현재 코드를 다시 실행해 주세요.</p>}
-          {environment && <ExecutionNotice {...notice} />}
+          {environment && (result || runPhase) && <ExecutionNotice {...notice} compact />}
           {notice.status === 'stopped' && notice.message && <p>{notice.message}</p>}
           {environment === 'remote' && (
             <details>
@@ -126,28 +125,14 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
               1 MiB까지만 받습니다. 요청을 중단해도 원격 작업은 계속될 수 있습니다.
             </details>
           )}
-          {samples?.length > 0 && (
-            <div className="execution-samples">
-              {samples.map((sample, index) => (
-                <button key={index} type="button" onClick={() => {
-                  onApplySample(sample);
-                  setSampleStatus(`input.txt에 예제 ${index + 1} 입력을 적용했습니다.`);
-                }}>
-                  예제 {index + 1} 입력 적용
-                </button>
-              ))}
-              <span role="status">{sampleStatus}</span>
-            </div>
-          )}
           {copyStatus && <p role="status">{copyStatus}</p>}
-          {!result && !runPhase && <p>단일 실행은 input.txt에서 입력을 읽습니다.</p>}
           {result?.version && <small>런타임 {result.version}</small>}
           {result?.exitCode != null && <small>종료 코드 {result.exitCode}</small>}
           {result?.compilerOutput && result.compilerOutput !== notice.message && <><h3>컴파일 메시지</h3><pre>{result.compilerOutput}</pre></>}
           {result?.stderr && result.stderr !== notice.message && <><h3>표준 오류</h3><pre>{result.stderr}</pre></>}
           {result?.comparison ? (
             <div className="execution-comparison">
-              <h3>예제 {result.comparison.number} · {result.comparison.matches ? '출력 일치' : '출력 불일치'}</h3>
+              <h3>단일 실행 · 예제 {result.comparison.number} · {result.comparison.matches ? '출력 일치' : '출력 불일치'}</h3>
               <div className="execution-comparison-grid">
                 <div><h4>기대 출력</h4><pre>{result.comparison.expected}</pre></div>
                 <div><h4>내 출력</h4><pre>{result.comparison.actual}</pre></div>

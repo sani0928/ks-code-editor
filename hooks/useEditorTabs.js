@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { skeletonCodes } from "../constants/skeletonCode.js";
 import { firstWorkspaceFile } from "../lib/workspaceSnapshot.js";
 import {
   adminTabId, closeEditorTab, moveEditorTab, openEditorTab, reorderEditorTab, replaceEditorTab, splitEditorGroup,
@@ -82,7 +81,7 @@ export function useEditorTabs({ layout, setEditorLayout }, files, setFiles, canA
     setFiles(previous => {
       const next = { ...previous, [filename]: html };
       for (const name of replacedFiles) delete next[name];
-      if (initialInput !== undefined && next["input.txt"] === skeletonCodes["input.txt"]) {
+      if (initialInput !== undefined) {
         next["input.txt"] = initialInput;
       }
       return next;

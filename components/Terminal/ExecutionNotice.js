@@ -54,7 +54,7 @@ function findIndexError(message) {
   return { line: editorFrames.at(-1)?.[1] };
 }
 
-export default function ExecutionNotice({ environment, status, errorKind, message, limits }) {
+export default function ExecutionNotice({ environment, status, errorKind, message, limits, compact }) {
   const isRemote = environment === 'remote';
   const isError = status === 'error';
   const stopped = status === 'stopped' || (isError && errorKind === 'cancelled');
@@ -74,11 +74,11 @@ export default function ExecutionNotice({ environment, status, errorKind, messag
         <strong>{isRemote ? '원격 실행' : '브라우저 Python'}</strong>
         <span role="status" aria-atomic="true">{statusLabel}</span>
       </div>
-      <dl className={styles.limits} aria-label="실행 한도">
+      {(!compact || isError) && <dl className={styles.limits} aria-label="실행 한도">
         <div><dt>시간</dt><dd>{formatTime(limits?.timeMs)}</dd>{isRemote && <dd>요청 기준</dd>}</div>
         <div><dt>메모리</dt><dd>{formatBytes(limits?.memoryBytes)}</dd></div>
         <div><dt>출력</dt><dd>{formatBytes(limits?.outputBytes)}</dd></div>
-      </dl>
+      </dl>}
       {indexError ? (
         <p>리스트나 튜플의 범위를 벗어난 위치에 접근했어요. 예를 들어 항목이 3개인 리스트의 첫 인덱스는 0이고 마지막 인덱스는 2예요. 반복 범위와 입력 개수를 확인해 보세요.</p>
       ) : hint && <p>{hint}</p>}

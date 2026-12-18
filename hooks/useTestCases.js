@@ -9,7 +9,8 @@ const empty = new Map();
 
 export function useTestCases(initialCases, problem, target, runner, unavailable, onComplete) {
   const { problemId } = target;
-  const { activeRun, start, stop, isCurrentTarget } = runner;
+  const key = problemId || 'standalone';
+  const { activeRun, start, isCurrentTarget } = runner;
   const [testCases, setTestCases] = useState(initialCases ?? {});
   const [results, setResults] = useState(() => new Map());
   const records = results.get(problemId) ?? empty;
@@ -23,13 +24,13 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
 
   function addCase(value) {
     const item = customCase(value);
-    if (!isCurrentTarget() || !problemId || !item || activeRun) return false;
-    setTestCases(previous => addTestCase(previous, problemId, item));
+    if (!isCurrentTarget() || !item || activeRun) return false;
+    setTestCases(previous => addTestCase(previous, key, item));
     return true;
   }
   function removeCase(id) {
-    if (activeRun || !testCases[problemId]?.some(item => item.id === id)) return;
-    setTestCases(previous => removeTestCase(previous, problemId, id));
+    if (activeRun || !testCases[key]?.some(item => item.id === id)) return;
+    setTestCases(previous => removeTestCase(previous, key, id));
     const next = new Map(records);
     next.delete(id);
     setRecords(next);
@@ -70,7 +71,7 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
     batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
     panel: {
       cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,
-      onRunAll: () => runTests(false), onRetryFailed: () => runTests(true), onStop: stop,
+      onRunAll: () => runTests(false), onRetryFailed: () => runTests(true), batchRunning: activeRun?.kind === 'batch',
     },
   };
 }

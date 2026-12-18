@@ -252,7 +252,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const recommendationActive = activeFile === "옜다추천.ai";
 
   const {
-    workspaceReady, solutions, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
+    workspaceReady, solutions, inputState, setInputState, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
     problemNumber, setProblemNumber, currentProblemNumber, isLoadingProblem, loadingSubmittedProblem,
     handleLoadProblem, openProblemPreview, profileInfo, profileFilename, profileHtmlViewMode, profileLoadError,
     isLoadingProfile, handleLoadProfile, handleTabDoubleClick,
@@ -270,7 +270,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
 
   const problemId = String(problemInfo?.problemId ?? "");
-  const { target, markEdited, changeTarget, lastCodeFile, language, codeLanguage, activeFileRunnable } =
+  const { target, markEdited, changeTarget, lastCodeFile, language, codeLanguage } =
     useExecutionTarget(initial, files, activeFile, problemId, restoredTarget);
   const { filename: runFilename, language: runLanguage, code: runCode } = target;
   const batchUnavailable = adminVisible || !runnableLanguages.includes(runLanguage)
@@ -278,8 +278,18 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : !runCode.trim() ? "실행할 코드를 입력해 주세요."
     : runLanguage !== "python" && !account ? "원격으로 실행하려면 solved.ac로 로그인해 주세요."
     : "";
-  const runUnavailableReason = !isMobile && !activeFileRunnable
-    ? "실행을 지원하는 코드 파일을 열어 주세요." : batchUnavailable;
+  const runUnavailableReason = batchUnavailable;
+  const input = files["input.txt"] ?? "";
+  const sample = inputState?.sample;
+  function selectInput(index) {
+    const direct = inputState?.direct ?? input;
+    updateFile("input.txt", index == null ? direct : problemInfo.sampleInputs[index]);
+    setInputState(index == null ? { edited: true } : { sample: index, direct });
+  }
+  function editInput(value) {
+    updateFile("input.txt", value);
+    setInputState({ edited: true });
+  }
   const onExpired = useCallback(() => {
     setAccount(null);
     setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
@@ -290,7 +300,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable, learning.record);
   const { testCases, cases, batchResults, addCase, removeCase } = tests;
   const runPhase = activeRun?.phase;
-  const evaluationExecution = canEvaluateRun(execution?.run, target) ? execution : tests.batchExecution;
+  const oldInput = Boolean(execution?.run && execution.run.inputText !== input);
+  const stopLabel = ({ single: "실행", batch: "테스트", counterexample: "반례" })[activeRun?.kind] + " 중지";
+  const evaluationExecution = !oldInput && canEvaluateRun(execution?.run, target) ? execution : tests.batchExecution;
   const canEvaluate = canEvaluateRun(evaluationExecution?.run, target);
   const evaluationUnavailableReason = !problemInfo ? "먼저 백준 문제를 가져와 주세요."
     : !account ? "solved.ac로 로그인하면 옜다평가를 이용할 수 있어요."
@@ -300,8 +312,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : "";
 
   const backup = useMemo(() => workspaceReady ? workspaceBackup({
-    files, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
-  }) : null, [solutions, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
+    files, inputState, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
+  }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
@@ -464,7 +476,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   function openMobileCode() {
     leaveAdminTab();
-    if (!runnableLanguages.includes(language) && activeFile !== "input.txt") handleOpenFile(lastCodeFile);
+    if (!runnableLanguages.includes(language)) handleOpenFile(lastCodeFile);
     setMobileView("code");
   }
 
@@ -485,7 +497,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   function runMobileCode() {
     if (runPhase) return runner.stop();
     openMobileOutput();
-    runner.runSingle(files["input.txt"] ?? "");
+    runner.runSingle(input, sample);
   }
 
   const goalWidget = account && learning.goals.widget && (
@@ -563,9 +575,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           aria-pressed={mobileView === "code" && !adminActive && chatActive}>힌트</button>
         <button type="button" onClick={() => openMobileAssistant("옜다추천.ai")}
           aria-pressed={mobileView === "code" && !adminActive && recommendationActive}>추천</button>
-        {mobileView === "code" && !adminActive && <button type="button" className="mobile-run"
+        {((mobileView === "code" && !adminActive) || (runPhase && mobileView !== "output")) && <button type="button" className="mobile-run"
           onClick={runMobileCode} disabled={!runPhase && Boolean(runUnavailableReason)}
-          title={runUnavailableReason || runFilename}>{runPhase ? "중지" : "▶ 실행"}</button>}
+          title={runUnavailableReason || runFilename}>{runPhase ? stopLabel : "▶ 실행"}</button>}
       </nav>
       {isMobile && (
         <section className="workspace-mobile-problem" aria-label="백준 문제" hidden={mobileView !== "problem"}>
@@ -641,7 +653,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           <div className="workspace-mobile-file" data-assistant={!adminActive && (chatActive || recommendationActive)}>
             <select aria-label="파일" style={{ flex: 1, minWidth: 0 }} value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
               {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
-              {Object.keys(files).map(file => <option key={file}>{file}</option>)}
+              {Object.keys(files).filter(file => file !== "input.txt").map(file => <option key={file}>{file}</option>)}
               {canAdmin && <option value={adminTabId}>{adminTabLabel}</option>}
             </select>
             {workspaceReady && <FileActions create filename={adminActive ? undefined : activeFile} onAction={openFileDialog} />}
@@ -685,7 +697,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
                   currentCode={target}
-                  lastExecution={selectChatExecution(target, execution, tests.batchExecution, batchResults)}
+                  lastExecution={selectChatExecution(target, oldInput ? null : execution, tests.batchExecution, batchResults)}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
@@ -752,21 +764,22 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                 (runnableLanguages.includes(runLanguage) ? (runLanguage === "python" ? "python" : "remote") : null)}
               runPhase={runPhase}
               runUnavailableReason={runUnavailableReason}
-              onRunCode={() => runner.runSingle(files["input.txt"] ?? "")}
+              onRunCode={() => runner.runSingle(input, sample)}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
                 batchResults, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
+                onStopCounterexample: activeRun?.kind === "counterexample" ? runner.stop : undefined,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
               isCollapsed={isTerminalCollapsed}
               onCollapseChange={handleTerminalCollapse}
               onStopCode={runner.stop}
               samples={Object.hasOwn(files, "input.txt") ? problemInfo?.sampleInputs : undefined}
-              onApplySample={sample => updateFile("input.txt", sample)}
-              onAskHint={!runner.stale && chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
+              input={input} onEditInput={editInput} selected={sample} onSelectInput={selectInput}
+              filename={runFilename} oldInput={oldInput} stopLabel={stopLabel}
+              inputAvailable={Object.hasOwn(files, "input.txt")}
+              onAskHint={!oldInput && !runner.stale && chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
             >
-              {problemInfo && <>
-                <small>{batchUnavailable || `테스트 실행 파일 · ${runFilename}`}</small>
-                <TestCasePanel key={problemId} {...tests.panel} onAdd={addCase} onRemove={removeCase} />
-              </>}
+              <TestCasePanel key={problemId} {...tests.panel} onAdd={addCase} onRemove={removeCase}
+                filename={runFilename} input={input} />
             </OutputPanel>
           </div>
         </div>

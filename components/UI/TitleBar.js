@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import SolvedAcLogin from './SolvedAcLogin';
 import AiDailyUsage from './AiDailyUsage';
+import MusicPlayer from '../Terminal/MusicPlayer';
 import MockExam from '../Exam/MockExam';
 import { getTierColor } from '../../lib/utils';
 
@@ -39,6 +40,7 @@ export default function TitleBar({
           {isLoadingProblem ? '불러오는 중…' : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
         </button>
       </form>
+      <details className="workspace-music"><summary>음악</summary><div><MusicPlayer /></div></details>
       <MockExam key={account?.id ?? 'guest'} scope={String(account?.id ?? 'guest')}
         styleCss={styleCss} initialProblem={currentProblemNumber} />
       {account && <button className="workspace-learning" type="button" aria-haspopup="dialog" onClick={onOpenLearning}
