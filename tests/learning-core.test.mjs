@@ -27,13 +27,13 @@ test('single, batch and counterexample record one completed action each without 
   renderToStaticMarkup(createElement(Probe));
   let status = 'success';
   t.mock.method(globalThis, 'fetch', async () => Response.json({ status, stdout: '3' }));
-  await tests.runSingle('1 2', 0);
+  await runner.runSingle('1 2', 0);
   await runner.runSingle('9 4');
-  await tests.panel.onRunAll();
+  await tests.runAll();
   await tests.runCounterexample({ source: 'ai', input: '2 3', expected: null, verified: false, id: 'counter' });
   status = 'service_error';
-  await tests.runSingle('1 2', 0);
-  await tests.panel.onRunAll();
+  await runner.runSingle('1 2', 0);
+  await tests.runAll();
   assert.deepEqual(history.map(item => item.outcome), ['passed', 'unverified', 'failed', 'unverified']);
   assert.equal(testOutcome(new Map([['1', { result: { status: 'cancelled' } }]])), null);
   assert.equal(makeActivity(null, 'passed'), null);

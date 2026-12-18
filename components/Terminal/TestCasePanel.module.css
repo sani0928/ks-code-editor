@@ -2,7 +2,7 @@
   display: grid;
   gap: .75rem;
   min-inline-size: 0;
-  margin-block: .75rem;
+  margin-block: .25rem;
   padding: .75rem;
   border: 1px solid var(--color-border-default);
   border-radius: 6px;
@@ -144,6 +144,7 @@
 }
 
 .caseBody {
+  grid-template-columns: minmax(0, 1fr);
   border-block-start: 1px solid var(--color-border-default);
 }
 

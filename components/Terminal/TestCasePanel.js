@@ -1,6 +1,8 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useImperativeHandle, useRef, useState } from 'react';
+import ExecutionNotice from './ExecutionNotice.js';
+import { executionNotice, stoppedExecution } from '../../lib/execution.js';
 import styles from './TestCasePanel.module.css';
 
 const sourceLabels = {
@@ -19,7 +21,8 @@ const statusLabels = {
   unverified: '확인 필요',
 };
 
-function TestCaseForm({ initial, id, onAdd, running }) {
+function TestCaseForm({ legacyInput, id, onAdd, running }) {
+  const input = useRef(null);
   const [expectedUnknown, setExpectedUnknown] = useState(false);
 
   function submit(event) {
@@ -44,13 +47,17 @@ function TestCaseForm({ initial, id, onAdd, running }) {
         <div className={styles.columns}>
           <label>
             입력
-            <textarea defaultValue={initial} name="input" rows={3} spellCheck={false} />
+            <textarea ref={input} autoFocus name="input" rows={3} spellCheck={false} />
           </label>
           <label>
             기대 출력
             <textarea name="expected" rows={3} spellCheck={false} disabled={expectedUnknown} />
           </label>
         </div>
+        {legacyInput != null && <button type="button" onClick={() => {
+          input.current.value = legacyInput;
+          input.current.focus();
+        }}>이전 입력 불러오기</button>}
         <label className={styles.checkbox}>
           <input type="checkbox" checked={expectedUnknown} onChange={event => setExpectedUnknown(event.target.checked)} />
           기대 출력 미정
@@ -75,11 +82,46 @@ function CaseValue({ label, value, emptyLabel, missingLabel, fullWidth }) {
   );
 }
 
-export default function TestCasePanel({ cases, results, running, runUnavailableReason, onRunAll, onRetryFailed, input, filename, batchRunning, recordable, onRecord, onAdd, onRemove }) {
+function RowOutput({ result, label }) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const { actual, error, output, environment, status } = result;
+  const notice = executionNotice(environment, null, status === 'cancelled' ? stoppedExecution(environment) : output);
+  const messages = [...new Set([output?.compilerOutput, output?.stderr, error].filter(Boolean))];
+
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus('복사했습니다.');
+    } catch {
+      setCopyStatus('내용을 선택해 직접 복사해 주세요.');
+    }
+  }
+
+  return <>
+    {['error', 'cancelled'].includes(status) && environment && <ExecutionNotice {...notice} compact />}
+    {notice.status === 'stopped' && <p>{notice.message}</p>}
+    {messages.filter(text => text !== notice.message).map(text => (
+      <div key={text}><strong>{text === output?.stderr ? '표준 오류' : '오류 메시지'}</strong><pre>{text}</pre></div>
+    ))}
+    {output?.version && <small>런타임 {output.version}</small>}
+    {output?.exitCode != null && <small>종료 코드 {output.exitCode}</small>}
+    {actual != null && <button type="button" aria-label={label + ' 출력 복사'} onClick={() => copy(actual)}>출력 복사</button>}
+    {messages.length > 0 && <button type="button" aria-label={label + ' 오류 복사'} onClick={() => copy(messages.join('\n'))}>오류 복사</button>}
+    {copyStatus && <span role="status">{copyStatus}</span>}
+  </>;
+}
+
+export default function TestCasePanel({ ref, cases, results, running, runUnavailableReason, onRetryFailed, legacyInput,
+  filename, batchRunning, recordable, onRecord, onAskHint, onAdd, onRemove }) {
   const formId = useId();
   const addButton = useRef(null);
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState('');
+  useImperativeHandle(ref, () => ({
+    openForm() {
+      setAdding(true);
+      requestAnimationFrame(() => document.getElementById(formId)?.elements.namedItem('input')?.focus());
+    },
+  }), [formId]);
   const resultsById = new Map(results.map(result => [result.id, result]));
   const sourceCounts = { example: 0, user: 0, ai: 0 };
   const rows = cases.map(testCase => {
@@ -118,25 +160,21 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
         </div>
       </div>
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} disabled={blocked || !cases.length} title={runUnavailableReason || undefined} onClick={() => onRunAll()}>
-          전체 테스트 실행 ({cases.length})
-        </button>
         <button type="button" disabled={blocked || !canRetry} title={runUnavailableReason || undefined} onClick={() => onRetryFailed()}>
           실패만 다시 실행
         </button>
-        {!adding && <button type="button" disabled={running} onClick={() => { setDraft(input); setAdding(true); }}>현재 입력으로 추가</button>}
-        <button type="button" ref={addButton} disabled={running} aria-expanded={adding}
-          aria-controls={adding ? formId : undefined} onClick={() => { setDraft(''); setAdding(!adding); }}>
+        <button type="button" className={styles.primary} ref={addButton} disabled={running} aria-expanded={adding}
+          aria-controls={adding ? formId : undefined} onClick={() => setAdding(!adding)}>
           {adding ? '추가 취소' : '사용자 테스트 추가'}
         </button>
       </div>
-      {adding && <TestCaseForm initial={draft} id={formId} onAdd={addCase} running={running} />}
+      {adding && <TestCaseForm legacyInput={legacyInput} id={formId} onAdd={addCase} running={running} />}
       {hasStaleResults && (
         <p className={styles.note}>이전 코드 결과는 집계에서 제외됩니다. 최신 통과 수를 확인하려면 전체 테스트를 다시 실행하세요.</p>
       )}
       {rows.length ? (
         <ul className={styles.cases}>
-          {rows.map(({ testCase, result, status, comparable, label }) => (
+          {rows.map(({ testCase, result, status, comparable, label }, index) => (
             <li key={testCase.id}>
               <details className={styles.case}>
                 <summary>
@@ -150,13 +188,15 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
                   </span>
                 </summary>
                 <div className={styles.caseBody}>
-                  {!comparable && <p>기대 출력 확인 필요</p>}
+                  {!comparable && testCase.expected != null && <p>기대 출력 확인 필요</p>}
                   <dl className={styles.columns}>
                     <CaseValue label="입력" value={testCase.input} emptyLabel="빈 입력" fullWidth />
                     <CaseValue label="기대 출력" value={testCase.expected} emptyLabel="빈 출력" missingLabel="미정" />
                     <CaseValue label="실제 출력" value={result?.actual} emptyLabel="빈 출력" missingLabel="출력 없음" />
-                    {result?.error && <CaseValue label="오류 메시지" value={result.error} fullWidth />}
                   </dl>
+                  {result && !['pending', 'running'].includes(status) && <RowOutput result={result} label={label} />}
+                  {onAskHint && !running && !result?.stale && status === 'failed' && testCase.source === 'example' &&
+                    <button type="button" onClick={() => onAskHint(result, index + 1)}>불일치 힌트 받기</button>}
                   {testCase.source !== 'example' && (
                     <button type="button" disabled={running} aria-label={`${label} 삭제`} onClick={() => onRemove(testCase.id)}>
                       삭제
@@ -169,7 +209,7 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
             </li>
           ))}
         </ul>
-      ) : <p>테스트케이스가 없습니다.</p>}
+      ) : !adding && <p>테스트케이스가 없습니다. 사용자 테스트를 추가하세요. 문제 없이도 빈 입력으로 실행할 수 있습니다.</p>}
     </section>
   );
 }

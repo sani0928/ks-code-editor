@@ -10,10 +10,10 @@ import { phase2EvaluationCases, phase2EvaluationFixtures } from './fixtures/phas
 
 const hooks = registerHooks({
   load(url, context, nextLoad) {
-    if (url.endsWith('/TestCasePanel.module.css')) {
+    if (/\/(TestCasePanel|ExecutionNotice)\.module\.css$/.test(url)) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!url.endsWith('/TestCasePanel.js')) return nextLoad(url, context);
+    if (!/\/(TestCasePanel|ExecutionNotice)\.js$/.test(url)) return nextLoad(url, context);
 
     const source = readFileSync(new URL(url), 'utf8');
     const { outputText } = ts.transpileModule(source, {
@@ -26,7 +26,7 @@ const { default: TestCasePanel } = await import('../components/Terminal/TestCase
 hooks.deregister();
 
 function render(cases, results, running = false, runUnavailableReason = '') {
-  const controls = { onRunAll() {}, onRetryFailed() {}, onStop() {}, onAdd() {}, onRemove() {} };
+  const controls = { onRetryFailed() {}, onAdd() {}, onRemove() {} };
   return load(renderToStaticMarkup(createElement(TestCasePanel, { cases, results, running, runUnavailableReason, ...controls })));
 }
 
@@ -37,15 +37,13 @@ function result(testCase, fields) {
 const button = ($, label) => $('button').filter((_, element) => $(element).text() === label);
 const passCount = $ => $('[role="status"] strong').text();
 
-test('empty code blocks both run buttons without blocking case edits and restoring code allows retry', () => {
+test('empty code blocks retry without blocking case edits and restoring code allows retry', () => {
   const item = phase2EvaluationCases[1];
   const failed = result(item, { status: 'failed', stale: true });
   const blocked = render([item], [failed], false, '실행할 코드를 입력해 주세요.');
   const ready = render([item], [failed]);
-  for (const name of ['전체 테스트 실행 (1)', '실패만 다시 실행']) {
-    assert.ok(button(blocked, name).is(':disabled'));
-    assert.ok(button(ready, name).is(':enabled'));
-  }
+  assert.ok(button(blocked, '실패만 다시 실행').is(':disabled'));
+  assert.ok(button(ready, '실패만 다시 실행').is(':enabled'));
   assert.ok(button(blocked, '사용자 테스트 추가').is(':enabled'));
   assert.ok(button(blocked, '삭제').is(':enabled'));
 });
@@ -54,7 +52,7 @@ test('empty and single-case lists show the correct actions and totals', () => {
   const empty = render([], []);
   assert.equal(passCount(empty), '미실행 · 0개');
   assert.match(empty('section').text(), /테스트케이스가 없습니다/);
-  assert.ok(button(empty, '전체 테스트 실행 (0)').is(':disabled'));
+  assert.doesNotMatch(empty('section').text(), /전체 테스트 실행|현재 입력으로 추가/);
   assert.ok(button(empty, '실패만 다시 실행').is(':disabled'));
   assert.equal(button(empty, '사용자 테스트 추가').attr('aria-expanded'), 'false');
 
@@ -62,7 +60,7 @@ test('empty and single-case lists show the correct actions and totals', () => {
   const pending = render([sample], []);
   assert.equal(passCount(pending), '미실행 · 1개');
   assert.match(pending('summary').text(), /백준 예제 1.*대기/);
-  assert.ok(button(pending, '전체 테스트 실행 (1)').is(':enabled'));
+  assert.equal(pending('textarea').length, 0);
   assert.equal(button(pending, '삭제').length, 0);
   assert.equal(passCount(render([sample], [result(sample)])), '1/1 통과');
 });
@@ -109,7 +107,7 @@ test('an empty expected output is valid and unknown or unverified values do not 
   assert.match($(unknownRow).find('summary').text(), /AI 반례 1.*확인 필요/);
   assert.deepEqual($(unknownRow).find('dd').map((_, element) => $(element).text()).get(), ['빈 입력', '미정', '빈 출력']);
   assert.match($(guessedRow).find('summary').text(), /AI 반례 2.*확인 필요/);
-  assert.equal($('button[aria-label^="AI 반례"]').length, 2);
+  assert.equal($('button[aria-label^="AI 반례"][aria-label$="삭제"]').length, 2);
 });
 
 test('stale evidence remains visible while only matching current cases contribute passes', () => {
@@ -137,9 +135,29 @@ test('running blocks concurrent changes, and interrupted or failed execution is 
   assert.deepEqual($('summary [data-status]').map((_, element) => $(element).text()).get(), ['실행 중', '중단됨', '실행 오류']);
   assert.match($('li').last().text(), /오류 메시지.*SyntaxError: invalid syntax/);
   assert.equal(button($, '중단').length, 0);
-  for (const action of ['전체 테스트 실행 (3)', '실패만 다시 실행', '사용자 테스트 추가', '삭제']) {
+  for (const action of ['실패만 다시 실행', '사용자 테스트 추가', '삭제']) {
     assert.ok(button($, action).is(':disabled'));
   }
+});
+
+test('only mismatching current examples offer hints, and diagnostics and copy stay in the row', () => {
+  const cases = phase2EvaluationCases;
+  const results = cases.map((item, i) => result(item, { status: 'failed', stale: i === 2 }));
+  const $ = load(renderToStaticMarkup(createElement(TestCasePanel, { cases, results, onAskHint() {} })));
+  assert.equal(button($, '불일치 힌트 받기').length, 1);
+  assert.ok($('li').first().find('button[aria-label="백준 예제 1 출력 복사"]').length);
+  const stderr = 'Traceback (most recent call last):\n  File "<editor>", line 7\nIndexError: tuple index out of range';
+  const failure = render(cases, [result(cases[0], { status: 'error', environment: 'python', error: stderr,
+    output: { status: 'runtime_error', errorKind: 'runtime', stderr, message: 'generic' } })]);
+  const row = failure('li').first().text();
+  for (const pattern of [/Traceback/g, /IndexError: tuple/g, /반복 범위와 입력 개수/g, /편집기 7번째 줄/g, /64 KiB/g, /오류 복사/g]) {
+    assert.equal(row.match(pattern)?.length, 1);
+  }
+  assert.doesNotMatch(row, /generic|표준 오류/);
+  const warning = render(cases, [result(cases[0], { output: { status: 'success', stderr: 'warning' } })]);
+  assert.match(warning('li').first().text(), /표준 오류.*warning/);
+  const stopped = render(cases, [result(cases[0], { status: 'cancelled', environment: 'remote', actual: null })]);
+  assert.match(stopped('li').first().text(), /원격 실행 요청 중지됨.*요청 기준.*서버에서 작업이 종료/);
 });
 
 test('the five evaluation fixtures expose distinct outcomes on the same inputs', () => {
