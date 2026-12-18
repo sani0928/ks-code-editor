@@ -26,3 +26,12 @@ test('A to B to A keeps empty example and independent direct draft', () => {
   const next = normalizeWorkspace({ files: { 'input.txt': 'B' }, solutions: switchSolution(s, '2').solutions });
   assert.deepEqual(inputForProblem(next, data, '10 20'), { text: '', inputState: s.inputState });
 });
+
+test('test-only conflicts and archived file changes stay attributable to a problem', async () => {
+  const { solutionChanges } = await import('../lib/workspaceDiff.js');
+  const before = { files: {}, solutions: { 2: { files: { 'a.py': 'old' } } }, testCases: { 1: [{ id: 'x', input: 'a' }, { id: 'y' }] } };
+  const after = { files: {}, solutions: { 2: { files: { 'a.py': 'new' } } }, testCases: { 1: [{ id: 'x', input: 'b' }, { id: 'z' }] } };
+  const rows = solutionChanges(before, after);
+  assert.deepEqual(rows.find(row => row.id === '1').cases.map(c => c.kind), ['변경', '삭제', '추가']);
+  assert.equal(rows.find(row => row.id === '2').files[0].before, 'old');
+});

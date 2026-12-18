@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { listVersions } from '../../lib/workspaceRecovery';
-import { fileChange } from '../../lib/workspaceDiff';
+import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
 import WorkspaceDiff from './WorkspaceDiff';
 import VimToggle from '../Editor/VimToggle';
 import WorkspaceFileImport from './WorkspaceFileImport';
@@ -23,7 +23,28 @@ function Preview({ label, snapshot, file }) {
     <p>문제 보관함 · {Object.keys(snapshot.solutions ?? {}).join(', ') || '없음'}</p>
     <p>열린 탭 · {snapshot.groups.flatMap(group => group.tabs).join(', ') || '없음'}</p>
     <pre>{text ?? '파일 없음'}</pre>
-    {file !== 'input.txt' && <><strong>input.txt</strong><pre>{snapshot.files['input.txt'] ?? ''}</pre></>}
+    {file !== 'input.txt' && <><strong>입력</strong><pre>{snapshot.files['input.txt'] ?? ''}</pre></>}
+  </section>;
+}
+
+const displayName = name => name === 'input.txt' ? '입력' : name;
+
+function SolutionComparison({ current, other, label }) {
+  const changes = solutionChanges(other, current);
+  if (!changes.length) return null;
+  return <section>
+    <h3>문제별 차이 · {label} → 현재 작업</h3>
+    {changes.map(({ id, title, files, cases }) => <details key={id}>
+      <summary>{id === 'standalone' ? '문제 없음' : id + '번'} {title} · 풀이 {files.length}건 · 테스트{' '}
+        {['추가', '삭제', '변경'].map(kind => kind + ' ' + cases.filter(item => item.kind === kind).length).join(' / ')}</summary>
+      {[...files, ...cases].map(({ name, before, after, kind }, index) => <div key={index}>
+        <strong>{index < files.length ? displayName(name) : '테스트 ' + (index - files.length + 1)} · {kind}</strong>
+        <div className={styles.compare}>
+          <div>{label}<pre>{before ?? '없음'}</pre></div>
+          <div>현재 작업<pre>{after ?? '없음'}</pre></div>
+        </div>
+      </div>)}
+    </details>)}
   </section>;
 }
 
@@ -37,9 +58,10 @@ function Comparison({ current, other, label, showOriginals = false }) {
     ? current.currentFile : files.find(changedCode);
   const file = files.includes(chosen) ? chosen : code ?? files.find(changed) ?? files[0];
   return <>
+    <SolutionComparison current={current} other={other} label={label} />
     <label>비교 파일 <select value={file} onChange={event => setChosen(event.target.value)}>
       {files.map(name => <option key={name} value={name}>
-        {name === 'problem' ? '문제 HTML' : name} · {fileChange(content(other, name), content(current, name))}
+        {name === 'problem' ? '문제 HTML' : displayName(name)} · {fileChange(content(other, name), content(current, name))}
       </option>)}
     </select></label>
     <WorkspaceDiff key={file} label={label} before={content(other, file)} after={content(current, file)} />
@@ -66,10 +88,11 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
   const solutions = Object.entries(snapshot?.solutions ?? {});
   const remote = memberId ? '클라우드 작업' : '다른 탭의 작업';
   const comparing = panel === '충돌 해결';
+  const backup = panel === '백업·복원';
   const archive = panel === '문제 보관함';
 
   useEffect(() => {
-    if (panel) dialog.current.showModal();
+    if (panel && !dialog.current.open) dialog.current.showModal();
   }, [panel]);
 
   function open(name) {
@@ -99,14 +122,13 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       <span>이 계정의 첫 작업공간입니다.</span>
       <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
     </>}
-    {snapshot && <>
-      <button type="button" onClick={() => open('저장 이력')}>저장 이력</button>
-      <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>
-      {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
-    </>}
-    <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
-    <CompletionDialog scope={String(memberId ?? 'guest')} />
-    <VimToggle memberId={memberId} />
+    {snapshot && <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>}
+    <button type="button" aria-haspopup="dialog" onClick={() => open('백업·복원')}>백업·복원</button>
+    <CompletionDialog scope={String(memberId ?? 'guest')} memberId={memberId} />
+    <VimToggle memberId={memberId} quick />
+    {(!snapshot || state === 'failed' || conflict || warning) &&
+      <button type="button" onClick={() => onDownload()}>현재 작업 JSON 내려받기</button>}
+    {conflict?.snapshot && <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>}
     {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>
       이전 미저장본 내려받기
     </button>}
@@ -118,7 +140,14 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
         <h2 id="recovery-heading">{panel}</h2>
         <button type="button" disabled={restoring} onClick={() => dialog.current.close()}>닫기</button>
       </header>
-      {comparing && conflict && <>
+      {backup && <>
+        <p>코드·입력·테스트와 보관한 풀이를 JSON으로 저장합니다. 학습 기록과 모의시험은 별도로 저장됩니다.</p>
+        <button type="button" onClick={() => onDownload()}>작업공간 백업</button>
+        {snapshot && <button type="button" onClick={() => open('저장 이력')}>저장 이력</button>}
+        {snapshot && !conflict && <WorkspaceFileImport memberId={memberId} onRestore={file => restore(file, { imported: true })} />}
+        {conflict && <p>백업 파일을 열기 전에 충돌을 해결해 주세요.</p>}
+      </>}
+      {comparing && conflict && snapshot && <>
         <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
         {JSON.stringify(snapshot.solutions) !== JSON.stringify(conflict.snapshot.solutions) &&
           <p>문제 보관함이 달라요. 선택한 작업의 보관함만 남으니 덮어쓰기 전에 양쪽을 확인해 주세요.</p>}
@@ -141,15 +170,15 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
         {solutions.map(([id, solution]) => <details key={id}>
           <summary>{id}번 {solution.title}</summary>
           <button type="button" disabled={loading} onClick={() => apply(() => onProblem(id))}>문제와 풀이 열기</button>
-          {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{name}</strong><pre>{text}</pre></div>)}
+          {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{displayName(name)}</strong><pre>{text}</pre></div>)}
         </details>)}
       </>}
-      {!archive && !comparing && <>
+      {!backup && !archive && !comparing && <>
         <p>이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.</p>
         {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
           <select aria-label="저장 버전" value={index} disabled={restoring} onChange={event => setIndex(Number(event.target.value))}>
             {versions.map((entry, i) => <option key={entry.key} value={i}>
-              {new Date(entry.time).toLocaleString('ko-KR')} · {entry.snapshot.problem?.problemId ? entry.snapshot.problem.problemId + '번 · ' : ''}{entry.reason}
+              {new Date(entry.time).toLocaleString('ko-KR')} · {entry.snapshot.problem?.problemId ? entry.snapshot.problem.problemId + '번 · ' : ''}{entry.reason?.replaceAll('input.txt', '입력')}
             </option>)}
           </select>
           <Comparison key={selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />

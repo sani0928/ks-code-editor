@@ -74,7 +74,7 @@ export default function ExecutionNotice({ environment, status, errorKind, messag
         <strong>{isRemote ? '원격 실행' : '브라우저 Python'}</strong>
         <span role="status" aria-atomic="true">{statusLabel}</span>
       </div>
-      {(!compact || isError) && <dl className={styles.limits} aria-label="실행 한도">
+      {(!compact || isError || stopped) && <dl className={styles.limits} aria-label="실행 한도">
         <div><dt>시간</dt><dd>{formatTime(limits?.timeMs)}</dd>{isRemote && <dd>요청 기준</dd>}</div>
         <div><dt>메모리</dt><dd>{formatBytes(limits?.memoryBytes)}</dd></div>
         <div><dt>출력</dt><dd>{formatBytes(limits?.outputBytes)}</dd></div>

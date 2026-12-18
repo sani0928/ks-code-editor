@@ -10,15 +10,18 @@ import { getUserCodePresets } from '../../lib/userCodePresets';
 import styles from './FileDialog.module.css';
 
 export function FileActions({ filename, onAction, create = false }) {
+  const basic = Object.hasOwn(skeletonCodes, filename);
+  const rename = basic ? '새 이름으로 옮기고 원본 초기화' : '이름 변경';
+  const remove = basic ? '기본 예제로 초기화' : '삭제';
   return <span className={styles.actions}>
     {create && <button type="button" title="새 파일" aria-label="새 파일" onClick={() => onAction('create')}>
       <GoPlus aria-hidden="true" size={19} />
     </button>}
     {isCodeFile(filename) && <>
-      <button type="button" title="이름 변경" aria-label={filename + ' 이름 변경'} onClick={() => onAction('rename', filename)}>
+      <button type="button" title={rename} aria-label={filename + ' ' + rename} onClick={() => onAction('rename', filename)}>
         <GoPencil aria-hidden="true" size={15} />
       </button>
-      <button type="button" title="삭제" aria-label={filename + ' 삭제'} onClick={() => onAction('delete', filename)}>
+      <button type="button" title={remove} aria-label={filename + ' ' + remove} onClick={() => onAction('delete', filename)}>
         <GoTrash aria-hidden="true" size={15} />
       </button>
     </>}
@@ -38,11 +41,13 @@ export default function FileDialog({ action, source, files, scope, onClose, onAp
   const [templates] = useState(() => action === 'create' ? getUserCodePresets(scope).templates : []);
   const [selection, setSelection] = useState(0);
   const [error, setError] = useState('');
-  const [title, confirm] = labels[action];
   const deleting = action === 'delete';
   const language = getLanguageFromFile(name);
   const options = fileTemplates(name, templates);
   const defaultFile = source && Object.hasOwn(skeletonCodes, source);
+
+  const [title, confirm] = !defaultFile ? labels[action] : deleting
+    ? ['기본 예제로 초기화할까요?', '초기화'] : ['새 이름으로 옮기고 원본 초기화', '옮기고 초기화'];
 
   useLayoutEffect(() => {
     const node = dialog.current;
@@ -70,7 +75,7 @@ export default function FileDialog({ action, source, files, scope, onClose, onAp
   return <dialog className={styles.dialog} ref={dialog} aria-labelledby="file-title" aria-describedby="file-help" onCancel={onClose}>
     <form onSubmit={submit}>
       <h2 id="file-title">{title}</h2>
-      {deleting ? <p id="file-help"><strong>{source}</strong> 파일과 내용을 현재 풀이에서 삭제합니다.</p> : <>
+      {deleting ? <p id="file-help"><strong>{source}</strong> {defaultFile ? '내용을 기본 예제로 바꿉니다. 지금 작성한 코드는 사라집니다.' : '파일과 내용을 현재 풀이에서 삭제합니다.'}</p> : <>
         <label>파일 이름
           <input ref={input} value={name} placeholder="예: solution.py" spellCheck={false} autoComplete="off"
             autoCapitalize="off" aria-invalid={Boolean(error)} aria-describedby={error ? 'file-error' : 'file-help'}
@@ -90,7 +95,7 @@ export default function FileDialog({ action, source, files, scope, onClose, onAp
         {selection > 0 && <pre>{options[selection].body}</pre>}
         {isCodeFile(name) && !runnableLanguages.includes(language) && <p>이 확장자는 편집과 저장만 지원합니다.</p>}
       </>}
-      {defaultFile && <p>기본 파일 <strong>{source}</strong>은 작업 후 기본 예제로 다시 만듭니다.</p>}
+      {defaultFile && !deleting && <p>기본 파일 <strong>{source}</strong>은 작업 후 기본 예제로 다시 만듭니다.</p>}
       {error && <p role="alert" id="file-error">{error}</p>}
       <footer>
         <button type="button" onClick={onClose}>취소</button>
