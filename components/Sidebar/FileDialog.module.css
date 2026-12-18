@@ -1,0 +1,68 @@
+.actions {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.actions button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.actions button:hover,
+.actions button:focus-visible {
+  background: color-mix(in srgb, var(--color-accent-primary) 22%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  :global(.workspace-sidebar) div[data-code-file]:not(:hover, :focus-within) .actions {
+    width: 0;
+    overflow: hidden;
+  }
+}
+@media (pointer: coarse), (max-width: 768px) {
+  .actions button { width: 38px; height: 40px; }
+}
+.dialog {
+  width: min(410px, calc(100vw - 28px));
+  max-height: calc(var(--mobile-height, 100dvh) - 28px);
+  padding: clamp(16px, 4vw, 24px);
+  border-radius: 12px;
+  border: 1px solid var(--color-border-default);
+  color: var(--color-text-primary);
+  background: var(--color-bg-sidebar);
+  box-shadow: 0 16px 55px #0004;
+  margin: auto;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.dialog::backdrop { background: #080c1566; }
+.dialog form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.dialog h2 { font-size: 18px; }
+.dialog label { display: grid; gap: 6px; font-weight: 600; }
+.dialog :is(input, select, button) {
+  background: var(--color-bg-input, var(--color-bg-main));
+  color: inherit;
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 400;
+  min-width: 0;
+}
+.dialog :is(input, select) { width: 100%; font-size: 16px; }
+.dialog :is(input, select, button):focus-visible,
+.actions button:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: 1px; }
+.dialog p { font-size: 13px; }
+.dialog pre { background: var(--color-bg-main); padding: 10px; overflow: auto; max-height: 18dvh; }
+.dialog footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.dialog button { cursor: pointer; min-width: 74px; }
+.dialog button[type=submit] { background: var(--color-button-primary-bg); color: var(--color-text-button); }
+.dialog button[data-danger=true] { background: #b52c41; color: white; }
+.dialog [role=alert] { border-left: 3px solid #d45555; padding-left: 8px; }

@@ -53,6 +53,9 @@ export default function EditorGroup({
   isLoadingProblem,
   profileInfo,
   chatAvailable,
+  groupVisible = true,
+  singleMobileTab, mobileSideFile,
+  onMobileCursorChange,
   codeLanguage,
   currentCode,
   lastExecution,
@@ -158,6 +161,8 @@ export default function EditorGroup({
   });
 
   const activeFile = group.activeTab;
+  const hasSideCode = mobileSideFile && group.tabs.includes(mobileSideFile);
+  const mobilePane = mobileSideFile && (isActive ? (hasSideCode ? 'both' : 'ai') : hasSideCode ? 'code' : undefined);
   const language = activeFile ? getLanguageFromFile(activeFile) : 'plaintext';
   const isProfileHtml = activeFile === profileFilename && Boolean(profileInfo && account);
   const isChatbot = activeFile === '옜다정답.ai';
@@ -172,6 +177,7 @@ export default function EditorGroup({
       ref={drop}
       className="workspace-editor-group"
       data-active={isActive}
+      data-mobile-pane={mobilePane}
       style={{
         flex: `${parseFloat(group.width) || 1} 1 0px`,
         minWidth: 0,
@@ -195,7 +201,7 @@ export default function EditorGroup({
         style={{
           height: '35px',
           backgroundColor: 'var(--color-bg-tab)',
-          display: 'flex',
+          display: singleMobileTab ? 'none' : 'flex',
           alignItems: 'flex-end',
           overflowX: 'auto',
           overflowY: 'hidden',
@@ -273,7 +279,7 @@ export default function EditorGroup({
           position: 'relative'
         }}
         onClickCapture={() => {
-          if (onEditorClick && group.activeTab && group.activeTab !== adminTabId) {
+          if (!mobileSideFile && onEditorClick && group.activeTab && group.activeTab !== adminTabId) {
             onEditorClick(group.activeTab, group.id);
           }
         }}
@@ -291,7 +297,9 @@ export default function EditorGroup({
           </div>
         ) : (
           group.tabs.map((filename) => {
+            if (filename !== adminTabId && !Object.hasOwn(files, filename)) return null;
             const isActive = activeFile === filename;
+            const sideCode = mobileSideFile === filename;
             const fileLanguage = getLanguageFromFile(filename);
             const fileIsProfileHtml = filename === profileFilename;
             const fileIsChatbot = filename === '옜다정답.ai';
@@ -309,12 +317,14 @@ export default function EditorGroup({
               left: 0,
               right: 0,
               bottom: 0,
-              display: isActive ? 'flex' : 'none',
+              display: isActive || sideCode ? 'flex' : 'none',
               flexDirection: 'column'
             };
 
             const tabId = editorTabId(group.id, filename);
-            const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': tabId, style: containerStyle };
+            const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': singleMobileTab ? undefined : tabId,
+              'aria-label': singleMobileTab ? filename : undefined,
+              'data-mobile-code': sideCode || undefined, style: containerStyle };
             if (filename === adminTabId) {
               return account?.isAdmin === true ? (
                 <div key={filename} {...panelProps}>
@@ -333,7 +343,7 @@ export default function EditorGroup({
                     <ChatbotViewer key={`${account.id}:${problemInfo?.problemId || 'general'}`} memberId={account.id}
                       problem={problemInfo} onOpenProblem={onOpenProblem} exampleHint={exampleHint}
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
-                      codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={isActive} />
+                      codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={groupVisible && isActive} />
                   ) : (
                     <section className="chat-workspace chat-tutor" aria-label="옜다정답 AI">
                       <header>
@@ -356,7 +366,7 @@ export default function EditorGroup({
                 <div key={filename} {...panelProps}>
                   <RecommendationViewer key={account?.id ?? 'guest'} account={account} loginAvailable={loginAvailable} dailyUsage={dailyUsage}
                     suggestion={recommendationSuggestion} connectionResult={recommendationConnection}
-                    onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={isActive} />
+                    onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={groupVisible && isActive} />
                 </div>
               );
             } else if (fileIsProfileHtml) {
@@ -386,6 +396,7 @@ export default function EditorGroup({
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language="html"
@@ -413,6 +424,7 @@ export default function EditorGroup({
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language="html"
@@ -425,9 +437,11 @@ export default function EditorGroup({
               return (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
                     language={fileLanguage}
+                    onMobileCursorChange={sideCode || (isActive && groupVisible) ? onMobileCursorChange : undefined}
                     onChange={(value) => onEditorChange(value, filename)}
                     onMount={(editor) => onEditorMount(editor, group.id, filename)}
                   />

@@ -12,11 +12,12 @@ export default function FileExplorer({
   profileFilename,
   currentFile, 
   onFileClick,
+  onAction,
   canAdmin,
   currentThemeMode,
   onThemeToggle
 }) {
-  const sortedFiles = getSortedFileList(files, profileFilename);
+  const sortedFiles = getSortedFileList(files, profileFilename).filter(file => file !== 'input.txt');
   
   // 구분선 위치 찾기 (첫 번째 특수 파일의 인덱스)
   const separatorIndex = sortedFiles.findIndex(f => 
@@ -36,6 +37,7 @@ export default function FileExplorer({
       {regularFiles.map((filename) => (
         <FileItem
           key={filename}
+          onAction={onAction}
           filename={filename}
           isActive={currentFile === filename}
           onClick={() => onFileClick(filename)}

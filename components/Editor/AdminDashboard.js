@@ -3,11 +3,13 @@
 import { useEffect, useId, useState } from 'react';
 import { GoArrowDown, GoArrowUp, GoCheck, GoChevronLeft, GoChevronRight, GoSearch, GoSync } from 'react-icons/go';
 import { convertTierLevel } from '../../lib/utils';
+import AdminMonitoring from './AdminMonitoring';
+import styles from './AdminMonitoring.module.css';
 
 const number = new Intl.NumberFormat('ko-KR');
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Seoul' });
 const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천', evaluation: '옜다평가' };
-const periods = { today: '오늘', week: '일주일', month: '한달', all: '전체' };
+const periods = { today: '오늘', week: '최근 7일', month: '최근 30일', all: '전체' };
 const sorts = {
   lastLogin: '최근 로그인', joined: '가입일', requests: 'AI 요청 횟수', tokens: 'AI 토큰',
   execution: '코드 실행 횟수', limit: '일일 AI 한도', tier: 'solved.ac 티어', handle: '아이디',
@@ -177,6 +179,27 @@ function MemberRow({ member, onSave, onAccessDenied, requestMax, tokenMax }) {
 }
 
 export default function AdminDashboard({ onAccessDenied, themeMode }) {
+  const titleId = useId();
+  const [view, setView] = useState('members');
+
+  return (
+    <section className="admin-dashboard" data-theme={themeMode} aria-labelledby={titleId}>
+      <header className="admin-header">
+        <h1 id={titleId}>관리자 대시보드</h1>
+        <div className={styles.views} role="group" aria-label="관리자 화면">
+          <button type="button" aria-pressed={view === 'members'} onClick={() => setView('members')}>회원·사용량</button>
+          <button type="button" aria-pressed={view === 'monitoring'} onClick={() => setView('monitoring')}>모니터링</button>
+        </div>
+      </header>
+      <div hidden={view !== 'members'}>
+        <MemberUsage onAccessDenied={onAccessDenied} />
+      </div>
+      {view === 'monitoring' && <AdminMonitoring onAccessDenied={onAccessDenied} />}
+    </section>
+  );
+}
+
+function MemberUsage({ onAccessDenied }) {
   const [query, setQuery] = useState({
     search: '', page: 1, period: 'today', role: 'all', activity: 'all', sort: 'lastLogin', direction: 'desc',
   });
@@ -217,6 +240,7 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
   function show(next = {}) {
     setError('');
     setLoading(true);
+    if (next.period && next.period !== query.period) setData(null);
     setQuery(current => ({ ...current, ...next }));
   }
 
@@ -237,10 +261,10 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
     : data.startDate === data.endDate ? data.endDate : `${data.startDate} ~ ${data.endDate}`);
 
   return (
-    <section className="admin-dashboard" data-theme={themeMode} aria-labelledby="admin-dashboard-heading">
-      <header className="admin-header">
+    <>
+      <div className="admin-header">
         <div className="admin-title">
-          <h1 id="admin-dashboard-heading">관리자 대시보드</h1>
+          <strong>회원별 사용량 · {periods[query.period]}</strong>
           {periodRange && <small>{periodRange} · KST</small>}
         </div>
         <div className="admin-view-controls">
@@ -250,25 +274,25 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
                 onClick={() => query.period !== period && show({ period, page: 1 })}>{label}</button>
             ))}
           </div>
-          <button className="admin-icon-button" type="button" aria-label="새로고침" title="새로고침" onClick={() => show()}>
+          <button className="admin-icon-button" type="button" aria-label={`회원 사용량 ${periods[query.period]} 새로고침`} title="회원 사용량 새로고침" onClick={() => show()}>
             <GoSync aria-hidden="true" />
           </button>
         </div>
-      </header>
+      </div>
       {error && <p className="admin-message" role="alert">{error}</p>}
       {!data && loading && <p className="admin-message" role="status">회원과 사용량을 불러오는 중…</p>}
       {data && (
         <dl className="admin-summary" aria-label="전체 지표" aria-busy={loading}>
-          <div><dt>AI 요청</dt><dd>{number.format(totalOf(data.aiRequests))}<span>회</span></dd></div>
+          <div><dt>회원 AI 요청</dt><dd>{number.format(totalOf(data.aiRequests))}<span>회</span></dd></div>
           <div><dt>AI 토큰</dt><dd>{number.format(totalOf(data.aiTokens))}</dd></div>
-          <div title="회원과 비회원의 코드 실행 합계"><dt>코드 실행</dt><dd>{number.format(data.executionTotal)}<span>회</span></dd></div>
+          <div title="회원과 비회원의 코드 실행 합계"><dt>코드 실행 · 비회원 포함</dt><dd>{number.format(data.executionTotal)}<span>회</span></dd></div>
           <div><dt>전체 회원</dt><dd>{number.format(data.memberCount)}<span>명</span></dd></div>
         </dl>
       )}
       <div className="admin-content">
         {data && (
           <section className="admin-usage" aria-labelledby="usage-heading" aria-busy={loading}>
-            <h2 id="usage-heading">AI별 사용량</h2>
+            <h2 id="usage-heading">회원 AI 사용량 · {periods[query.period]}</h2>
             <FeatureUsage requests={data.aiRequests} tokens={data.aiTokens} />
             <ModelUsage models={data.models} />
           </section>
@@ -346,6 +370,6 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
           )}
         </section>
       </div>
-    </section>
+    </>
   );
 }

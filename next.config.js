@@ -1,6 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // monaco-vim must use the same editor API as @monaco-editor/react's AMD loader.
+  turbopack: {
+    resolveAlias: {
+      'monaco-editor/esm/vs/editor/editor.api': './lib/vimMonacoApi.js',
+    },
+  },
   async headers() {
     return [
       {

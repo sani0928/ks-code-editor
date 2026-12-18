@@ -1,5 +1,5 @@
-export default function SolvedAcLogin({ available, pending = false, connectSolves = false }) {
-  const label = connectSolves ? 'solved.ac 로그인 및 풀이 기록 연결' : 'solved.ac 로그인';
+export default function SolvedAcLogin({ available, compact, pending = false, connectSolves = false }) {
+  const label = compact ? '로그인' : connectSolves ? 'solved.ac 로그인 및 풀이 기록 연결' : 'solved.ac 로그인';
   if (available) {
     const href = connectSolves ? '/api/auth/solved-ac?purpose=recommendation' : '/api/auth/solved-ac';
     return <a className="solved-ac-login" href={href}>{label}</a>;

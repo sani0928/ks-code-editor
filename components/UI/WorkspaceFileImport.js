@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { parseWorkspaceBackup, workspaceMaxBytes } from '../../lib/workspaceSnapshot';
+import { readWorkspaceBackup } from '../../lib/workspaceSnapshot';
 
 export default function WorkspaceFileImport({ memberId, onRestore, onDownloadCurrent }) {
   const input = useRef(null);
@@ -15,13 +15,9 @@ export default function WorkspaceFileImport({ memberId, onRestore, onDownloadCur
     if (!file) return;
     setError('');
     setBackup(null);
-    if (file.size > workspaceMaxBytes * 2) {
-      setError('작업 파일이 너무 커요.');
-      return;
-    }
     setBusy(true);
     try {
-      const result = parseWorkspaceBackup(await file.text(), memberId);
+      const result = await readWorkspaceBackup(file, memberId);
       if (result.error) setError(result.error);
       else setBackup({ name: file.name, snapshot: result.snapshot });
     } catch {
@@ -55,7 +51,7 @@ export default function WorkspaceFileImport({ memberId, onRestore, onDownloadCur
           <button type="button" disabled={busy} onClick={() => { setBackup(null); setError(''); }}>취소</button>
         </>
       ) : (
-        <button type="button" disabled={busy} onClick={() => input.current?.click()}>작업 JSON 불러오기</button>
+        <button type="button" disabled={busy} onClick={() => input.current?.click()}>백업 파일 열기</button>
       )}
       {error && <p role="alert">{error}</p>}
     </div>

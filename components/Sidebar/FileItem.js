@@ -4,6 +4,8 @@ import { useDrag } from 'react-dnd';
 import Image from 'next/image';
 import { GoCodeReview, GoSearch, GoShield } from 'react-icons/go';
 import { adminTabId, adminTabLabel } from '../../lib/editorTabs';
+import { getLanguageFromFile, isCodeFile } from '../../lib/fileManager';
+import { FileActions } from './FileDialog';
 
 const ItemTypes = {
   FILE: 'file',
@@ -16,6 +18,7 @@ export default function FileItem({
   filename, 
   isActive, 
   onClick, 
+  onAction,
   isSpecial = false,
   currentThemeMode,
   onThemeToggle
@@ -29,11 +32,12 @@ export default function FileItem({
       isDragging: monitor.isDragging(),
     }),
   });
-  const isPython = filename === '파이쑝.py';
-  const isC = filename === '씨.c';
-  const isCpp = filename === '씨쁠쁠.cpp';
-  const isJava = filename === '자바칩.java';
-  const isJavaScript = filename === '자바스크립뚜.js';
+  const language = getLanguageFromFile(filename);
+  const isPython = language === 'python';
+  const isC = language === 'c';
+  const isCpp = language === 'cpp';
+  const isJava = language === 'java';
+  const isJavaScript = language === 'javascript';
   const isReadme = filename === 'README.md';
   const isProblemHtml = filename.endsWith('.html') && filename !== 'style.css';
   const isStyleCss = filename === 'style.css';
@@ -71,6 +75,8 @@ export default function FileItem({
   return (
     <div
       ref={drag}
+      data-code-file={isCodeFile(filename) || undefined}
+      title={filename}
       style={{
         padding: '4px 10px',
         cursor: 'pointer',
@@ -107,6 +113,7 @@ export default function FileItem({
         </span>
         <span>{isAdminTab ? adminTabLabel : filename}</span>
       </button>
+      {onAction && isCodeFile(filename) && <FileActions filename={filename} onAction={onAction} />}
       {isStyleCss && onThemeToggle && (
         <button
           onClick={(e) => {

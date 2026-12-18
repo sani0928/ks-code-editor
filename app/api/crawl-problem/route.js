@@ -1,11 +1,15 @@
 import * as cheerio from 'cheerio';
-import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils';
-import { getBojProblem, getSolvedAcTags } from '../../../lib/solvedAc';
+import { escapeHtml, convertTierLevel, getTierColor } from '../../../lib/utils.js';
+import { getBojProblem, getSolvedAcTags } from '../../../lib/solvedAc.js';
+import { recordEvent } from '../../../lib/monitoringEvents.js';
 
 const problemTags = new Set('p div span br hr h2 h3 h4 b i strong em u s code pre blockquote ul ol li dl dt dd table thead tbody tfoot tr th td sup sub img a figure figcaption'.split(' '));
 const problemAttributes = new Set(['alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'start']);
 
 export async function POST(request) {
+  let started;
+  let elapsedMs;
+  let success = false;
   try {
     const payload = await request.json().catch(() => null);
     const value = payload?.problemId;
@@ -15,6 +19,7 @@ export async function POST(request) {
     }
 
     const url = `https://www.acmicpc.net/problem/${problemId}`;
+    started = performance.now();
     const [response, solvedProblem, catalog] = await Promise.all([
       fetch(url, {
         headers: {
@@ -39,7 +44,9 @@ export async function POST(request) {
       .filter(tag => !tag?.isMeta && typeof tag?.key === 'string').map(tag => catalog.get(tag.key) ?? tag.key).slice(0, 15);
     const solvedCount = Number.isSafeInteger(solvedProblem?.solvedUserCount) && solvedProblem.solvedUserCount >= 0
       ? solvedProblem.solvedUserCount.toLocaleString('ko-KR') : null;
-    const $ = cheerio.load(await response.text());
+    const html = await response.text();
+    elapsedMs = performance.now() - started;
+    const $ = cheerio.load(html);
 
     // 문제 정보 추출
     const title = $('#problem_title').text().trim();
@@ -327,12 +334,13 @@ export async function POST(request) {
 
     problemHtml += `\n</body>\n</html>`;
 
-    return Response.json({
+    const result = Response.json({
       success: true,
       problemHtml: problemHtml,
       problemInfo: {
         problemId,
         title,
+        tags,
         tier,
         problemDescription,
         inputDescription,
@@ -346,12 +354,18 @@ export async function POST(request) {
       }
     });
 
-  } catch (error) {
-    console.error('Crawling error:', error);
+    success = true;
+    return result;
+  } catch {
     return Response.json(
       { error: '백준 문제를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.' },
       { status: 502 }
     );
+  } finally {
+    if (started != null) await recordEvent({
+      feature: 'problem', outcome: request.signal.aborted ? 'cancelled' : success ? 'success' : 'failed',
+      elapsedMs: elapsedMs ?? performance.now() - started,
+    });
   }
 }
 
