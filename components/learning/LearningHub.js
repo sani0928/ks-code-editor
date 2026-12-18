@@ -3,16 +3,18 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { PiGraduationCap, PiX } from 'react-icons/pi';
 import RetryEditor from './RetryEditor';
+import GoalPanel, { GoalSummary } from './GoalPanel';
 import { unavailableCoverage } from '../../lib/learning.js';
 import styles from './LearningHub.module.css';
 
 const pages = [
   ['dashboard', '대시보드', lazy(() => import('./LearningDashboard'))],
+  ['goals', '학습 목표', GoalPanel],
   ['reviews', '오답노트', lazy(() => import('./ReviewNotebook'))],
   ['plan', '커리큘럼', lazy(() => import('./Curriculum'))],
 ];
 
-export default function LearningHub({ learning, member, onOpenProblem, onDownload, problemError, dailyUsage }) {
+export default function LearningHub({ learning, member, onOpenProblem, onGoalAction, onDownload, problemError, dailyUsage }) {
   const { tab, setTab, data, error, external, pending, saving, loading, screenProps } = learning;
   const [retry, setRetry] = useState(null);
   const [visited, setVisited] = useState([]);
@@ -35,7 +37,17 @@ export default function LearningHub({ learning, member, onOpenProblem, onDownloa
 
   function navigate(id) {
     setRetry(null);
-    setTab(id);
+    if (['dashboard', 'goals'].includes(id) && !['dashboard', 'goals'].includes(tab)) learning.open(id);
+    else setTab(id);
+  }
+
+  function goalAction(kind) {
+    if (kind === 'review') {
+      navigate('reviews');
+      return;
+    }
+    navigate(null);
+    onGoalAction(kind);
   }
 
   async function openProblem(id) {
@@ -93,10 +105,12 @@ export default function LearningHub({ learning, member, onOpenProblem, onDownloa
           {retry && <RetryEditor key={retry.attempt.id} memberId={member.id} {...retry}
             review={data.reviews.find(item => item.id === retry.review.id) ?? retry.review}
             onBack={() => setRetry(null)} onSave={props.onSaveReview} onComplete={learning.record} busy={saving} />}
-          {pages.map(([id, , Screen]) => visited.includes(id) && (id !== 'dashboard' || tab === id) && (
+          {pages.map(([id, , Screen]) => visited.includes(id) && (!['dashboard', 'goals'].includes(id) || tab === id) && (
             <div key={id} hidden={id !== tab || Boolean(retry)}>
               <Suspense fallback={<p role="status">화면을 여는 중…</p>}>
-                <Screen {...props} dailyUsage={dailyUsage} />
+                {id === 'goals' ? <Screen goals={learning.goals} onAction={goalAction} />
+                  : <Screen {...props} dailyUsage={dailyUsage}
+                    goals={id === 'dashboard' && <GoalSummary goals={learning.goals} onOpen={() => navigate('goals')} />} />}
               </Suspense>
             </div>
           ))}

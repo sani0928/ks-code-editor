@@ -114,7 +114,7 @@ function RecentProblems({ recent, labelId, onOpenProblem }) {
   );
 }
 
-function MemberDashboard({ member, activities, solves, coverage, onOpenProblem }) {
+function MemberDashboard({ member, activities, solves, coverage, onOpenProblem, goals }) {
   const id = useId();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -146,6 +146,7 @@ function MemberDashboard({ member, activities, solves, coverage, onOpenProblem }
           </p>
         </header>
 
+        {goals}
         <div className={styles.overview}>
           <section className={styles.solvePanel} aria-labelledby={`${id}-solved`}>
             <h2 id={`${id}-solved`}>solved.ac 해결 기록</h2>

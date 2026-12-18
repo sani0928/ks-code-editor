@@ -31,6 +31,7 @@ test('KST Monday through Sunday across year, leap month and delayed deduplicated
   assert.equal(current.weekEnd, '2027-01-03');
   assert.equal(current.solvedCount, 2);
   assert.equal(current.nextAction.kind, 'recommend');
+  assert.match(current.milestones.at(-1).description, /이번 주 solved.ac에서 확인/);
   assert.deepEqual(current.milestones.map(m => m.date), ['2027-01-03', '2026-12-28']);
   assert.equal(goalProgress({ ...settings, weeklyTarget: 3 }, {}, external, now).milestones.length, 1);
   assert.deepEqual(goalProgress(settings, {}, { ...external, solves: [...external.solves].reverse() }, now), current);
@@ -61,6 +62,9 @@ test('unconfirmed data never becomes zero or a lifetime first, editor retries co
   assert.equal(goalProgress(settings, {}, { solves: [], coverage: partial }, now).solvedCount, null);
   assert.equal(goalProgress(settings, {}, { solves: [], coverage }, now).solvedCount, 0);
   assert.equal(goalProgress(settings, {}, null, now).nextAction.kind, 'practice');
+  const afterWeek = goalProgress(settings, data, null, now + 1);
+  assert.equal(afterWeek.reviewCount, 0);
+  assert.deepEqual(afterWeek.milestones, []);
 });
 
 test('week-inclusive solved.ac request handles late withdrawal and preserves previous month evidence', async t => {
@@ -137,6 +141,8 @@ test('010 upgrade, concurrent edits, opt-in weekly notices, old data and account
     assert.equal((await put(defaultGoals, 2)).status, 200);
     assert.equal((await put(settings, 3)).status, 200);
     assert.equal(await claim(4), false);
+    await db.exec("UPDATE learning_goals SET notified_week = notified_week - 7 WHERE solved_ac_id = 1");
+    assert.equal(await claim(4), true);
     memberId = '2';
     assert.deepEqual((await get()).settings, defaultGoals);
     assert.equal((await put(settings)).status, 200);

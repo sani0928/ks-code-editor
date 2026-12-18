@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { learningVersion, makeActivity, normalizeLearningWrite } from '../lib/learning.js';
 import { requestLearning, readRecovery, storeRecovery, withActivity, withDocument } from '../lib/learningClient.js';
+import { useLearningGoals } from './useLearningGoals.js';
 
 // Workspace is keyed by member ID. Each mount owns its own requests and recovery keys.
 export function useLearning(memberId, onExpired) {
@@ -84,13 +85,15 @@ export function useLearning(memberId, onExpired) {
   async function refreshSolves() {
     const request = ++sourceRequest.current;
     try {
-      const result = await requestLearning(memberId, null, '?source=solved');
+      const result = await requestLearning(memberId, null, '?source=solved&week=1');
       if (request === sourceRequest.current) setExternal(result);
     } catch (error) {
       if (request === sourceRequest.current) setExternal(null);
       handleError(error);
     }
   }
+
+  const goals = useLearningGoals(memberId, handleError, tab, data, external, refreshSolves);
 
   async function refresh() {
     if (loading || writing.current) return;
@@ -114,8 +117,10 @@ export function useLearning(memberId, onExpired) {
 
   function open(next = 'dashboard') {
     setTab(next);
+    const progress = next === 'dashboard' || next === 'goals';
+    if (progress) void goals.reload();
     if (!data && !loading) void refresh();
-    else if (data && next === 'dashboard') void refreshSolves();
+    else if (data && progress) void refreshSolves();
   }
 
   function recordMistake(attempt) {
@@ -166,7 +171,7 @@ export function useLearning(memberId, onExpired) {
   }
 
   return {
-    tab, setTab, open, recordMistake, record, data, loading, error, refresh, external, saving, pending,
+    tab, setTab, open, recordMistake, record, data, loading, error, refresh, external, saving, pending, goals,
     failed, flush, volatile, retrySave: () => save(pending),
     discard: () => { remember(null); setDraft(null); void refresh(); },
     screenProps: {

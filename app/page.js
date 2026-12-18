@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
 import LearningHub from "../components/learning/LearningHub";
+import { GoalWidget } from "../components/learning/LearningGoals";
 import { useLearning } from "../hooks/useLearning";
 import FileExplorer from "../components/Sidebar/FileExplorer";
 import FileDialog, { FileActions } from "../components/Sidebar/FileDialog";
@@ -487,6 +488,13 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     runner.runSingle(files["input.txt"] ?? "");
   }
 
+  const goalWidget = account && learning.goals.widget && (
+    <div className="workspace-goal-widget">
+      <GoalWidget settings={learning.goals.settings} progress={learning.goals.progress}
+        onOpen={() => learning.open("goals")} />
+    </div>
+  );
+
   return (
     <div ref={workspaceRef} className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}
       style={{
@@ -524,7 +532,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onLoadProfile={handleLoadProfile}
         isLoadingProfile={isLoadingProfile}
       />
+      {isMobile && goalWidget}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
+        onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}
         onDownload={handleDownloadFile} onOpenProblem={id => loadProblem(id, true)} problemError={problemLoadError} />}
       {(problemLoadError || profileLoadError || loginError) && (
         <div className="workspace-notices" role="status">
@@ -610,6 +620,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             currentThemeMode={themeMode}
             onThemeToggle={handleThemeToggle}
           />
+          {!isMobile && goalWidget}
         </div>
 
         <div
