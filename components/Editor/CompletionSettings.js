@@ -5,7 +5,7 @@ import styles from './CompletionSettings.module.css';
 
 const options = [
   { key: 'enabled', label: '자동완성', description: '입력 중에 완성 후보를 표시합니다.' },
-  { key: 'snippetsEnabled', label: '알고리즘 스니펫', description: 'BFS, 이분 탐색 같은 기본 코드 틀을 제안합니다.' },
+  { key: 'snippetsEnabled', label: '스니펫 제안', description: '알고리즘 스니펫과 등록한 사용자 스니펫을 제안합니다.' },
 ];
 
 export default function CompletionSettings({ enabled, snippetsEnabled, onChange }) {

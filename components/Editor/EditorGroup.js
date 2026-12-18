@@ -396,6 +396,7 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
                     editorKey={`${group.id}-${filename}`}
+                    completionScope={account?.id ?? 'guest'}
                     value={files[filename] || ''}
                     language="html"
                     onChange={(value) => onEditorChange(value, filename)}
@@ -423,6 +424,7 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
                     editorKey={`${group.id}-${filename}`}
+                    completionScope={account?.id ?? 'guest'}
                     value={files[filename] || ''}
                     language="html"
                     onChange={(value) => onEditorChange(value, filename)}
@@ -435,6 +437,7 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
                     editorKey={`${group.id}-${filename}`}
+                    completionScope={account?.id ?? 'guest'}
                     value={files[filename] || ''}
                     language={fileLanguage}
                     onMobileCursorChange={sideCode || (isActive && groupVisible) ? onMobileCursorChange : undefined}

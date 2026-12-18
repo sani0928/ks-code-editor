@@ -93,7 +93,7 @@ export default function WorkspaceRecovery({ storage, memberId, snapshot, onDownl
       {!conflict && <WorkspaceFileImport memberId={memberId} onRestore={backup => restore(backup, { imported: true })} />}
     </>}
     <button type="button" onClick={() => onDownload()}>JSON 내려받기</button>
-    <CompletionDialog />
+    <CompletionDialog scope={memberId ?? 'guest'} />
     {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>
       이전 미저장본 내려받기
     </button>}

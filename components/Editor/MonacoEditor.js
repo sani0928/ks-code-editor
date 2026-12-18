@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { useMobileEditor } from '../../hooks/useMobileWorkspace';
 import MobileEditKeys from './MobileEditKeys';
 import { attachCompletions, completionOptions, prepareJavaScript } from '../../lib/editorCompletions';
@@ -27,13 +27,17 @@ export default function MonacoEditorWrapper({
   height = '100%',
   options = {},
   onMobileCursorChange,
-  editorKey
+  editorKey,
+  completionScope
 }) {
   const [mounted, setMounted] = useState(null);
-  useMobileEditor(mounted, onMobileCursorChange);
+  useMobileEditor(mounted?.editor, onMobileCursorChange);
   const { enabled } = useSyncExternalStore(
     subscribeCompletionPreferences, getCompletionPreferences, getDefaultCompletionPreferences,
   );
+  useLayoutEffect(() => {
+    if (mounted?.monaco) attachCompletions(mounted.editor, mounted.monaco, completionScope);
+  }, [mounted, completionScope]);
 
   const defaultOptions = {
     fontSize: 14,
@@ -60,10 +64,9 @@ export default function MonacoEditorWrapper({
   };
 
   const handleEditorDidMount = (editor, monaco) => {
-    setMounted(editor);
+    setMounted({ editor, monaco });
     // 테마 설정
     if (monaco) {
-      attachCompletions(editor, monaco);
       monaco.editor.setTheme('custom-theme');
     }
     
@@ -85,7 +88,7 @@ export default function MonacoEditorWrapper({
         onMount={handleEditorDidMount}
         options={defaultOptions}
       />
-      {onMobileCursorChange && mounted && <MobileEditKeys editor={mounted} />}
+      {onMobileCursorChange && mounted && <MobileEditKeys editor={mounted.editor} />}
     </>
   );
 }

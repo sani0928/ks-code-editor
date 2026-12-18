@@ -35,7 +35,7 @@ test('controlled switches show each combination and have separate accessible lab
     const states = switches.map((_, element) => $(element).is(':checked')).get();
     assert.deepEqual(states, [enabled, snippetsEnabled]);
 
-    for (const [index, label] of ['자동완성', '알고리즘 스니펫'].entries()) {
+    for (const [index, label] of ['자동완성', '스니펫 제안'].entries()) {
       const control = switches.eq(index);
       const row = control.closest('label');
       const nameId = control.attr('aria-labelledby');
