@@ -31,7 +31,7 @@ function Answer({ answer, language, scope, edit, problem }) {
     </div>
     <div className={styles.editor}>
       {plain ? <textarea spellCheck="false" aria-label={label} value={code} onChange={e => edit({ code: e.target.value })} />
-        : <MonacoEditor value={code} language={language} editorKey={'exam-' + id} completionScope={scope}
+        : <MonacoEditor value={code} language={language} editorKey={'exam-' + id} memberId={scope === 'guest' ? null : scope}
           options={{ minimap: { enabled: false }, ariaLabel: label, tabFocusMode: true }}
           onChange={value => edit({ code: value ?? '' })} />}
     </div>
