@@ -505,6 +505,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       }}
     >
       <TitleBar
+        styleCss={styleCss}
         onOpenLearning={() => learning.open()}
         learningPending={Boolean(learning.failed || learning.pending)}
         problemNumber={problemNumber}
