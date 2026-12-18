@@ -118,7 +118,7 @@ export function useCodeExecution(target, problem, unavailable, onComplete) {
 
   function runSingle(inputText, sample) {
     return start('single', async ({ signal, execute, environment }) => {
-      const run = { ...target, inputText };
+      const run = { ...target, inputText, sample };
       const output = await execute(run);
       if (signal.aborted) return;
       const comparison = output.status === 'success' ? compareExample(problem, inputText, output.stdout ?? '', sample) : null;

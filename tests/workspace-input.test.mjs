@@ -1,17 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codeLayout, inputForProblem } from '../lib/workspaceInput.js';
+import { codeLayout, inputChanged, inputForProblem } from '../lib/workspaceInput.js';
 import { compareExample } from '../lib/exampleComparison.js';
 import { normalizeWorkspace, switchSolution } from '../lib/workspaceSnapshot.js';
 import { problemCases } from '../lib/testCases.js';
 
 const data = { problemId: '1', filename: 'A.html', previewHtml: '', title: 'A', sampleInputs: ['', ''], sampleOutputs: ['1', '2'] };
 test('explicit sample takes precedence over ambiguous direct matches', () => {
+  const run = { inputText: '', sample: 0 };
+  assert.equal(inputChanged(run, '', 0), false);
+  assert.equal(inputChanged(run, '', 1), true);
+  assert.equal(inputChanged(run, ''), true);
+  assert.equal(inputChanged(run, ' ', 0), true);
   assert.equal(compareExample(data, '', '1'), null);
   assert.equal(compareExample(data, '', '2', 1).matches, true);
   assert.equal(compareExample(data, ' ', '1', 0), null);
 });
 test('standalone input and test persist and legacy groups return to the last code file', () => {
+  assert.deepEqual(inputForProblem({ files: {} }, data, '10 20'), {});
+  assert.deepEqual(inputForProblem({ files: {}, solutions: { 1: { files: {} } } }, data, '10 20'), {});
   const item = { id: 'u1', input: '', expected: null, verified: false, source: 'user' };
   const s = normalizeWorkspace({ files: { 'input.txt': '10 20', 'A.py': '' }, inputState: { edited: true },
     testCases: { standalone: [item] }, groups: [{ tabs: ['input.txt'] }, { tabs: ['A.py'] }], lastCodeFile: 'A.py' });

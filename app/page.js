@@ -29,6 +29,7 @@ import { useProblem, profilePlaceholder } from "../hooks/useProblem";
 import { useEditorLayout } from "../hooks/useEditorLayout";
 import { useEditorTabs } from "../hooks/useEditorTabs";
 import { useTestCases } from "../hooks/useTestCases";
+import { inputChanged } from "../lib/workspaceInput";
 import { reviewAttempt } from "../lib/reviewNotebook";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { selectChatExecution } from "../lib/chatHints";
@@ -282,7 +283,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : "";
   const runUnavailableReason = batchUnavailable;
   const input = files["input.txt"] ?? "";
-  const sample = inputState?.sample;
+  const selected = inputState?.sample;
+  const sample = problemInfo?.sampleInputs?.[selected] === input ? selected : undefined;
   function selectInput(index) {
     const direct = inputState?.direct ?? input;
     updateFile("input.txt", index == null ? direct : problemInfo.sampleInputs[index]);
@@ -304,7 +306,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const recordable = account && problemInfo && tests.batchExecution
     ? new Map(batchResults.map(row => [row.id, row])) : null;
   const runPhase = activeRun?.phase;
-  const oldInput = Boolean(execution?.run && execution.run.inputText !== input);
+  const oldInput = inputChanged(execution?.run, input, sample);
   const stopLabel = ({ single: "실행", batch: "테스트", counterexample: "반례" })[activeRun?.kind] + " 중지";
   const evaluationExecution = !oldInput && canEvaluateRun(execution?.run, target) ? execution : tests.batchExecution;
   const canEvaluate = canEvaluateRun(evaluationExecution?.run, target);
