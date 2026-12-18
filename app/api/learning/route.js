@@ -15,8 +15,9 @@ export async function GET(request) {
     const member = await getSessionUser(request);
     if (!member) return signIn();
     const memberId = member.solved_ac_id;
-    if (new URL(request.url).searchParams.get('source') === 'solved') {
-      return reply({ memberId, ...await readSolves(member, request.signal) });
+    const params = new URL(request.url).searchParams;
+    if (params.get('source') === 'solved') {
+      return reply({ memberId, ...await readSolves(member, request.signal, Date.now(), params.get('week') === '1') });
     }
     const [documents, events] = await Promise.all([
       getDb().query('SELECT document_key, revision, content FROM learning_documents WHERE solved_ac_id = $1', [memberId]),

@@ -883,6 +883,8 @@ body {
 .recommendation-cards button:hover:not(:disabled) { background: var(--color-bg-header); }
 .recommendation-cards small { color: var(--color-text-secondary); }
 
+.workspace-goal-widget { flex: none; padding: .5rem; }
+.workspace-goal-widget > button { width: 100%; justify-content: space-between; }
 .workspace-titlebar {
   display: flex;
   flex-wrap: wrap;
@@ -1052,6 +1054,15 @@ body {
     scrollbar-width: thin;
   }
   .workspace-titlebar > *, .workspace-cloud > * { flex: none; }
+  .workspace-goal-widget { padding-block: .2rem; }
+  .workspace-goal-widget > button { padding-block: .35rem; }
+  .workspace-goal-widget > button > span {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .125rem .75rem;
+  }
+  .workspace[data-compact] .workspace-goal-widget { display: none; }
   .workspace-titlebar input { width: 8.3rem; font-size: 16px; }
   .workspace-titlebar form, .workspace-titlebar .workspace-learning { order: -1; }
   .workspace-titlebar .workspace-learning { min-height: 40px; }
