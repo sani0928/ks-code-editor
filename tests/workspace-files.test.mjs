@@ -40,7 +40,7 @@ test('code filenames reject ambiguous, reserved, non-persistent and colliding na
   }
   assert.equal(fileNameError(files, '새 풀이 2.py'), '');
   assert.equal(fileNameError(files, 'graph.java', 'Graph.java'), '');
-  for (const source of ['input.txt', 'style.css', 'profile.html', 'README.md', '누락.py']) {
+  for (const source of ['input.txt', 'style.css', 'problem.html', 'README.md', '누락.py']) {
     assert.ok(changeWorkspaceFile(state, { action: 'delete', source }).error);
   }
 });
@@ -133,7 +133,7 @@ test('renaming an inactive or closed file never takes focus from the other pane'
   assert.equal(closed.files['Tree.java'], files['Graph.java']);
 });
 
-test('a mocked problem load removes stale code tabs and preserves the theme, profile and archived input', async t => {
+test('a mocked problem load removes stale code tabs and preserves the theme, problem preview and archived input', async t => {
   const snapshot = normalizeWorkspace({
     files: { '풀이.py': 'A', 'input.txt': '1', 'style.css': 'theme' },
     problem: { problemId: '1000', title: 'A', filename: 'A.html', previewHtml: '' },
@@ -142,7 +142,7 @@ test('a mocked problem load removes stale code tabs and preserves the theme, pro
   t.mock.method(globalThis, 'fetch', () => Response.json({
     success: true, problemInfo: { problemId: '1001', title: 'B' }, problemHtml: '<p>B</p>',
   }));
-  let current = { ...snapshot.files, 'profile.html': 'profile' };
+  let current = { ...snapshot.files, 'problem.html': 'problem' };
   let currentLayout = layout;
   let load;
   function Probe() {
@@ -156,6 +156,6 @@ test('a mocked problem load removes stale code tabs and preserves the theme, pro
   }
   renderToStaticMarkup(createElement(Probe));
   assert.equal(await load('1001', true), true);
-  assert.deepEqual(current, { 'B.py': 'B', 'input.txt': '2', 'style.css': 'theme', 'profile.html': 'profile' });
+  assert.deepEqual(current, { 'B.py': 'B', 'input.txt': '2', 'style.css': 'theme', 'problem.html': 'problem' });
   assert.deepEqual(currentLayout.groups.map(group => group.tabs), [['input.txt']]);
 });

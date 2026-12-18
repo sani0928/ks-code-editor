@@ -39,7 +39,7 @@ export default function FileItem({
   const isJava = language === 'java';
   const isJavaScript = language === 'javascript';
   const isReadme = filename === 'README.md';
-  const isProblemHtml = filename.endsWith('.html') && filename !== 'style.css';
+  const isProblemHtml = filename.endsWith('.html');
   const isStyleCss = filename === 'style.css';
   const isChatbot = filename === '옜다정답.ai';
 

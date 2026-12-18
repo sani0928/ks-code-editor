@@ -9,7 +9,7 @@ import { getTierColor } from '../../lib/utils';
 
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
-  currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
+  currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onOpenProfile, onLogout, isLoggingOut,
   tools, setTools, mobile, onCopyCode, codeAvailable, onOpenLearning, learningPending, styleCss,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -46,14 +46,10 @@ export default function TitleBar({
         styleCss={styleCss} initialProblem={currentProblemNumber} />
       <div className="workspace-profile">
         {account ? (
-          <>
-            <button type="button" onClick={onLoadProfile} disabled={isLoadingProfile || isLoggingOut}
-              aria-label={`${account.handle} 프로필 열기`} title={account.handle}>
-              {isLoadingProfile ? '프로필 불러오는 중…' : (
-                <span style={profileTier ? { color: getTierColor(profileTier) } : undefined}>@{account.handle}</span>
-              )}
-            </button>
-          </>
+          <button type="button" onClick={onOpenProfile} disabled={isLoggingOut} aria-haspopup="dialog"
+            aria-label={`${account.handle} 프로필 열기`} title={account.handle}>
+            <span style={profileTier ? { color: getTierColor(profileTier) } : undefined}>@{account.handle}</span>
+          </button>
         ) : (
           <SolvedAcLogin compact={mobile} available={loginAvailable} pending={account === undefined} />
         )}

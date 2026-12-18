@@ -25,7 +25,8 @@ import { useDailyUsage } from "../hooks/useDailyUsage";
 import { isCodeFile, getProblemPreviewFilename } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { useCodeExecution, useExecutionTarget } from "../hooks/useCodeExecution";
-import { useProblem, profilePlaceholder } from "../hooks/useProblem";
+import { useProfile } from "../hooks/useProfile";
+import { useProblem } from "../hooks/useProblem";
 import { useEditorLayout } from "../hooks/useEditorLayout";
 import { useEditorTabs } from "../hooks/useEditorTabs";
 import { useTestCases } from "../hooks/useTestCases";
@@ -48,7 +49,7 @@ import {
   saveLastKnownTheme,
   loadLastKnownTheme,
   loadProblemInfo,
-  loadProfilePreviewFilename,
+  clearLegacyProfile,
 } from "../lib/storage";
 import { themeTemplates } from "../constants/skeletonCode";
 
@@ -82,6 +83,7 @@ export default function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
+    clearLegacyProfile();
     const authUrl = new URL(window.location.href);
     const authResult = authUrl.searchParams.get("auth");
     const recommendationConnection = authUrl.searchParams.get("recommendation");
@@ -176,9 +178,9 @@ export default function Home() {
     if (style !== null) files["style.css"] = style;
     const cached = loadProblemInfo();
     const problem = typeof cached?.previewHtml === "string"
-      ? { ...cached, filename: getProblemPreviewFilename(cached, profilePlaceholder) } : null;
+      ? { ...cached, filename: getProblemPreviewFilename(cached) } : null;
     const snapshot = captureWorkspace({
-      files, problem, profileFilename: loadProfilePreviewFilename() ?? profilePlaceholder,
+      files, problem,
       groups: loadEditorGroups() ?? [], activeGroupId: loadActiveGroupId(),
       currentFile: loadCurrentFile(), openTabs: loadOpenTabs() ?? [],
     });
@@ -257,10 +259,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const {
     workspaceReady, solutions, inputState, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
     problemNumber, setProblemNumber, currentProblemNumber, isLoadingProblem, loadingSubmittedProblem,
-    handleLoadProblem, openProblemPreview, profileInfo, profileFilename, profileHtmlViewMode, profileLoadError,
-    isLoadingProfile, handleLoadProfile, handleTabDoubleClick,
+    handleLoadProblem, openProblemPreview, handleTabDoubleClick,
   } = useProblem({
-    initial, account, setAccount, setLoginError, files, setFiles, isInitialized, latestSnapshot,
+    initial, account, files, setFiles, isInitialized, latestSnapshot,
     installPreview, handleOpenFile, activeGroupId, setEditorLayout: editorLayout.setEditorLayout,
     onProblemSelected: () => { clearExampleHint(); setFileDialog(null); },
     onShowPreview: view => { if (isMobile) setMobileView(view); },
@@ -270,7 +271,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       setMobileView("code");
     },
   });
-  const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
 
   const problemId = String(problemInfo?.problemId ?? "");
   const { target, markEdited, changeTarget, lastCodeFile, language, codeLanguage } =
@@ -286,6 +286,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setAccount(null);
     setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
   }, [setAccount, setLoginError]);
+  const profile = useProfile(account, onExpired);
+  const chatAvailable = Boolean(account && profile.info?.tierNumber != null);
   const learning = useLearning(account?.id, onExpired);
   const runner = useCodeExecution(target, problemInfo, batchUnavailable, learning.record);
   const { activeRun } = runner;
@@ -307,8 +309,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : "";
 
   const backup = useMemo(() => workspaceReady ? workspaceBackup({
-    files, inputState, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
-  }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
+    files, inputState, solutions, testCases, problem: problemInfo, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
+  }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
@@ -549,21 +551,20 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         currentProblemNumber={currentProblemNumber}
         account={account}
         dailyUsage={dailyUsage}
-        profileTier={profileInfo?.tier}
+        profileTier={profile.info?.tier}
         loginAvailable={loginAvailable}
         onLogout={handleLogout}
         isLoggingOut={isLoggingOut}
-        onLoadProfile={handleLoadProfile}
-        isLoadingProfile={isLoadingProfile}
+        onOpenProfile={() => learning.open("profile")}
       />
       {isMobile && goalWidget}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
+        profile={profile} onRecommend={text => askRecommendation(text, activeGroupId)}
         onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}
         onDownload={handleDownloadFile} onOpenProblem={id => loadProblem(id, true)} problemError={problemLoadError} />}
-      {(problemLoadError || profileLoadError || loginError) && (
+      {(problemLoadError || loginError) && (
         <div className="workspace-notices" role="status">
           {problemLoadError && <p>{problemLoadError}</p>}
-          {profileLoadError && <p>{profileLoadError}</p>}
           {loginError && <p>{loginError}</p>}
         </div>
       )}
@@ -636,7 +637,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           </div>
           <FileExplorer
             files={files}
-            profileFilename={profileFilename}
             currentFile={adminActive ? adminTabId : currentFile}
             canAdmin={canAdmin}
             onFileClick={handleOpenFile}
@@ -699,8 +699,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   mobileSideFile={split ? lastCodeFile : undefined}
                   account={account}
                   loginAvailable={loginAvailable}
-                  profileFilename={profileFilename}
-                  isLoadingProfile={isLoadingProfile}
+                  isLoadingProfile={profile.loading}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
                   onOpenProblem={() => openProblemPreview(group.id)}
@@ -709,7 +708,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   recommendationSuggestion={recommendationSuggestion}
                   recommendationConnection={recommendationConnection}
                   isLoadingProblem={isLoadingProblem}
-                  profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
                   groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
@@ -735,7 +733,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   onAdminAccessDenied={onAdminAccessDenied}
                   isActive={(adminActive ? adminGroupId : activeGroupId) === group.id}
                   problemHtmlViewMode={problemHtmlViewMode}
-                  profileHtmlViewMode={profileHtmlViewMode}
                   isNewGroupDropZoneVisible={!adminActive && editorGroups.length === 1}
                 />
                 {/* 두 그룹 사이에 리사이저 추가 */}

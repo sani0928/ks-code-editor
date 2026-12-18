@@ -7,14 +7,16 @@ import GoalPanel, { GoalSummary } from './GoalPanel';
 import { unavailableCoverage } from '../../lib/learning.js';
 import styles from './LearningHub.module.css';
 
+const Profile = lazy(() => import('./LearningProfile'));
 const pages = [
   ['dashboard', '대시보드', lazy(() => import('./LearningDashboard'))],
   ['goals', '학습 목표', GoalPanel],
   ['reviews', '오답노트', lazy(() => import('./ReviewNotebook'))],
   ['plan', '커리큘럼', lazy(() => import('./Curriculum'))],
+  ['profile', '프로필'],
 ];
 
-export default function LearningHub({ learning, member, onOpenProblem, onGoalAction, onDownload, problemError, dailyUsage }) {
+export default function LearningHub({ learning, member, onOpenProblem, onGoalAction, onDownload, problemError, dailyUsage, profile, onRecommend }) {
   const { tab, setTab, data, error, external, pending, saving, loading, screenProps } = learning;
   const [retry, setRetry] = useState(null);
   const [visited, setVisited] = useState([]);
@@ -37,7 +39,8 @@ export default function LearningHub({ learning, member, onOpenProblem, onGoalAct
 
   function navigate(id) {
     setRetry(null);
-    if (['dashboard', 'goals'].includes(id) && !['dashboard', 'goals'].includes(tab)) learning.open(id);
+    const needsProgress = ['dashboard', 'goals'].includes(id) && !['dashboard', 'goals'].includes(tab);
+    if (id && (tab === 'profile' || needsProgress)) learning.open(id);
     else setTab(id);
   }
 
@@ -83,7 +86,10 @@ export default function LearningHub({ learning, member, onOpenProblem, onGoalAct
           <button type="button" onClick={learning.flush}>다시 전송</button>
         </div>}
         {problemError && <p role="alert">{problemError}</p>}
-        {error && <div className={styles.notice} role="alert">{error}
+        {tab === 'profile' && <Suspense fallback={<p role="status">프로필을 여는 중…</p>}>
+          <Profile {...profile} onOpenProblem={openProblem} onRecommend={text => { navigate(null); onRecommend(text); }} />
+        </Suspense>}
+        {tab !== 'profile' && error && <div className={styles.notice} role="alert">{error}
           {(!pending || !data) && <button type="button" onClick={learning.refresh}>다시 불러오기</button>}
         </div>}
         {saving && <p role="status">저장 중…</p>}
@@ -100,12 +106,12 @@ export default function LearningHub({ learning, member, onOpenProblem, onGoalAct
             }
           }}>변경 버리기</button>
         </div>}
-        {loading && <p role="status">학습 기록을 불러오는 중…</p>}
+        {tab !== 'profile' && loading && <p role="status">학습 기록을 불러오는 중…</p>}
         {data && !loading && <>
           {retry && <RetryEditor key={retry.attempt.id} memberId={member.id} {...retry}
             review={data.reviews.find(item => item.id === retry.review.id) ?? retry.review}
             onBack={() => setRetry(null)} onSave={props.onSaveReview} onComplete={learning.record} busy={saving} />}
-          {pages.map(([id, , Screen]) => visited.includes(id) && (!['dashboard', 'goals'].includes(id) || tab === id) && (
+          {pages.map(([id, , Screen]) => Screen && visited.includes(id) && (!['dashboard', 'goals'].includes(id) || tab === id) && (
             <div key={id} hidden={id !== tab || Boolean(retry)}>
               <Suspense fallback={<p role="status">화면을 여는 중…</p>}>
                 {id === 'goals' ? <Screen goals={learning.goals} onAction={goalAction} />

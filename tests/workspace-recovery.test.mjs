@@ -191,6 +191,26 @@ function workspaceApi(t, query, identity = { id: '42' }) {
   };
 }
 
+test('cloud and guest reads drop obsolete previews and preserve edited problem, code and input', async t => {
+  browser(t);
+  const snapshot = work('keep', '42');
+  snapshot.files['owner.html'] = 'obsolete';
+  snapshot.files['1000.html'] = 'edited preview';
+  snapshot.groups = [{ tabs: ['profile.html', 'main.py', 'owner.html', '1000.html'], activeTab: 'owner.html' }];
+  snapshot.currentFile = 'owner.html';
+  const stored = { revision: 7, snapshot };
+  const { get } = workspaceApi(t, () => ({ rows: [stored] }));
+  localStorage.setItem('kscode_workspace:guest:saved', JSON.stringify(stored));
+  for (const version of [await get(), readGuest()]) {
+    assert.deepEqual(version.snapshot.groups[0].tabs, ['main.py', '1000.html']);
+    assert.equal(version.snapshot.currentFile, 'main.py');
+    assert.equal(version.snapshot.problem.previewHtml, 'edited preview');
+    assert.equal(version.snapshot.files['input.txt'], '42');
+    assert.equal(version.snapshot.files['main.py'], 'keep');
+    assert.doesNotMatch(JSON.stringify(version), /owner\.html|obsolete|profile\.html/);
+  }
+});
+
 test('a legacy PUT cannot erase solutions at the current revision, an explicit empty archive can', async t => {
   const archived = { 1000: { title: 'A', files: { 'main.py': 'original' } } };
   const guards = [];

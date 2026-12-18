@@ -29,7 +29,9 @@ async function loadWorkspace(id) {
     'SELECT snapshot, revision FROM member_workspaces WHERE solved_ac_id = $1', [id],
   );
   if (!workspace) return { snapshot: null, revision: 0 };
-  return { ...workspace, restoreProof: restoreProof(id, normalizeWorkspace(workspace.snapshot)) };
+  const snapshot = normalizeWorkspace(workspace.snapshot);
+  if (!snapshot) throw new Error('Invalid saved workspace');
+  return { revision: workspace.revision, snapshot, restoreProof: restoreProof(id, snapshot) };
 }
 
 export async function GET(request) {
@@ -63,7 +65,7 @@ export async function PUT(request) {
         return reply({ error: '현재 작업과 클라우드 저장본이 다릅니다.', ...existing }, 409);
       }
       const restoring = existing?.snapshot && matchesProof(proof, value.restoreProof);
-      if (!restoring && !fitsWorkspaceFiles(snapshot, normalizeWorkspace(existing?.snapshot))) {
+      if (!restoring && !fitsWorkspaceFiles(snapshot, existing?.snapshot)) {
         return reply({ error: `기본 파일과 보관한 풀이를 합쳐 파일을 최대 ${workspaceMaxFiles}개까지 저장할 수 있어요.` }, 400);
       }
     }

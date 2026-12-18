@@ -25,7 +25,7 @@
 .header { padding: 14px 22px 4px; }
 .header h2 { display: flex; align-items: center; gap: 8px; font-size: 19px; margin: 0; }
 .header h2 svg { font-size: 24px; color: var(--accent); }
-.header span { color: var(--color-text-secondary); }
+.header span { color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header button { margin-left: auto; display: grid; place-items: center; font-size: 20px; }
 .nav { border-bottom: 1px solid var(--line); padding: 0 20px; }
 .header button, .nav button, .actions button, .notice button {
@@ -84,8 +84,8 @@
 @media (max-width: 640px) {
   .dialog { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
   .header { padding: max(8px, env(safe-area-inset-top)) 12px 2px; }
-  .nav { gap: 0; padding: 0 8px; }
-  .nav button { flex: 1; padding-inline: 2px; min-height: 44px; font-size: 14px; }
+  .nav { gap: 0; padding: 0 4px; overflow-x: auto; flex-shrink: 0; align-items: stretch; }
+  .nav button { flex: 1 0 auto; padding-inline: 2px; min-height: 44px; font-size: 14px; white-space: nowrap; }
   .columns { grid-template-columns: minmax(0, 1fr); }
   .evidence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .retry { gap: 12px; }

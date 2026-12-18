@@ -117,6 +117,7 @@ export function useLearning(memberId, onExpired) {
 
   function open(next = 'dashboard') {
     setTab(next);
+    if (next === 'profile') return;
     const progress = next === 'dashboard' || next === 'goals';
     if (progress) void goals.reload();
     if (!data && !loading) void refresh();

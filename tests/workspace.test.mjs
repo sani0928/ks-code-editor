@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compareExample } from '../lib/exampleComparison.js';
 import { getBojProblem } from '../lib/solvedAc.js';
-import { getProblemPreviewFilename, getProfilePreviewFilename, getSortedFileList } from '../lib/fileManager.js';
+import { createInitialFiles, getProblemPreviewFilename, getSortedFileList } from '../lib/fileManager.js';
 import {
   captureWorkspace, firstWorkspaceFile, normalizeWorkspace, parseWorkspaceBackup, workspaceBackup, workspaceMaxBytes,
 } from '../lib/workspaceSnapshot.js';
@@ -15,13 +15,13 @@ test('workspace captures edited problem source and restores tabs without persist
   };
   const snapshot = captureWorkspace({
     files, problem: { problemId: 1741, title: 'Test', filename: 'Test.html', previewHtml: '<p>Original</p>' },
-    profileFilename: 'fixture.html', currentFile: 'fixture.html', openTabs: ['main.py', 'fixture.html'],
+    currentFile: 'fixture.html', openTabs: ['main.py', 'fixture.html'],
     groups: [{ id: 42, tabs: ['Test.html', 'fixture.html'], activeTab: 'fixture.html', width: '100%' }], activeGroupId: 42,
   });
   assert.deepEqual(Object.keys(snapshot.files), ['input.txt', 'main.py', 'style.css']);
   assert.equal(snapshot.problem.previewHtml, '');
-  assert.equal(snapshot.groups[0].activeTab, 'profile.html');
-  assert.equal(snapshot.currentFile, 'profile.html');
+  assert.equal(snapshot.groups[0].activeTab, 'Test.html');
+  assert.equal(snapshot.currentFile, 'Test.html');
   assert.deepEqual(normalizeWorkspace(snapshot), snapshot);
   assert.deepEqual(parseWorkspaceBackup(`\uFEFF${JSON.stringify(snapshot, null, 2)}`, '42'), { snapshot });
   assert.equal(normalizeWorkspace({ ...snapshot, files: { '../main.py': 'print(2)' } }), null);
@@ -34,22 +34,31 @@ test('workspace backup import rejects invalid files and oversized UTF-8 snapshot
   assert.match(parseWorkspaceBackup(JSON.stringify(oversized), '42').error, /저장 용량/);
 });
 
-test('profile and problem previews use distinct filenames regardless of load order', () => {
-  const problem = { problemId: 1741, title: 'fixture_user' };
-  const problemFirst = getProblemPreviewFilename(problem, 'profile.html');
-  const profileFirst = getProfilePreviewFilename('fixture_user', 'problem.html');
-  assert.equal(problemFirst, 'fixture_user.html');
-  assert.equal(profileFirst, 'fixture_user.html');
-  assert.equal(getProfilePreviewFilename('fixture_user', problemFirst), 'fixture_user (프로필).html');
-  assert.equal(getProblemPreviewFilename(problem, profileFirst), '문제 1741.html');
-  assert.equal(getProfilePreviewFilename('problem', 'problem.html'), 'problem (프로필).html');
-  assert.equal(getProblemPreviewFilename({ ...problem, filename: 'profile.html' }), '문제 1741.html');
-  assert.deepEqual(getSortedFileList({ 'a.html': '', [profileFirst]: '' }, profileFirst), [profileFirst, 'a.html']);
+test('legacy previews are discarded while a matching problem title and its edited source survive', () => {
+  assert.equal(getSortedFileList(createInitialFiles()).includes('profile.html'), false);
+  assert.equal(getProblemPreviewFilename({ title: 'fixture_user' }), 'fixture_user.html');
+  for (const filename of ['fixture_user.html', 'profile.html']) {
+    const old = filename === 'fixture_user.html' ? 'profile.html' : 'fixture_user.html';
+    const legacy = {
+      files: { 'run.py': 'print(42)', 'input.txt': '42', [old]: 'private', [filename]: '<p>edited</p>' },
+      problem: { problemId: '1', title: 'fixture_user', filename, previewHtml: 'old' },
+      groups: [{ tabs: [old], activeTab: old }, { tabs: ['run.py', filename], activeTab: filename }],
+      activeGroupId: 0, currentFile: old, openTabs: [old, 'run.py', filename, 'fixture_user (프로필).html'],
+    };
+    const { snapshot } = parseWorkspaceBackup(JSON.stringify(legacy), '1');
+    assert.deepEqual(snapshot.files, { 'run.py': 'print(42)', 'input.txt': '42' });
+    assert.deepEqual(snapshot.openTabs, ['run.py', filename]);
+    assert.equal(snapshot.groups.length, 1);
+    assert.equal(snapshot.groups[0].activeTab, filename);
+    assert.equal(snapshot.currentFile, filename);
+    assert.equal(snapshot.problem.previewHtml, '<p>edited</p>');
+    assert.deepEqual(normalizeWorkspace(snapshot), snapshot);
+    assert.ok(!JSON.stringify(snapshot).includes('private'));
+  }
 });
 
 test('the admin tab name is reserved and its internal ID cannot be restored as a workspace tab', () => {
   assert.equal(getProblemPreviewFilename({ problemId: 1741, title: 'Admin' }), '문제 1741.html');
-  assert.equal(getProfilePreviewFilename('admin'), 'admin (프로필).html');
   const snapshot = normalizeWorkspace({
     files: { 'main.py': 'print(1)' },
     groups: [{ tabs: ['main.py', adminTabId], activeTab: adminTabId }],
@@ -124,7 +133,7 @@ test('closing the last tab at 199 or 200 files uses the same real file as initia
 
 test('an invalid 201-file capture retains all user files for export without profile HTML', () => {
   const files = Object.fromEntries(Array.from({ length: 201 }, (_, i) => [i + '.py', 'edited ' + i]));
-  const workspace = { files: { ...files, 'owner.html': 'profile' }, profileFilename: 'owner.html',
+  const workspace = { files: { ...files, 'owner.html': 'profile' },
     currentFile: '200.py', groups: [{ id: 0, tabs: ['200.py'] }], openTabs: ['200.py'], activeGroupId: 0 };
   assert.equal(captureWorkspace(workspace), null);
   const backup = JSON.parse(JSON.stringify(workspaceBackup(workspace)));
