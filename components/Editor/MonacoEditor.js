@@ -1,7 +1,10 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { attachVim } from '../../lib/editorVim';
+import { useVim } from './VimToggle';
+import styles from './Vim.module.css';
 import { useMobileEditor } from '../../hooks/useMobileWorkspace';
 import MobileEditKeys from './MobileEditKeys';
 import { attachCompletions, completionOptions, prepareJavaScript } from '../../lib/editorCompletions';
@@ -20,6 +23,7 @@ const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
  * undo/redo 히스토리를 보존합니다.
  */
 export default function MonacoEditorWrapper({
+  memberId,
   value,
   language,
   onChange,
@@ -28,16 +32,64 @@ export default function MonacoEditorWrapper({
   options = {},
   onMobileCursorChange,
   editorKey,
-  completionScope
 }) {
-  const [mounted, setMounted] = useState(null);
-  useMobileEditor(mounted?.editor, onMobileCursorChange);
+  const [binding, setMounted] = useState(null);
+  const mounted = binding?.editor;
+  // React may commit an intermediate keystroke after Monaco has already
+  // composed the next one. Only replay changes originating outside the editor.
+  const pending = useRef(new Set());
+  const applying = useRef(false);
+  function handleChange(text, event) {
+    if (applying.current || !onChange) return;
+    pending.current.add(text);
+    onChange(text, event);
+  }
+  useLayoutEffect(() => {
+    if (!mounted?.hasModel() || value === undefined) return;
+    if (value === mounted.getValue()) {
+      pending.current.clear();
+      return;
+    }
+    if (pending.current.delete(value)) return;
+    pending.current.clear();
+    applying.current = true;
+    try {
+      mounted.executeEdits('workspace', [{
+        range: mounted.getModel().getFullModelRange(), text: value, forceMoveMarkers: true,
+      }]);
+      mounted.pushUndoStop();
+    } finally {
+      applying.current = false;
+    }
+  }, [mounted, value]);
+  const vim = useVim(memberId);
+  const status = useRef(null);
+  const useBindings = vim.enabled && !options.readOnly;
+  useEffect(() => {
+    if (!mounted || !useBindings) return;
+    const bar = status.current;
+    let cancelled = false;
+    let detach;
+    bar.textContent = 'Vim 로딩 중…';
+    import('monaco-vim').then(module => {
+      if (cancelled || !mounted.hasModel()) return;
+      bar.replaceChildren();
+      detach = attachVim(mounted, bar, module);
+    }).catch(() => {
+      if (!cancelled) bar.textContent = 'Vim 로드 실패 · 기본 키 사용 중';
+    });
+    return () => {
+      cancelled = true;
+      detach?.();
+    };
+  }, [mounted, useBindings]);
+  useMobileEditor(mounted, onMobileCursorChange);
   const { enabled } = useSyncExternalStore(
     subscribeCompletionPreferences, getCompletionPreferences, getDefaultCompletionPreferences,
   );
   useLayoutEffect(() => {
-    if (mounted?.monaco) attachCompletions(mounted.editor, mounted.monaco, completionScope);
-  }, [mounted, completionScope]);
+    if (binding?.monaco) attachCompletions(binding.editor, binding.monaco, String(memberId ?? 'guest'));
+  }, [binding, memberId]);
 
   const defaultOptions = {
     fontSize: 14,
@@ -50,7 +102,6 @@ export default function MonacoEditorWrapper({
     selectOnLineNumbers: true,
     roundedSelection: false,
     readOnly: false,
-    cursorStyle: 'line',
     fontFamily: "'Consolas', 'Courier New', monospace",
     tabSize: 4,
     insertSpaces: true,
@@ -79,16 +130,21 @@ export default function MonacoEditorWrapper({
     <>
       <MonacoEditor
         key={editorKey}
-        height={height}
+        height={useBindings ? `calc(${typeof height === 'number' ? height + 'px' : height} - 2rem)` : height}
         language={language}
         theme="custom-theme"
-        value={value}
-        onChange={onChange}
+        defaultValue={value}
+        onChange={handleChange}
         beforeMount={prepareJavaScript}
         onMount={handleEditorDidMount}
         options={defaultOptions}
       />
-      {onMobileCursorChange && mounted && <MobileEditKeys editor={mounted.editor} />}
+      {useBindings && <div className={styles.bar}>
+        <div className={styles.mode} ref={status} role="status" aria-label="Vim 모드" />
+        <span className={styles.hint}>i 입력 · Esc 일반</span>
+        <button type="button" onClick={() => vim.save(false)}>Vim 끄기</button>
+      </div>}
+      {onMobileCursorChange && mounted && <MobileEditKeys editor={mounted} />}
     </>
   );
 }
