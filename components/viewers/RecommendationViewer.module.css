@@ -108,3 +108,16 @@
   .results .cards button { padding: .6rem .7rem; gap: .2rem; }
   .results .actions button { min-height: 2.75rem; }
 }
+
+.proposal {
+  padding: .5rem;
+  background: var(--color-bg-sidebar);
+  border: 1px solid var(--color-border-default);
+  border-radius: .4rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-height: 30dvh;
+  overflow-y: auto;
+}
+.proposal p { margin: 0 0 .35rem; }
+.proposal button { margin-right: .45rem; }

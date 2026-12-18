@@ -29,6 +29,7 @@ import { useProblem, profilePlaceholder } from "../hooks/useProblem";
 import { useEditorLayout } from "../hooks/useEditorLayout";
 import { useEditorTabs } from "../hooks/useEditorTabs";
 import { useTestCases } from "../hooks/useTestCases";
+import { reviewAttempt } from "../lib/reviewNotebook";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { selectChatExecution } from "../lib/chatHints";
 import { captureWorkspace, normalizeWorkspace, workspaceBackup } from "../lib/workspaceSnapshot";
@@ -300,6 +301,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const { execution, activeRun } = runner;
   const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable, learning.record);
   const { testCases, cases, batchResults, addCase, removeCase } = tests;
+  const recordable = account && problemInfo && tests.batchExecution
+    ? new Map(batchResults.map(row => [row.id, row])) : null;
   const runPhase = activeRun?.phase;
   const oldInput = Boolean(execution?.run && execution.run.inputText !== input);
   const stopLabel = ({ single: "실행", batch: "테스트", counterexample: "반례" })[activeRun?.kind] + " 중지";
@@ -785,7 +788,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               onAskHint={!oldInput && !runner.stale && chatAvailable && String(problemInfo?.problemId) === execution?.comparison?.problemId ? prepareExampleHint : undefined}
             >
               <TestCasePanel key={problemId} {...tests.panel} onAdd={addCase} onRemove={removeCase}
-                filename={runFilename} input={input} />
+                filename={runFilename} input={input} recordable={recordable}
+                onRecord={id => learning.recordMistake(reviewAttempt(problemInfo, tests.batchExecution.run, recordable.get(id)))} />
             </OutputPanel>
           </div>
         </div>

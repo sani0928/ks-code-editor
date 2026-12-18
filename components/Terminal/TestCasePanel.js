@@ -75,7 +75,7 @@ function CaseValue({ label, value, emptyLabel, missingLabel, fullWidth }) {
   );
 }
 
-export default function TestCasePanel({ cases, results, running, runUnavailableReason, onRunAll, onRetryFailed, input, filename, batchRunning, onAdd, onRemove }) {
+export default function TestCasePanel({ cases, results, running, runUnavailableReason, onRunAll, onRetryFailed, input, filename, batchRunning, recordable, onRecord, onAdd, onRemove }) {
   const formId = useId();
   const addButton = useRef(null);
   const [adding, setAdding] = useState(false);
@@ -162,6 +162,8 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
                   )}
                 </div>
               </details>
+              {!running && !result?.stale && (status === 'failed' || status === 'error') && recordable?.has(testCase.id) &&
+                <button type="button" aria-label={label + ' 오답 기록'} onClick={() => onRecord(testCase.id)}>오답 기록</button>}
             </li>
           ))}
         </ul>

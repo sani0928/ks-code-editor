@@ -133,7 +133,7 @@ body {
   display: inline-grid;
   flex-shrink: 0;
   grid-auto-flow: column;
-  grid-auto-columns: 4rem;
+  grid-auto-columns: minmax(4rem, max-content);
   gap: .875rem;
 }
 

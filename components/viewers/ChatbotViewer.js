@@ -256,11 +256,11 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
   }
 
   function selectStage(next) {
+    if (next === 5 && stage !== 5) previousStage.current = stage;
     if (review) {
       setReview({ ...review, hintStage: next, locked: false });
     } else {
       if (next === hintStage && !thread.locked) return;
-      if (next === 5) previousStage.current = hintStage;
       setError('');
       setStatus('');
       persist({ ...stopRequest(), hintStage: next, locked: false });
@@ -410,12 +410,12 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
         </div>
       </header>
       <HintSteps stage={stage} locked={active.locked} reviewLabel={review && threadLabel(review)}
-        dialogRef={revealDialog} onSelect={selectStage} />
+        dialogRef={revealDialog} onSelect={selectStage} onLock={() => selectStage(previousStage.current)} />
       <ChatbotTranscript>
         <div className="chat-history" ref={historyRef} onScroll={handleHistoryScroll}>
           {hidden && <p className={styles.notice}>이후 단계와 단계 정보가 없는 이전 대화는 가려 두었어요.</p>}
           {visible.map((message, index) => <Message key={index} {...message} />)}
-          {suggestStage && !question && <div className={`chat-welcome ${styles.welcome}`}>
+          {suggestStage && !counterexample && !question && <div className={`chat-welcome ${styles.welcome}`}>
             {!visible.length && <>
               <h2>{hintStages[stage - 1].name}부터 시작해요</h2>
               <p>궁금한 점을 입력하거나 아래 질문을 바로 보내세요.</p>
@@ -425,10 +425,6 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
                 questionRef.current?.focus();
                 void send(starter, stage === 1 ? 'understand' : 'hint');
               }}>{starter}</button>
-              <button type="button" disabled={quotaExhausted} onClick={() => {
-                questionRef.current?.focus();
-                void send('놓치기 쉬운 조건과 반례를 알려 줘.', 'counterexample');
-              }}>반례 찾기</button>
             </div>
           </div>}
           {review && draft && <p className="chat-saved-draft"><strong>작성 중이던 질문</strong>{draft}</p>}
@@ -472,17 +468,10 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
                 onChange={event => setIncludeCurrentCode(event.target.checked)} />
               {lastExecution ? '코드·실행 결과 첨부' : '현재 코드 첨부'}
             </label>
-            <label>
-              <input type="checkbox" checked={hintStage < 5} onChange={() => {
-                if (hintStage === 5) selectStage(previousStage.current);
-                else revealDialog.current?.showModal();
-              }} />
-              정답 가리기
-            </label>
           </div>
         </div>
         <div>
-          <textarea id={questionId} ref={questionRef} aria-label="질문" placeholder={`${stage}단계 질문을 입력하세요`} value={question} maxLength={2000}
+          <textarea id={questionId} ref={questionRef} aria-label="질문" placeholder={counterexample ? '반례를 찾을 조건을 입력하세요' : `${stage}단계 질문을 입력하세요`} value={question} maxLength={2000}
             readOnly={Boolean(pending)}
             onChange={event => updateQuestion(event.target.value)}
             onKeyDown={handleChatInputKeyDown} />

@@ -140,3 +140,13 @@ test('the five evaluation fixtures expose distinct outcomes on the same inputs',
     ['timeout', '0/3 통과', ['error', 'error', 'error']],
   ]);
 });
+
+test('only eligible current failures offer a row-specific review action', () => {
+  const cases = phase2EvaluationCases;
+  const results = cases.map((item, i) => result(item, { status: i === 0 ? 'passed' : 'failed', stale: i === 2 }));
+  const $ = load(renderToStaticMarkup(createElement(TestCasePanel, { cases, results,
+    recordable: new Map(cases.map(item => [item.id, item])), onRecord() {} })));
+  assert.deepEqual($('li button').filter((_, el) => $(el).text() === '오답 기록').map((_, el) => $(el).attr('aria-label')).get(),
+    ['사용자 테스트 1 오답 기록']);
+  assert.equal(button(render(cases, results), '오답 기록').length, 0);
+});

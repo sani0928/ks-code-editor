@@ -3,7 +3,7 @@ import { GoLock } from 'react-icons/go';
 import { hintStages } from '../../lib/chatHints';
 import styles from './HintSteps.module.css';
 
-export default function HintSteps({ stage, locked, reviewLabel, dialogRef, onSelect }) {
+export default function HintSteps({ stage, locked, reviewLabel, dialogRef, onSelect, onLock }) {
   const titleId = useId();
   const descriptionId = useId();
   return (
@@ -24,6 +24,9 @@ export default function HintSteps({ stage, locked, reviewLabel, dialogRef, onSel
           );
         })}
       </div>
+      {stage === 5 && <div className={styles.notice}>
+        정답 공개 중 <button type="button" onClick={onLock}>다시 가리기</button>
+      </div>}
       {locked && <p className={styles.notice}>지난번 5단계까지 봤어요. 정답은 다시 열 때까지 가려져요.</p>}
       <dialog ref={dialogRef} aria-labelledby={titleId} aria-describedby={descriptionId} className={styles.dialog}>
         <h2 id={titleId}>정답을 열까요?</h2>

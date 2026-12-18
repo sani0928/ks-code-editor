@@ -14,7 +14,7 @@ export default function ChatbotWelcome({ loginAvailable }) {
           </div>
           <div>
             <dt>다음 힌트</dt>
-            <dd>막힌 지점에서 다음에 볼 단서를 알려줘요. 정답 가리기를 켜면 직접 풀어볼 수 있도록 힌트만 제공해요.</dd>
+            <dd>막힌 지점에서 다음에 볼 단서를 알려줘요. 5단계에서 직접 열기 전까지 정답을 가려요.</dd>
           </div>
           <div>
             <dt>반례 찾기</dt>

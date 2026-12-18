@@ -135,7 +135,7 @@ function RunEvidence({ view: { input, rows }, onRecord }) {
       </summary>
       <TestOutput row={row} />
       {onRecord && <div className="evaluation-actions">
-        <button type="button" onClick={() => onRecord(row)}>테스트 {index + 1}과 평가를 오답노트에 기록</button>
+        <button type="button" onClick={() => onRecord(row)}>테스트 {index + 1} 오답 기록 · 평가 포함</button>
       </div>}
     </details>)}
   </>;

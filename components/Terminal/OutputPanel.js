@@ -1,34 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
 import ExecutionNotice from './ExecutionNotice';
 import CodeEvaluation from './CodeEvaluation';
 import { compileTimeoutMs, executionNotice, providerTimeoutMs } from '../../lib/execution';
-import { batchEvidence, directEvidence, reviewAttempt } from '../../lib/reviewNotebook.js';
-
-const verdicts = { passed: '통과', failed: '불일치', error: '실행 오류', unverified: '미확인' };
-
-function RecordTests({ evaluation, onRecordMistake }) {
-  const { problem, execution, batchResults } = evaluation;
-  const rows = useMemo(() => batchEvidence(problem, execution, batchResults), [problem, execution, batchResults]);
-  if (!rows.length) return null;
-  const firstFailure = rows.find(row => row.status === 'failed' || row.status === 'error');
-  return <form style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBlock: 8 }}
-    onSubmit={event => {
-      event.preventDefault();
-      const row = rows.find(item => item.id === event.currentTarget.elements.testId.value);
-      if (row) onRecordMistake(reviewAttempt(problem, execution.run, row));
-    }}>
-    <select name="testId" aria-label="오답노트에 기록할 테스트" defaultValue={firstFailure?.id}
-      style={{ maxWidth: '100%', minWidth: 0, color: 'inherit', background: 'var(--color-bg-main)', font: 'inherit' }}>
-      {rows.map((row, index) => <option key={row.id} value={row.id}>
-        테스트 {index + 1} · {verdicts[row.status]} · {row.input.slice(0, 32) || '빈 입력'}
-      </option>)}
-    </select>
-    <button type="submit">테스트를 오답노트에 기록</button>
-  </form>;
-}
+import { directEvidence, reviewAttempt } from '../../lib/reviewNotebook.js';
 
 const statusLabels = {
   success: '실행 완료',
@@ -141,10 +118,9 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
             </div>
           ) : result?.stdout && <><h3>표준 출력</h3><pre>{result.stdout}</pre></>}
           {result?.status === 'success' && !result.stdout && !result.comparison && <p>표준 출력이 없습니다.</p>}
-          {direct && <button type="button" onClick={() => record(reviewAttempt(evaluation.problem, result.run, direct))}>
-            실행 결과를 오답노트에 기록
+          {direct && ['failed', 'error'].includes(direct.status) && <button type="button" onClick={() => record(reviewAttempt(evaluation.problem, result.run, direct))}>
+            단일 실행 오답 기록
           </button>}
-          {record && <RecordTests key={evaluation.problem?.problemId} evaluation={evaluation} onRecordMistake={record} />}
           {children}
         </div>
       )}
