@@ -94,6 +94,7 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
   const comparableCount = rows.filter(row => row.comparable).length;
   const judged = rows.filter(row => row.comparable && !row.result?.stale && ['passed', 'failed', 'error'].includes(row.status)).length;
   const passed = rows.filter(row => row.status === 'passed' && !row.result?.stale).length;
+  const remaining = rows.filter(row => row.result?.stale || ['pending', 'cancelled'].includes(row.status)).length;
   const hasStaleResults = rows.some(row => row.result?.stale);
   const canRetry = rows.some(row => row.status === 'failed' || row.status === 'error');
   const blocked = running || Boolean(runUnavailableReason);
@@ -110,6 +111,7 @@ export default function TestCasePanel({ cases, results, running, runUnavailableR
         <h3>전체 테스트 · {filename}</h3>
         <div className={styles.summary} role="status">
           <strong>{!results.length ? `미실행 · ${cases.length}개` : judged ? `${passed}/${judged} 통과` : '판정 없음'}</strong>
+          {remaining > 0 && remaining < cases.length && !batchRunning && <span>부분 실행 · 미실행 {remaining}개</span>}
           <span>{Object.entries(sourceCounts).filter(([, n]) => n).map(([key, n]) => `${sourceLabels[key]} ${n}`).join(' · ')}</span>
           {comparableCount < cases.length && <span>기대 출력 확인 필요 {cases.length - comparableCount}개</span>}
           {batchRunning && <span>실행 중</span>}

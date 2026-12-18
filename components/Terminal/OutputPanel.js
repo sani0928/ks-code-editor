@@ -32,7 +32,7 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
   const resultStatus = runPhase ? 'idle' : result?.status;
   const notice = executionNotice(environment, runPhase, result);
   const record = evaluation?.accountId && !runPhase ? onRecordMistake ?? evaluation.onRecordMistake : undefined;
-  const direct = record && !oldInput && !stale && directEvidence(evaluation.problem, result);
+  const direct = record && !result?.caseId && !oldInput && !stale && directEvidence(evaluation.problem, result);
 
   async function copyOutput() {
     try {

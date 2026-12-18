@@ -116,17 +116,19 @@ export function useCodeExecution(target, problem, unavailable, onComplete) {
     }
   }
 
-  function runSingle(inputText, sample) {
-    return start('single', async ({ signal, execute, environment }) => {
+  function runSingle(inputText, sample, { caseId, onResult } = {}) {
+    return start('single', async ({ signal, execute, environment, ownsRun }) => {
       const run = { ...target, inputText, sample };
       const output = await execute(run);
-      if (signal.aborted) return;
+      if (!ownsRun() || signal.aborted || output.status === 'cancelled') return;
       const comparison = output.status === 'success' ? compareExample(problem, inputText, output.stdout ?? '', sample) : null;
       onComplete?.(problem, singleOutcome(output, comparison));
-      setExecution({
-        ...output, environment, run: { ...run, status: output.status },
+      const execution = {
+        ...output, environment, caseId, run: { ...run, status: output.status },
         ...(comparison && { comparison: { ...comparison, filename: run.filename, code: run.code } }),
-      });
+      };
+      setExecution(execution);
+      onResult?.(execution);
     });
   }
 

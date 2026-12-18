@@ -1,7 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { batchView, caseResult, runBatch } from '../lib/testBatch.js';
+import { matchExampleIndex } from '../lib/exampleComparison.js';
+import { batchView, recordSingle, caseResult, runBatch } from '../lib/testBatch.js';
 import { testOutcome } from '../lib/learning.js';
 import { addTestCase, customCase, problemCases, removeTestCase } from '../lib/testCases.js';
 
@@ -36,6 +37,18 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
     setRecords(next);
   }
 
+  function runSingle(inputText, sample) {
+    // problemCases keeps the problem's examples first, in their original order.
+    const item = cases[matchExampleIndex(problem, inputText, sample)];
+    if (!item) return runner.runSingle(inputText, sample);
+    return runner.runSingle(inputText, sample, {
+      caseId: item.id,
+      onResult(output) {
+        setRecords(recordSingle(records, item, output));
+      },
+    });
+  }
+
   function runTests(retry) {
     const queue = retry ? view.failed : cases;
     if (!queue.length) return;
@@ -66,8 +79,11 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
     };
   }
 
+  // A later batch or retry supersedes the single result for that ID.
+  const single = runner.execution;
+  const execution = single?.caseId && records.get(single.caseId)?.output !== single ? null : single;
   return {
-    testCases, cases, addCase, removeCase,
+    execution, runSingle, testCases, cases, addCase, removeCase,
     batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
     panel: {
       cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,

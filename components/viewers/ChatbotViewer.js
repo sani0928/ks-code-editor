@@ -309,7 +309,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
       } : undefined;
       const runEvidence = codeSnapshot && lastExecution?.run ? chatRunEvidence({
         ...lastExecution, filename: lastExecution.run.filename, input: lastExecution.run.inputText,
-        expected: lastExecution.comparison?.expected,
+        expected: lastExecution.comparison?.expected ?? lastExecution.expected,
       }) : undefined;
       const response = await fetch('/api/chatbot', {
         method: 'POST',

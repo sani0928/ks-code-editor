@@ -67,6 +67,20 @@ test('empty and single-case lists show the correct actions and totals', () => {
   assert.equal(passCount(render([sample], [result(sample)])), '1/1 통과');
 });
 
+test('partial totals count current runs and disclose untouched or stale examples', () => {
+  const a = phase2EvaluationCases[0];
+  const b = { ...a, id: 'example:1000:2' };
+  for (const previous of [[], [result(a, { stale: true })], [result(a, { status: 'cancelled' })]]) {
+    const $ = render([a, b], [...previous, result(b)]);
+    assert.equal(passCount($), '1/1 통과');
+    assert.match($('[role="status"]').text(), /부분 실행 · 미실행 1개/);
+    assert.match($('summary').last().text(), /백준 예제 2.*통과/);
+  }
+  const all = render([a, b], [result(a), result(b)]);
+  assert.equal(passCount(all), '2/2 통과');
+  assert.doesNotMatch(all('[role="status"]').text(), /미실행/);
+});
+
 test('results match by ID with duplicate inputs and keep meaningful whitespace', () => {
   const sample = { ...phase2EvaluationCases[0], input: '\n  같은 입력\t', expected: '1\r\n 7 ' };
   const user = { ...phase2EvaluationCases[1], input: sample.input, expected: '2' };

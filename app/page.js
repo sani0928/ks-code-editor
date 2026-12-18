@@ -300,9 +300,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }, [setAccount, setLoginError]);
   const learning = useLearning(account?.id, onExpired);
   const runner = useCodeExecution(target, problemInfo, batchUnavailable, learning.record);
-  const { execution, activeRun } = runner;
+  const { activeRun } = runner;
   const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable, learning.record);
-  const { testCases, cases, batchResults, addCase, removeCase } = tests;
+  const { execution, testCases, cases, batchResults, addCase, removeCase } = tests;
   const recordable = account && problemInfo && tests.batchExecution
     ? new Map(batchResults.map(row => [row.id, row])) : null;
   const runPhase = activeRun?.phase;
@@ -503,7 +503,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   function runMobileCode() {
     if (runPhase) return runner.stop();
     openMobileOutput();
-    runner.runSingle(input, sample);
+    tests.runSingle(input, sample);
   }
 
   const goalWidget = account && learning.goals.widget && (
@@ -770,12 +770,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             <OutputPanel
               onRecordMistake={learning.recordMistake}
               result={execution}
-              stale={runner.stale}
+              stale={Boolean(execution) && runner.stale}
               environment={activeRun?.environment ?? execution?.environment ??
                 (runnableLanguages.includes(runLanguage) ? (runLanguage === "python" ? "python" : "remote") : null)}
               runPhase={runPhase}
               runUnavailableReason={runUnavailableReason}
-              onRunCode={() => runner.runSingle(input, sample)}
+              onRunCode={() => tests.runSingle(input, sample)}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
                 batchResults, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
                 onStopCounterexample: activeRun?.kind === "counterexample" ? runner.stop : undefined,
