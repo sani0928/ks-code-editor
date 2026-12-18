@@ -69,22 +69,13 @@ test('invalid captures still expose the live and prior emergency exports without
   assert.doesNotMatch(html, /다시 저장/);
 });
 
-test('integrated output shows a single traceback, limits and accurate stop scope', () => {
-  const panel = (environment, result) => renderToStaticMarkup(createElement(OutputPanel, { environment, result }));
-  const stderr = 'Traceback (most recent call last):\n  File "<editor>", line 7\nIndexError: tuple index out of range';
-  const html = panel('python', { status: 'runtime_error', errorKind: 'runtime', stderr, message: 'generic' });
-  for (const pattern of [/Traceback/g, /IndexError: tuple/g, /반복 범위와 입력 개수/g, /편집기 7번째 줄/g]) {
-    assert.equal(html.match(pattern)?.length, 1);
-  }
-  assert.match(html, /64 KiB/);
-  assert.doesNotMatch(html, /generic|표준 오류/);
-  assert.match(panel('python', { status: 'success', stderr: 'warning' }), /표준 오류.*warning/);
-  const stopped = panel('remote', { status: 'cancelled', errorKind: 'cancelled', message: '원격 중지 안내' });
-  assert.match(stopped, /원격 실행 요청 중지됨/);
-  assert.match(stopped, /원격 중지 안내/);
-  assert.match(stopped, /요청 기준/);
-  assert.match(stopped, /작업은 계속될 수 있습니다/);
-  assert.doesNotMatch(stopped, /64 KiB/);
+test('header is the only run control and reports remote stop scope', () => {
+  const panel = props => renderToStaticMarkup(createElement(OutputPanel, { environment: 'remote', ...props }));
+  const html = panel({});
+  assert.match(html, /class="execution-run"[^>]*>실행</);
+  assert.match(html, /작업은 계속될 수 있습니다/);
+  assert.doesNotMatch(html, /입력 실행|입력 선택|입력 확장|textarea|단일 실행|출력 복사/);
+  assert.match(panel({ runPhase: 'preparing', runUnavailableReason: '코드 없음' }), /class="execution-run" title="[^"]*">중지</);
 });
 
 test('save notice shows the correct scope and available action for each transition', () => {

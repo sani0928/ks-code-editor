@@ -95,6 +95,7 @@ body {
 
 
 .execution-panel {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -105,6 +106,7 @@ body {
 
 .execution-toolbar {
   display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
   align-items: center;
   gap: .5rem;
@@ -413,15 +415,21 @@ body {
   }
 }
 
-.execution-toolbar [data-result="success"] {
-  color: var(--color-output-success, #2eae67);
+.execution-music {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  gap: .2rem;
 }
-
-.execution-toolbar [data-result$="error"],
-.execution-toolbar [data-result="timeout"] {
-  color: var(--color-output-error, #e46b5b);
+.execution-music span { margin-inline-end: .4rem; }
+.execution-music button, .execution-tools > button {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  font-size: 1rem;
 }
-
+.execution-music button:is(:hover, :focus-visible) { color: var(--color-accent-primary); }
 .execution-tools {
   display: flex;
   align-items: center;
@@ -452,11 +460,12 @@ body {
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 768px) {
-  .execution-tools .execution-music,
-  .execution-tools time {
-    display: none;
-  }
+@container (max-width: 520px) {
+  .execution-music span, .execution-file { display: none; }
+  .execution-toolbar, .execution-tools, .execution-music { gap: 0; }
+  .execution-actions { gap: .25rem; grid-auto-columns: max-content; }
+  .execution-actions :is(.execution-run, .execution-evaluation) { min-height: 36px; min-width: 46px; }
+  .execution-music button, .execution-tools > button { min-width: 36px; min-height: 36px; }
 }
 
 .workspace-loading {
@@ -1017,23 +1026,6 @@ body {
   outline-offset: -2px;
 }
 
-.execution-samples {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .4rem;
-  margin-bottom: .55rem;
-}
-
-.execution-comparison-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .5rem;
-  margin: .35rem 0;
-}
-.execution-comparison-grid > div { background: var(--color-bg-sidebar); padding: .45rem; }
-.execution-comparison-grid h4 { margin: 0 0 .3rem; font-size: .75rem; }
-
 .workspace-mobile-nav,
 .workspace-mobile-file,
 .workspace-mobile-problem { display: none; }
@@ -1115,7 +1107,6 @@ body {
   .workspace .workspace-editor-group { width: 100% !important; min-width: 0 !important; }
   .workspace .workspace-editor-row > :not(.workspace-editor-group) { display: none !important; }
   .workspace[data-mobile-view="output"] #terminal-container { height: auto !important; flex: 1; min-height: 0; }
-  .workspace .execution-toolbar { overflow-x: auto; white-space: nowrap; }
   .workspace .execution-content { min-height: 0; }
   .workspace-editor-group [role="tabpanel"] > section:has(.monaco-editor) {
     flex: 1;
@@ -1394,12 +1385,6 @@ body {
 }
 
 .execution-file { max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.execution-input { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
-.execution-input :is(select,textarea) {
-  color: inherit; background: var(--color-bg-input, var(--color-bg-sidebar));
-  font: inherit; padding: .32rem .5rem; border: 1px solid var(--color-border-default); border-radius: 4px;
-}
-.execution-input textarea { box-sizing: border-box; width: 100%; resize: vertical; line-height: 1.4; }
 .workspace-more {
   inset: 3rem .5rem auto auto; margin: 0; padding: .65rem; max-height: 75dvh;
   max-width: calc(100vw - 1rem); overflow: auto; border-radius: .5rem;
@@ -1408,7 +1393,6 @@ body {
 }
 .workspace-more:popover-open { display: grid; gap: .45rem; }
 .workspace-more > button { min-height: 2.35rem; text-align: left; order: 1; }
-.workspace-more .workspace-music { order: 2; }
 .workspace-more > .workspace-ai-usage { white-space: normal; }
 .workspace-mobile-file button:is(.mobile-copy, .mobile-close) {
   padding: .4rem; min-height: 2rem; color: inherit; font: inherit; white-space: nowrap;
@@ -1430,5 +1414,4 @@ body {
   .workspace .workspace-mobile-file { gap: .28rem; padding-inline: .35rem; }
   .workspace .workspace-mobile-file select { padding-inline: .2rem; }
   .workspace-mobile-nav button { flex: 1 1 auto; }
-  .workspace .execution-toolbar { flex-wrap: wrap; }
 }

@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import SolvedAcLogin from './SolvedAcLogin';
 import AiDailyUsage from './AiDailyUsage';
-import MusicPlayer from '../Terminal/MusicPlayer';
 import MockExam from '../Exam/MockExam';
 import { getTierColor } from '../../lib/utils';
 
@@ -65,13 +64,12 @@ export default function TitleBar({
       <button type="button" popoverTarget="workspace-more">더보기</button>
       <div id="workspace-more" popover="auto" className="workspace-more" ref={setTools}
         onClick={event => {
-          if (event.target.closest('button') && !event.target.closest('.workspace-music')) event.currentTarget.hidePopover();
+          if (event.target.closest('button')) event.currentTarget.hidePopover();
         }}>
         {account && <>
           <button type="button" onClick={onOpenLearning}>내 학습{learningPending && ' · 저장 대기'}</button>
           <AiDailyUsage dailyUsage={dailyUsage} />
         </>}
-        <div className="workspace-music"><MusicPlayer /></div>
         {account && <button type="button" onClick={onLogout} disabled={isLoggingOut}>
           {isLoggingOut ? '로그아웃 중…' : '로그아웃'}
         </button>}

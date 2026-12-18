@@ -42,10 +42,10 @@ export function useEditorLayout(initial, guest, files, isInitialized) {
     if (!terminal) return;
 
     if (collapsed) {
-      // 닫힐 때: 현재 높이를 저장하고 헤더 높이(30px)로 설정
+      // 닫힐 때: 현재 높이를 저장하고 헤더 높이로 설정
       const currentHeight = parseInt(terminal.style.height) || 300;
       previousTerminalHeightRef.current = currentHeight;
-      terminal.style.height = "30px";
+      terminal.style.height = "auto";
     } else {
       // 열릴 때: 저장된 높이로 복원 (없으면 300px)
       const restoredHeight = previousTerminalHeightRef.current || 300;

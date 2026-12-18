@@ -118,6 +118,9 @@ test('execution freezes all inputs, runs serially and recovers from individual e
   const view = batchView(problemCases(problem, {}), records, target);
   assert.equal(view.failed.length, 2);
   assert.equal(view.results[1].error, '문법 오류');
+  assert.equal(view.results[1].output.compilerOutput, '문법 오류');
+  assert.ok(view.batchResults.every(row => !('output' in row)));
+  assert.deepEqual(view.batchResults.map(row => row.id), ['example:1000:2', 'example:1000:3']);
   assert.equal(view.execution.run.status, 'compile_error');
 });
 
