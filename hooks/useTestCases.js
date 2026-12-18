@@ -2,11 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import { batchView, caseResult, runBatch } from '../lib/testBatch.js';
+import { testOutcome } from '../lib/learning.js';
 import { addTestCase, customCase, problemCases, removeTestCase } from '../lib/testCases.js';
 
 const empty = new Map();
 
-export function useTestCases(initialCases, problem, target, runner, unavailable) {
+export function useTestCases(initialCases, problem, target, runner, unavailable, onComplete) {
   const { problemId } = target;
   const { activeRun, start, stop, isCurrentTarget } = runner;
   const [testCases, setTestCases] = useState(initialCases ?? {});
@@ -37,10 +38,12 @@ export function useTestCases(initialCases, problem, target, runner, unavailable)
   function runTests(retry) {
     const queue = retry ? view.failed : cases;
     if (!queue.length) return;
-    return start('batch', ({ signal, execute, ownsRun }) =>
-      runBatch(target, queue, signal, execute, updates => {
+    return start('batch', async ({ signal, execute, ownsRun }) => {
+      const results = await runBatch(target, queue, signal, execute, updates => {
         if (ownsRun()) setRecords(retry ? new Map([...records, ...updates]) : updates);
-      }));
+      });
+      if (ownsRun() && !signal.aborted) onComplete?.(problem, testOutcome(results));
+    });
   }
 
   async function runCounterexample(value) {
@@ -50,7 +53,10 @@ export function useTestCases(initialCases, problem, target, runner, unavailable)
       // Keep the evaluation anchor while the dialog runs a suggestion. A not-yet-added
       // suggestion becomes visible only when its exact case is added to the list.
       const updates = await runBatch(target, [item], signal, execute, () => {});
-      if (ownsRun() && !signal.aborted) setRecords(new Map([...records, ...updates]));
+      if (ownsRun() && !signal.aborted) {
+        setRecords(new Map([...records, ...updates]));
+        onComplete?.(problem, testOutcome(updates));
+      }
       return updates.get(item.id).result;
     });
     return {

@@ -8,7 +8,7 @@ import { getTierColor } from '../../lib/utils';
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
   currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onLoadProfile, isLoadingProfile, onLogout, isLoggingOut,
-  onCopyCode, codeAvailable,
+  onCopyCode, codeAvailable, onOpenLearning, learningPending,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -35,9 +35,13 @@ export default function TitleBar({
         <input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder="백준 문제 번호"
           value={problemNumber} onChange={event => onProblemNumberChange(event.target.value)} maxLength={9} />
         <button type="submit" disabled={isLoadingProblem || !problemNumber.trim()}>
-          {isLoadingProblem ? '불러오는 중…' : '백준 문제 가져오기'}
+          {isLoadingProblem ? '불러오는 중…' : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
         </button>
       </form>
+      {account && <button className="workspace-learning" type="button" aria-haspopup="dialog" onClick={onOpenLearning}
+        aria-label={learningPending ? '내 학습 · 저장 대기' : '내 학습'}>
+        내 학습{learningPending && <span> · 저장 대기</span>}
+      </button>}
       <div className="workspace-profile">
         {account ? (
           <>

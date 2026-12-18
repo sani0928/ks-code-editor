@@ -1,11 +1,35 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PiCopySimple, PiCaretDown, PiCaretUp } from 'react-icons/pi';
 import ExecutionNotice from './ExecutionNotice';
 import MusicPlayer from './MusicPlayer';
 import CodeEvaluation from './CodeEvaluation';
 import { compileTimeoutMs, executionNotice, providerTimeoutMs } from '../../lib/execution';
+import { batchEvidence, directEvidence, reviewAttempt } from '../../lib/reviewNotebook.js';
+
+const verdicts = { passed: '통과', failed: '불일치', error: '실행 오류', unverified: '미확인' };
+
+function RecordTests({ evaluation, onRecordMistake }) {
+  const { problem, execution, batchResults } = evaluation;
+  const rows = useMemo(() => batchEvidence(problem, execution, batchResults), [problem, execution, batchResults]);
+  if (!rows.length) return null;
+  const firstFailure = rows.find(row => row.status === 'failed' || row.status === 'error');
+  return <form style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBlock: 8 }}
+    onSubmit={event => {
+      event.preventDefault();
+      const row = rows.find(item => item.id === event.currentTarget.elements.testId.value);
+      if (row) onRecordMistake(reviewAttempt(problem, execution.run, row));
+    }}>
+    <select name="testId" aria-label="오답노트에 기록할 테스트" defaultValue={firstFailure?.id}
+      style={{ maxWidth: '100%', minWidth: 0, color: 'inherit', background: 'var(--color-bg-main)', font: 'inherit' }}>
+      {rows.map((row, index) => <option key={row.id} value={row.id}>
+        테스트 {index + 1} · {verdicts[row.status]} · {row.input.slice(0, 32) || '빈 입력'}
+      </option>)}
+    </select>
+    <button type="submit">테스트를 오답노트에 기록</button>
+  </form>;
+}
 
 const statusLabels = {
   success: '실행 완료',
@@ -27,7 +51,7 @@ const clockFormatter = new Intl.DateTimeFormat('en-GB', {
 });
 
 export default function OutputPanel({ result, stale, environment, runPhase, runUnavailableReason, onRunCode, onStopCode,
-  isCollapsed, onCollapseChange, samples, onApplySample, onAskHint, evaluation, children }) {
+  isCollapsed, onCollapseChange, samples, onApplySample, onAskHint, evaluation, onRecordMistake, children }) {
   const [currentTime, setCurrentTime] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
   const [sampleStatus, setSampleStatus] = useState('');
@@ -36,6 +60,8 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
   const statusLabel = statusLabels[runPhase] || statusLabels[result?.errorKind] || statusLabels[result?.status];
   const resultStatus = runPhase ? 'idle' : result?.status;
   const notice = executionNotice(environment, runPhase, result);
+  const record = evaluation?.accountId && !runPhase ? onRecordMistake ?? evaluation.onRecordMistake : undefined;
+  const direct = record && !stale && directEvidence(evaluation.problem, result);
 
   useEffect(() => {
     const updateTime = () => setCurrentTime(clockFormatter.format(new Date()));
@@ -72,7 +98,7 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
             disabled={runDisabled} title={runDisabled ? runUnavailableReason : undefined}>
             {runPhase ? '중지' : '▶ 실행'}
           </button>
-          <CodeEvaluation key={evaluation?.problem?.problemId} {...evaluation} />
+          <CodeEvaluation key={evaluation?.problem?.problemId} {...evaluation} onRecordMistake={record} />
         </div>
         {isCollapsed && <span role="status" data-result={resultStatus}>{statusLabel}</span>}
         <button type="button" onClick={copyOutput} disabled={!canCopy} aria-label="출력 복사">
@@ -130,6 +156,10 @@ export default function OutputPanel({ result, stale, environment, runPhase, runU
             </div>
           ) : result?.stdout && <><h3>표준 출력</h3><pre>{result.stdout}</pre></>}
           {result?.status === 'success' && !result.stdout && !result.comparison && <p>표준 출력이 없습니다.</p>}
+          {direct && <button type="button" onClick={() => record(reviewAttempt(evaluation.problem, result.run, direct))}>
+            실행 결과를 오답노트에 기록
+          </button>}
+          {record && <RecordTests key={evaluation.problem?.problemId} evaluation={evaluation} onRecordMistake={record} />}
           {children}
         </div>
       )}
