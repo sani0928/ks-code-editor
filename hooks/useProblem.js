@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { getProblemPreviewFilename, getProfilePreviewFilename } from "../lib/fileManager.js";
 import { normalizeWorkspace, switchSolution } from "../lib/workspaceSnapshot.js";
+import { restoreSolutionFiles, reconcileSolutionTabs } from "../lib/workspaceFiles.js";
 import {
   clearLegacyProfile, loadProblemInfo, loadProblemNumber, loadProfileInfo, loadProfilePreviewFilename,
   loadUserId, saveProfilePreviewFilename,
@@ -25,12 +26,13 @@ async function fetchProblem(problemId, signal) {
 // 문제와 프로필이 같은 이름의 미리보기를 만들 수 있어 두 파일명을 함께 관리합니다.
 export function useProblem({
   initial, account, setAccount, setLoginError, files, setFiles, isInitialized, latestSnapshot,
-  installPreview, handleOpenFile, activeGroupId, onShowPreview, onProblemSelected, onRestored,
+  installPreview, handleOpenFile, activeGroupId, onShowPreview, onProblemSelected, onRestored, setEditorLayout,
 }) {
   const [problemNumber, setProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [currentProblemNumber, setCurrentProblemNumber] = useState(initial?.problem?.problemId ?? "");
   const [problemInfo, setProblemInfo] = useState(initial?.problem ?? null);
   const [solutions, setSolutions] = useState(initial?.solutions ?? {});
+  const [restoredTarget, setRestoredTarget] = useState(null);
   const [profileInfo, setProfileInfo] = useState(null);
   const previewNames = useRef({ profile: profilePlaceholder, problem: "problem.html" });
   const profileFilename = profileInfo?.filename ?? profilePlaceholder;
@@ -89,8 +91,16 @@ export function useProblem({
       }
       if (open && current && String(data.problemId) !== current.problem?.problemId) {
         const next = switchSolution(current, String(data.problemId));
+        setRestoredTarget(current.solutions[id]?.lastCodeFile ?? null);
         setSolutions(next.solutions);
-        if (next.restored) setFiles(previous => ({ ...previous, ...next.restored }));
+        if (next.restored && current.problem) {
+          const restored = restoreSolutionFiles(current.files, next.restored);
+          setFiles(previous => restoreSolutionFiles(previous, next.restored));
+          setEditorLayout?.(layout => reconcileSolutionTabs(layout, restored));
+        } else if (next.restored) {
+          // 문제 번호가 없는 구버전 작업은 다른 보관본이 없으므로 기존 파일도 유지합니다.
+          setFiles(previous => ({ ...previous, ...next.restored }));
+        }
       }
       const previousFilename = previewNames.current.problem;
       previewNames.current.problem = filename;
@@ -248,7 +258,7 @@ export function useProblem({
   };
 
   return {
-    workspaceReady, solutions, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
+    workspaceReady, solutions, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
     problemNumber, setProblemNumber, currentProblemNumber, isLoadingProblem: pendingId !== null,
     loadingSubmittedProblem: pendingId === problemNumber.trim(), handleLoadProblem, openProblemPreview,
     profileInfo, profileFilename, profileHtmlViewMode, profileLoadError, isLoadingProfile, handleLoadProfile,
