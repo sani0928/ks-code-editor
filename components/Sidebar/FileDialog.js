@@ -6,6 +6,7 @@ import { skeletonCodes } from '../../constants/skeletonCode';
 import { getLanguageFromFile, isCodeFile } from '../../lib/fileManager';
 import { fileNameError, fileTemplates } from '../../lib/workspaceFiles';
 import { runnableLanguages } from '../../lib/codeRunner';
+import { getUserCodePresets } from '../../lib/userCodePresets';
 import styles from './FileDialog.module.css';
 
 export function FileActions({ filename, onAction, create = false }) {
@@ -30,11 +31,11 @@ const labels = {
   delete: ['파일을 삭제할까요?', '삭제'],
 };
 
-export default function FileDialog({ action, source, files, scope, getUserCodePresets, onClose, onApply }) {
+export default function FileDialog({ action, source, files, scope, onClose, onApply }) {
   const dialog = useRef(null);
   const input = useRef(null);
   const [name, setName] = useState(source ?? '');
-  const [templates] = useState(() => action === 'create' ? getUserCodePresets?.(scope)?.templates ?? [] : []);
+  const [templates] = useState(() => action === 'create' ? getUserCodePresets(scope).templates : []);
   const [selection, setSelection] = useState(0);
   const [error, setError] = useState('');
   const [title, confirm] = labels[action];

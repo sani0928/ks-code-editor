@@ -8,6 +8,7 @@ import { useProblem } from '../hooks/useProblem.js';
 import { changeWorkspaceFile, fileNameError, fileTemplates, reconcileSolutionTabs, restoreSolutionFiles } from '../lib/workspaceFiles.js';
 import { captureWorkspace, normalizeWorkspace, parseWorkspaceBackup, switchSolution } from '../lib/workspaceSnapshot.js';
 import { prepareRestore, restoreFiles } from '../lib/workspaceRecovery.js';
+import { getUserCodePresets, saveUserCodePreset } from '../lib/userCodePresets.js';
 
 const files = { ...skeletonCodes, '풀이.py': 'print("한글")', 'Graph.java': 'class Graph {}' };
 const layout = {
@@ -18,6 +19,18 @@ const layout = {
   ],
 };
 const state = { files, layout };
+
+test('the new file menu reads only the active account and matching language', t => {
+  const data = new Map();
+  globalThis.window = { localStorage: { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) } };
+  t.after(() => { delete globalThis.window; });
+  for (const scope of ['42', '73', 'guest']) {
+    saveUserCodePreset(scope, 'templates', { name: '내 풀이', language: 'python', body: 'print(' + scope + ')' });
+  }
+  const own = getUserCodePresets('42').templates;
+  assert.deepEqual(fileTemplates('a.py', own).filter(item => item.id).map(item => item.body), ['print(42)']);
+  assert.ok(!fileTemplates('a.js', own).some(item => item.id));
+});
 
 test('code filenames reject ambiguous, reserved, non-persistent and colliding names', () => {
   for (const name of [' ', '.py', 'foo', 'a.py ', '../main.py', 'a\\b.py', 'A:foo.py', 'a\n.py',
