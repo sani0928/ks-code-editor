@@ -1,0 +1,172 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { learningVersion, makeActivity, normalizeLearningWrite } from '../lib/learning.js';
+import { requestLearning, readRecovery, storeRecovery, withActivity, withDocument } from '../lib/learningClient.js';
+
+// Workspace is keyed by member ID. Each mount owns its own requests and recovery keys.
+export function useLearning(memberId, onExpired) {
+  const prefix = 'ksc:learning:1:' + memberId;
+  const [tab, setTab] = useState(null);
+  const [draftAttempt, setDraft] = useState(null);
+  const [data, setData] = useState(null);
+  const [external, setExternal] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState(() => {
+    const write = memberId && readRecovery(prefix + ':write');
+    return write && ['plan', 'review'].includes(write.kind) && normalizeLearningWrite({ ...write, version: learningVersion }) ? write : null;
+  });
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [volatile, setVolatile] = useState(false);
+  const [events] = useState(() => {
+    const queue = memberId && readRecovery(prefix + ':events');
+    const events = new Map();
+    for (const value of Array.isArray(queue) ? queue : []) {
+      const write = normalizeLearningWrite({ kind: 'activity', version: learningVersion, value });
+      if (write) events.set(value.id, write.value);
+    }
+    return events;
+  });
+  const sending = useRef(false);
+  const sourceRequest = useRef(0);
+  const writing = useRef(false);
+  const mounted = useRef(false);
+
+  const handleError = useCallback(error => {
+    if (mounted.current && [401, 403].includes(error.status)) onExpired();
+  }, [onExpired]);
+
+  const flush = useCallback(async () => {
+    if (!memberId || sending.current || !events.size) return;
+    sending.current = true;
+    try {
+      for (const [id, value] of events) {
+        if (!mounted.current) return;
+        await requestLearning(memberId, { kind: 'activity', value });
+        if (!mounted.current) return;
+        events.delete(id);
+        storeRecovery(prefix + ':events', events.size ? [...events.values()] : null);
+        setData(previous => withActivity(previous, value));
+      }
+      setFailed(false);
+    } catch (error) {
+      handleError(error);
+      setFailed(true);
+    } finally {
+      sending.current = false;
+    }
+  }, [memberId, events, handleError, prefix]);
+
+  useEffect(() => {
+    mounted.current = true;
+    const retry = () => { void flush(); };
+    window.addEventListener('online', retry);
+    queueMicrotask(retry);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener('online', retry);
+    };
+  }, [flush]);
+
+  function record(problem, outcome, kind) {
+    if (!memberId) return;
+    const event = makeActivity(problem, outcome, kind);
+    if (!event) return;
+    events.set(event.id, event);
+    storeRecovery(prefix + ':events', [...events.values()]);
+    void flush();
+  }
+
+  async function refreshSolves() {
+    const request = ++sourceRequest.current;
+    try {
+      const result = await requestLearning(memberId, null, '?source=solved');
+      if (request === sourceRequest.current) setExternal(result);
+    } catch (error) {
+      if (request === sourceRequest.current) setExternal(null);
+      handleError(error);
+    }
+  }
+
+  async function refresh() {
+    if (loading || writing.current) return;
+    setLoading(true);
+    setError('');
+    setExternal(null);
+    void refreshSolves();
+    try {
+      const next = await requestLearning(memberId);
+      setData(current => (current?.activities ?? []).reduce(withActivity, next));
+    } catch (error) {
+      handleError(error);
+      setError(error.status ? error.message : '학습 기록을 불러오지 못했습니다. 연결을 확인해 주세요.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function open(next = 'dashboard') {
+    setTab(next);
+    if (!data && !loading) void refresh();
+    else if (data && next === 'dashboard') void refreshSolves();
+  }
+
+  function recordMistake(attempt) {
+    if (!memberId) return;
+    if (draftAttempt && !window.confirm('작성 중인 오답 대신 새 시도를 열까요?')) return;
+    setDraft(attempt);
+    open('reviews');
+  }
+
+  function remember(write) {
+    setPending(write);
+    setVolatile(!storeRecovery(prefix + ':write', write));
+  }
+
+  async function save(write) {
+    if (writing.current || loading || !data) throw new Error('잠시 뒤 다시 저장해 주세요.');
+    if (pending && pending !== write && (pending.kind !== write.kind ||
+      pending.value.problemId !== write.value.problemId || pending.revision !== write.revision)) {
+      throw new Error('저장 대기 중인 변경을 먼저 확인해 주세요.');
+    }
+    writing.current = true;
+    setSaving(true);
+    setError('');
+    remember(write);
+    try {
+      const result = await requestLearning(memberId, write);
+      if (!mounted.current) return;
+      setData(previous => withDocument(previous, write, result));
+      if (write.kind === 'review') {
+        setDraft(current => result.value.attempts.some(item => item.id === current?.id) ? null : current);
+      }
+      remember(null);
+      return result.value;
+    } catch (error) {
+      handleError(error);
+      const message = error.status ? error.message : '연결을 확인하고 다시 저장해 주세요.';
+      setError(message);
+      throw new Error(message);
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  function saveDocument(kind, value) {
+    const key = kind === 'plan' ? 'plan' : value.problemId;
+    return save({ kind, value, revision: data?.revisions[key] ?? 0 });
+  }
+
+  return {
+    tab, setTab, open, recordMistake, record, data, loading, error, refresh, external, saving, pending,
+    failed, flush, volatile, retrySave: () => save(pending),
+    discard: () => { remember(null); setDraft(null); void refresh(); },
+    screenProps: {
+      draftAttempt, onClearDraft: () => setDraft(null),
+      onSaveReview: value => saveDocument('review', value), onSavePlan: value => saveDocument('plan', value),
+    },
+  };
+}

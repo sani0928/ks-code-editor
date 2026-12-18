@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
+import LearningHub from "../components/learning/LearningHub";
+import { useLearning } from "../hooks/useLearning";
 import FileExplorer from "../components/Sidebar/FileExplorer";
 import EditorGroup from "../components/Editor/EditorGroup";
 import NewGroupDropZone from "../components/Editor/NewGroupDropZone";
@@ -273,9 +275,14 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : "";
   const runUnavailableReason = !isMobile && !activeFileRunnable
     ? "실행을 지원하는 코드 파일을 열어 주세요." : batchUnavailable;
-  const runner = useCodeExecution(target, problemInfo, batchUnavailable);
+  const onExpired = useCallback(() => {
+    setAccount(null);
+    setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
+  }, [setAccount, setLoginError]);
+  const learning = useLearning(account?.id, onExpired);
+  const runner = useCodeExecution(target, problemInfo, batchUnavailable, learning.record);
   const { execution, activeRun } = runner;
-  const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable);
+  const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable, learning.record);
   const { testCases, cases, batchResults, addCase, removeCase } = tests;
   const runPhase = activeRun?.phase;
   const evaluationExecution = canEvaluateRun(execution?.run, target) ? execution : tests.batchExecution;
@@ -292,10 +299,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }) : null, [solutions, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
-  const onExpired = useCallback(() => {
-    setAccount(null);
-    setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
-  }, [setAccount, setLoginError]);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
 
   // 파일 다운로드 함수
@@ -478,6 +481,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       }}
     >
       <TitleBar
+        onOpenLearning={() => learning.open()}
+        learningPending={Boolean(learning.failed || learning.pending)}
         problemNumber={problemNumber}
         onProblemNumberChange={setProblemNumber}
         onLoadProblem={handleLoadProblem}
@@ -494,6 +499,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onLoadProfile={handleLoadProfile}
         isLoadingProfile={isLoadingProfile}
       />
+      {account && <LearningHub learning={learning} member={{ ...account, tier: profileInfo?.tierNumber, tierNumber: profileInfo?.tierNumber }}
+        onDownload={handleDownloadFile} onOpenProblem={id => loadProblem(id, true)} problemError={problemLoadError} />}
       {(problemLoadError || profileLoadError || loginError) && (
         <div className="workspace-notices" role="status">
           {problemLoadError && <p>{problemLoadError}</p>}
@@ -696,6 +703,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             }}
           >
             <OutputPanel
+              onRecordMistake={learning.recordMistake}
               result={execution}
               stale={runner.stale}
               environment={activeRun?.environment ?? execution?.environment ??

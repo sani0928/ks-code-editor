@@ -340,6 +340,7 @@ export async function POST(request) {
       problemInfo: {
         problemId,
         title,
+        tags,
         tier,
         problemDescription,
         inputDescription,

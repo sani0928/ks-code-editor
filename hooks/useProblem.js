@@ -107,6 +107,7 @@ export function useProblem({
         onProblemSelected();
         onShowPreview("problem");
       }
+      return true;
     } catch (error) {
       if (controller.signal.aborted) return;
       setProblemLoadError(error.name === "TimeoutError" ? "백준 응답 시간이 초과되었습니다. 다시 시도해 주세요." : error.message);

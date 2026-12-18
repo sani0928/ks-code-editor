@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { disposePythonWorker, runSnapshot, runnableLanguages } from '../lib/codeRunner.js';
 import { compareExample } from '../lib/exampleComparison.js';
+import { singleOutcome } from '../lib/learning.js';
 import { stoppedExecution } from '../lib/execution.js';
 import { sameTarget } from '../lib/testBatch.js';
 import { getLanguageFromFile } from '../lib/fileManager.js';
@@ -37,7 +38,7 @@ export function useExecutionTarget(initial, files, activeFile, problemId) {
   return { target, markEdited, lastCodeFile, language, codeLanguage, activeFileRunnable };
 }
 
-export function useCodeExecution(target, problem, unavailable) {
+export function useCodeExecution(target, problem, unavailable, onComplete) {
   const { problemId } = target;
   const [history, setHistory] = useState(() => new Map());
   const [running, setRunning] = useState(null);
@@ -107,6 +108,7 @@ export function useCodeExecution(target, problem, unavailable) {
       const output = await execute(run);
       if (signal.aborted) return;
       const comparison = output.status === 'success' ? compareExample(problem, inputText, output.stdout ?? '') : null;
+      onComplete?.(problem, singleOutcome(output, comparison));
       setExecution({
         ...output, environment, run: { ...run, status: output.status },
         ...(comparison && { comparison: { ...comparison, filename: run.filename, code: run.code } }),
