@@ -12,7 +12,7 @@ async function liveRequest() {
 export async function generateMetadata() {
   const live = await liveRequest();
   return {
-    ...pageMetadata('/', '백준 온라인 코드 에디터 - AI 힌트·코딩테스트 연습', homeDescription),
+    ...pageMetadata('/', '백준 온라인 코드 에디터·AI 코딩테스트 연습', homeDescription),
     metadataBase: new URL(siteOrigin),
     verification: live ? verificationTags() : undefined,
     formatDetection: { email: false, address: false, telephone: false },

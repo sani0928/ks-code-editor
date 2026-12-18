@@ -28,3 +28,10 @@ test('preview and local hosts stay excluded even with production assets', () => 
   assert.ok(!isLiveHost('ks-develop.up.railway.app', live));
   assert.equal(pageMetadata('/', '제목', '설명').openGraph.url, siteOrigin + '/');
 });
+
+test('search and sharing titles lead with the same product name', () => {
+  const metadata = pageMetadata('/guide', '시작 가이드', '설명');
+  assert.equal(metadata.title, 'KS Code Editor | 시작 가이드');
+  assert.equal(metadata.openGraph.title, metadata.title);
+  assert.equal(metadata.twitter.title, metadata.title);
+});
