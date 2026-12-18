@@ -52,6 +52,8 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
       assert.equal(options.headers.Authorization, 'Bearer fixture-access-token');
       return Response.json({ id: 5, handle: 'fixture_user' });
     }
+    if (url.includes('/activity/days?')) return new Response(null, { status: 403 });
+    if (url.includes('/activity/feed?')) return Response.json({ events: [] });
     assert.equal(url, 'https://solved.ac/api/v4/users/fixture_user?lang=ko');
     return Response.json({ id: 5, handle: 'fixture_user', tier: null });
   });
@@ -72,7 +74,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
     if (sql.includes('INSERT INTO members')) {
       assert.match(sql, /ON CONFLICT \(solved_ac_id\) DO UPDATE/);
       assert.deepEqual(values.slice(0, 2), [5, 'fixture_user']);
-      assert.equal(values[3], 7 * 24 * 60 * 60);
+      assert.equal(values[3], 30 * 24 * 60 * 60);
       hash = values[2];
     } else if (sql.includes('SELECT m.solved_ac_id')) {
       return { rows: values[0] === hash ? [member] : [] };
@@ -83,6 +85,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
       assert.match(sql, /^DELETE FROM member_sessions WHERE token_hash/);
       assert.equal(values[0], hash);
       hash = undefined;
+      return { rowCount: 1 };
     }
   });
 
@@ -90,7 +93,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
   assert.equal(location(login).href, `${origin}/?auth=success`);
   const [clearedFlow, sessionCookie] = login.headers.getSetCookie();
   assert.match(clearedFlow, /^__Host-ksc-oauth=; Max-Age=0;/);
-  assert.match(sessionCookie, /^__Host-ksc-session=.*; Max-Age=604800; Path=\/; HttpOnly; SameSite=Lax; Secure$/);
+  assert.match(sessionCookie, /^__Host-ksc-session-\d{13}-[a-f0-9]{16}=.*; Max-Age=2592000; Path=\/; HttpOnly; SameSite=Lax; Secure$/);
   const cookie = sessionCookie.split(';')[0];
   assert.equal(hash, createHash('sha256').update(cookie.split('=')[1]).digest('hex'));
   const authenticated = path => new Request(`${origin}${path}`, { headers: { cookie } });
@@ -101,17 +104,21 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
   const result = await profile(authenticated('/api/crawl-userprofile?handle=someone_else'));
   assert.equal(result.status, 200);
   const data = await result.json();
+  assert.equal(data.memberId, '5');
+  assert.equal(data.profileInfo.activity, null);
+  assert.deepEqual(data.profileInfo.recent, []);
+  assert.ok(!Object.hasOwn(data, 'profileHtml'));
   assert.equal(data.profileInfo.handle, 'fixture_user');
   assert.equal(data.profileInfo.tierNumber, 0);
   assert.equal(member.tier, 0);
   assert.doesNotMatch(JSON.stringify(data), /fixture-access-token|chatProfile/);
 
   const end = logoutOrigin => logout(new Request(`${origin}/api/auth/session`, {
-    method: 'DELETE', headers: { cookie, origin: logoutOrigin },
+    method: 'DELETE', headers: { cookie, origin: logoutOrigin, 'X-Member-Id': '5' },
   }));
   assert.equal((await end('https://example.net')).status, 403);
   const loggedOut = await end(origin);
   assert.equal(loggedOut.status, 204);
-  assert.match(loggedOut.headers.get('set-cookie'), /^__Host-ksc-session=; Max-Age=0;/);
+  assert.ok(loggedOut.headers.get('set-cookie').startsWith(cookie.split('=')[0] + '=; Max-Age=0;'));
   assert.equal((await (await session(authenticated('/api/auth/session'))).json()).user, null);
 });

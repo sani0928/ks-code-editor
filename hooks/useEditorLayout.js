@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { codeLayout } from "../lib/workspaceInput.js";
 import { uniqueEditorTabs } from "../lib/editorTabs.js";
-import { loadActiveGroupId, loadCurrentFile, loadEditorGroups, loadOpenTabs } from "../lib/storage.js";
+import { loadActiveGroupId, loadCurrentFile, loadEditorGroups, loadOpenTabs, loadProblemInfo, loadProblemNumber } from "../lib/storage.js";
 import { firstWorkspaceFile } from "../lib/workspaceSnapshot.js";
 
 function initialLayout(groups, preferred, fallback, tabs) {
@@ -26,9 +26,18 @@ export function useEditorLayout(initial, guest, files, isInitialized) {
     restored.current = true;
     const fallback = firstWorkspaceFile(files);
     const current = guest && loadCurrentFile();
+    const cached = guest && loadProblemInfo();
+    const preview = cached && String(cached.problemId) === loadProblemNumber() ? cached.filename : null;
+    const available = name => typeof name === "string" && (Object.hasOwn(files, name) || name === preview);
+    const savedGroups = guest && loadEditorGroups();
+    const savedTabs = guest && loadOpenTabs();
+    const groups = (Array.isArray(savedGroups) ? savedGroups : []).map(group => ({
+      ...group, tabs: Array.isArray(group?.tabs) ? group.tabs.filter(available) : [],
+    })).filter(group => group.tabs.length);
+    if (groups.length === 1) groups[0].width = "100%";
     // 구 버전은 그룹 없이 현재 파일과 열린 탭만 저장했습니다.
-    setEditorLayout(codeLayout(initialLayout(guest && loadEditorGroups(), guest && loadActiveGroupId(),
-      current && Object.hasOwn(files, current) ? current : fallback, guest && loadOpenTabs())));
+    setEditorLayout(codeLayout(initialLayout(groups, guest && loadActiveGroupId(),
+      available(current) ? current : fallback, Array.isArray(savedTabs) && savedTabs.filter(available))));
   }, [files, guest, initial, isInitialized]);
 
   const isResizingRef = useRef(false);

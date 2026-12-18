@@ -86,4 +86,29 @@ test('008 migration and report queries on isolated PostgreSQL', { skip: !process
   assert.equal(report.ai[2].inputTokens, null);
   assert.equal(report.ai[2].estimatedUsd, null);
   assert.equal((await query(7)).ai[0].estimatedUsd, null);
+
+  const luna = readPricing('2026-12-19', '');
+  const runLuna = async (...inputs) => {
+    const metric = aiMeasurement('chatbot', 'gpt-6-luna');
+    for (const input of inputs) {
+      metric.observe(await metric.measure(() => ({
+        input_tokens: input, output_tokens: 1000,
+        input_token_details: { cache_read: 1000, cache_creation: input === 272001 ? undefined : 2000 },
+      })), { usage: { prompt_tokens_details: { cache_write_tokens: 2000 } } });
+    }
+    await metric.finish(true, false);
+  };
+  const current = async () => (await readMonitoring(db, monitoringPeriod(1), luna)).ai[0];
+  await runLuna(272000);
+  assert.equal((await current()).estimatedUsd, (271000 * 0.10 + 1000 * 0.01 + 1000 * 0.50) / 1e6);
+  await migrate('011_monitoring_ai_tokens');
+  await migrate('011_monitoring_ai_tokens');
+  const prior = (await current()).estimatedUsd;
+  await runLuna(272000, 272001);
+  await runLuna(150000, 150000);
+  const short = n => ((n - 3000) * 0.10 + 10 + 250 + 500) / 1e6;
+  const long = (269001 * 0.20 + 20 + 500 + 750) / 1e6;
+  const result = await current();
+  assert.equal(result.requests, 3);
+  assert.ok(Math.abs(result.estimatedUsd - prior - short(272000) - long - 2 * short(150000)) < 1e-12);
 });

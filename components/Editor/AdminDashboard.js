@@ -8,10 +8,13 @@ import styles from './AdminMonitoring.module.css';
 
 const number = new Intl.NumberFormat('ko-KR');
 const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Seoul' });
+const exactTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천', evaluation: '옜다평가' };
 const periods = { today: '오늘', week: '최근 7일', month: '최근 30일', all: '전체' };
 const sorts = {
-  lastLogin: '최근 로그인', joined: '가입일', requests: 'AI 요청 횟수', tokens: 'AI 토큰',
+  lastLogin: '최근 로그인', lastSeen: '최근 접속', joined: '가입일', requests: 'AI 요청 횟수', tokens: 'AI 토큰',
   execution: '코드 실행 횟수', limit: '일일 AI 한도', tier: 'solved.ac 티어', handle: '아이디',
 };
 
@@ -80,7 +83,23 @@ function ModelUsage({ models }) {
   );
 }
 
-function MemberRow({ member, onSave, onAccessDenied, requestMax, tokenMax }) {
+function LastSeen({ member, asOf }) {
+  const { lastSeenAt, lastSeenDate } = member;
+  if (!lastSeenAt) return lastSeenDate ? <time dateTime={lastSeenDate}>{lastSeenDate}</time> : <small>미기록</small>;
+  const minutes = Math.floor((Date.parse(asOf) - Date.parse(lastSeenAt)) / 60000);
+  const relative = minutes < 1 ? '방금 전' : minutes < 60 ? `${minutes}분 전`
+    : minutes < 1440 ? `${Math.floor(minutes / 60)}시간 전` : `${Math.floor(minutes / 1440)}일 전`;
+  const time = exactTime.format(new Date(lastSeenAt));
+  const exact = `${lastSeenDate} ${time} KST`;
+  return (
+    <details className="admin-last-seen">
+      <summary title={exact} aria-label={`최근 접속 ${relative}, ${exact}`}>{relative}</summary>
+      <small><time dateTime={lastSeenAt}>{lastSeenDate}<br />{time} KST</time></small>
+    </details>
+  );
+}
+
+function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax }) {
   const [limit, setLimit] = useState(String(member.dailyLimit));
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -131,6 +150,7 @@ function MemberRow({ member, onSave, onAccessDenied, requestMax, tokenMax }) {
             </div>
           </div>
         </th>
+        <td><LastSeen member={member} asOf={asOf} /></td>
         <td>{date.format(new Date(member.lastLoginAt))}
           <small>가입 {date.format(new Date(member.createdAt))}</small></td>
         <td className="admin-numeric">
@@ -157,7 +177,7 @@ function MemberRow({ member, onSave, onAccessDenied, requestMax, tokenMax }) {
         </td>
       </tr>
       <tr id={detailsId} className="admin-member-details" hidden={!expanded}>
-        <td colSpan={6}>
+        <td colSpan={7}>
           {expanded && (
             <div className="admin-member-breakdown">
               {Object.entries(aiNames).map(([feature, name]) => (
@@ -336,6 +356,8 @@ function MemberUsage({ onAccessDenied }) {
                   <thead>
                     <tr>
                       <th scope="col">계정</th>
+                      <th scope="col" aria-sort={query.sort === 'lastSeen'
+                        ? query.direction === 'asc' ? 'ascending' : 'descending' : undefined}>최근 접속</th>
                       <th scope="col">최근 로그인</th>
                       <th scope="col" className="admin-numeric">AI 요청</th>
                       <th scope="col" className="admin-numeric">AI 토큰</th>
@@ -344,7 +366,7 @@ function MemberUsage({ onAccessDenied }) {
                     </tr>
                   </thead>
                   <tbody>{data.members.map(member => (
-                    <MemberRow key={member.id} member={member} onSave={updateLimit} onAccessDenied={onAccessDenied}
+                    <MemberRow key={member.id} member={member} asOf={data.asOf} onSave={updateLimit} onAccessDenied={onAccessDenied}
                       requestMax={requestMax} tokenMax={tokenMax} />
                   ))}</tbody>
                 </table>

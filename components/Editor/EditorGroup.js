@@ -6,7 +6,6 @@ import MonacoEditor from './MonacoEditor';
 import EditorTabs, { editorTabId } from './EditorTabs';
 import AdminDashboard from './AdminDashboard';
 import ProblemViewer from '../viewers/ProblemViewer';
-import ProfileViewer from '../viewers/ProfileViewer';
 import ChatbotViewer from '../viewers/ChatbotViewer';
 import ChatbotTranscript from '../viewers/ChatbotTranscript';
 import ChatHeaderStatus from '../viewers/ChatHeaderStatus';
@@ -39,10 +38,8 @@ export default function EditorGroup({
   onAdminAccessDenied,
   isActive,
   problemHtmlViewMode,
-  profileHtmlViewMode,
   account,
   loginAvailable,
-  profileFilename,
   isLoadingProfile,
   problemInfo,
   onOpenProblem,
@@ -51,7 +48,6 @@ export default function EditorGroup({
   recommendationSuggestion,
   recommendationConnection,
   isLoadingProblem,
-  profileInfo,
   chatAvailable,
   groupVisible = true,
   singleMobileTab, mobileSideFile,
@@ -163,14 +159,7 @@ export default function EditorGroup({
   const activeFile = group.activeTab;
   const hasSideCode = mobileSideFile && group.tabs.includes(mobileSideFile);
   const mobilePane = mobileSideFile && (isActive ? (hasSideCode ? 'both' : 'ai') : hasSideCode ? 'code' : undefined);
-  const language = activeFile ? getLanguageFromFile(activeFile) : 'plaintext';
-  const isProfileHtml = activeFile === profileFilename && Boolean(profileInfo && account);
-  const isChatbot = activeFile === '옜다정답.ai';
-  const isProblemHtml = activeFile && 
-    !isProfileHtml &&
-    !isChatbot &&
-    activeFile.endsWith('.html') && 
-    (activeFile === problemInfo?.filename || files[activeFile]?.includes('<!DOCTYPE html>') || files[activeFile]?.includes('<html'));
+  const isProblemHtml = activeFile && activeFile === problemInfo?.filename;
 
   return (
     <div
@@ -210,9 +199,7 @@ export default function EditorGroup({
         }}
       >
         {group.tabs.map((filename, index) => {
-          const shouldEnableDoubleClick = (filename === 'style.css') || 
-            (filename && filename.endsWith('.html') && files[filename] && 
-             (files[filename].includes('<!DOCTYPE html>') || files[filename].includes('<html')));
+          const shouldEnableDoubleClick = filename === 'style.css' || filename === problemInfo?.filename;
           
           const showIndicator = isOver && hoverIndex === index;
           const isLastTab = index === group.tabs.length - 1;
@@ -261,10 +248,10 @@ export default function EditorGroup({
         })}
       </div>
 
-      {(isProblemHtml || isProfileHtml) && (
+      {isProblemHtml && (
         <div className="workspace-preview-controls">
           <button type="button" onClick={() => onTabDoubleClick(activeFile)}>
-            {(isProfileHtml ? profileHtmlViewMode : problemHtmlViewMode) ? 'HTML 소스 보기' : '미리보기'}
+            {problemHtmlViewMode ? 'HTML 소스 보기' : '미리보기'}
           </button>
         </div>
       )}
@@ -301,14 +288,8 @@ export default function EditorGroup({
             const isActive = activeFile === filename;
             const sideCode = mobileSideFile === filename;
             const fileLanguage = getLanguageFromFile(filename);
-            const fileIsProfileHtml = filename === profileFilename;
             const fileIsChatbot = filename === '옜다정답.ai';
-            const fileIsProblemHtml = filename && 
-              !fileIsProfileHtml &&
-              !fileIsChatbot &&
-              filename.endsWith('.html') && 
-              (filename === problemInfo?.filename
-                || files[filename]?.includes('<!DOCTYPE html>') || files[filename]?.includes('<html'));
+            const fileIsProblemHtml = filename === problemInfo?.filename;
 
             // 모든 탭의 에디터를 렌더링하되, 활성 탭만 표시 (undo/redo 히스토리 유지)
             const containerStyle = {
@@ -350,7 +331,7 @@ export default function EditorGroup({
                         <strong>옜다정답 AI</strong>
                         <div className="chat-header-actions">
                           <ChatHeaderStatus status={checkingProfile ? '프로필 확인 중' : ''} error={profileError}
-                            detail={account && profileError ? '상단의 계정 버튼에서 solved.ac 프로필을 불러와 주세요.' : undefined}
+                            detail={account && profileError ? '상단의 @아이디를 눌러 프로필을 다시 불러와 주세요.' : undefined}
                             loading={checkingProfile} />
                         </div>
                       </header>
@@ -369,42 +350,6 @@ export default function EditorGroup({
                     onLoadProblem={onLoadRecommendedProblem} isLoadingProblem={isLoadingProblem} isVisible={groupVisible && isActive} />
                 </div>
               );
-            } else if (fileIsProfileHtml) {
-              if (!account || !profileInfo) {
-                return (
-                  <div key={`${group.id}-${filename}`} {...panelProps}>
-                    <div className="chat-history"><p>{account === undefined || isLoadingProfile ? '프로필을 불러오는 중입니다.'
-                      : account ? '상단의 계정 버튼에서 프로필을 다시 불러와 주세요.'
-                        : 'solved.ac로 로그인하면 내 프로필이 여기에 표시됩니다.'}</p></div>
-                  </div>
-                );
-              }
-              return profileHtmlViewMode ? (
-                <div key={`${group.id}-${filename}-profile`} {...panelProps}>
-                  <ProfileViewer 
-                    html={files[filename] || ''} 
-                    css={files['style.css'] || ''}
-                    userId={account.handle}
-                    themeMode={currentThemeMode}
-                  />
-                  <div className="workspace-preview-controls">
-                    <button type="button" onClick={() => onAskRecommendation('내 프로필에서 덜 풀어본 알고리즘 문제를 추천해줘')}>
-                      내 프로필로 문제 추천
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div key={`${group.id}-${filename}`} {...panelProps}>
-                  <MonacoEditor
-                    memberId={account?.id}
-                    editorKey={`${group.id}-${filename}`}
-                    value={files[filename] || ''}
-                    language="html"
-                    onChange={(value) => onEditorChange(value, filename)}
-                    onMount={(editor) => onEditorMount(editor, group.id, filename)}
-                  />
-                </div>
-              );
             } else if (fileIsProblemHtml) {
               return problemHtmlViewMode ? (
                 <div key={`${group.id}-${filename}-problem`} {...panelProps}>
@@ -414,12 +359,12 @@ export default function EditorGroup({
                     problemNumber={currentProblemNumber}
                     themeMode={currentThemeMode}
                   />
-                  {filename === problemInfo?.filename && <div className="workspace-preview-controls">
+                  <div className="workspace-preview-controls">
                     <ProblemSolveStatus problemId={problemInfo.problemId} memberId={account?.id} visible={isActive} />
                     <button type="button" onClick={() => onAskRecommendation(`백준 ${problemInfo.problemId}번과 비슷한 문제를 추천해줘`)}>
                       비슷한 문제 추천
                     </button>
-                  </div>}
+                  </div>
                 </div>
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>

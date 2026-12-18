@@ -21,11 +21,13 @@ import GoogleTagManager from "../components/Providers/GoogleTagManager";
 import { useFiles } from "../hooks/useFiles";
 import { readGuest, resumeWorkspace } from "../lib/workspaceRecovery";
 import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
+import { notifySessionChange, watchSession } from "../lib/sessionActivity";
 import { useDailyUsage } from "../hooks/useDailyUsage";
 import { isCodeFile, getProblemPreviewFilename } from "../lib/fileManager";
 import { applyCSSVariables, detectThemeMode } from "../lib/theme";
 import { useCodeExecution, useExecutionTarget } from "../hooks/useCodeExecution";
-import { useProblem, profilePlaceholder } from "../hooks/useProblem";
+import { useProfile } from "../hooks/useProfile";
+import { useProblem } from "../hooks/useProblem";
 import { useEditorLayout } from "../hooks/useEditorLayout";
 import { useEditorTabs } from "../hooks/useEditorTabs";
 import { useTestCases } from "../hooks/useTestCases";
@@ -48,7 +50,7 @@ import {
   saveLastKnownTheme,
   loadLastKnownTheme,
   loadProblemInfo,
-  loadProfilePreviewFilename,
+  clearLegacyProfile,
 } from "../lib/storage";
 import { themeTemplates } from "../constants/skeletonCode";
 
@@ -82,6 +84,7 @@ export default function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
+    clearLegacyProfile();
     const authUrl = new URL(window.location.href);
     const authResult = authUrl.searchParams.get("auth");
     const recommendationConnection = authUrl.searchParams.get("recommendation");
@@ -90,7 +93,9 @@ export default function Home() {
         const signal = () => AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
         const response = await fetch("/api/auth/session", { signal: signal() });
         if (!response.ok) throw new Error("로그인 상태를 확인하지 못했습니다.");
-        const { user, loginAvailable } = await response.json();
+        const { user, loginAvailable, serverNow } = await response.json();
+        const serverOffset = (Date.parse(serverNow) || Date.now()) - Date.now();
+        if (user && !controller.signal.aborted && (authResult === "success" || recommendationConnection)) notifySessionChange();
         let workspace;
         if (user) {
           try {
@@ -114,7 +119,7 @@ export default function Home() {
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
-        setBoot({ account: user, loginAvailable, workspace, recommendationConnection, trackVisit: user?.isAdmin !== true });
+        setBoot({ account: user, serverOffset, loginAvailable, workspace, recommendationConnection, trackVisit: user?.isAdmin !== true });
       } catch (error) {
         if (!controller.signal.aborted) setLoadError(error.message || "작업공간을 불러오지 못했습니다.");
       } finally {
@@ -137,36 +142,16 @@ export default function Home() {
   }, [loadError, boot]);
 
   const account = boot?.account;
+  const accountId = account?.id;
+  const expiresAt = account?.expiresAt;
+  const serverOffset = boot?.serverOffset;
   useEffect(() => {
-    if (!account) return;
-    const expiration = window.setTimeout(() => {
+    if (!accountId) return;
+    return watchSession({ id: accountId, expiresAt }, serverOffset, () => {
       setAccount(null);
-      setLoginError("로그인 세션이 만료되었습니다. 다시 로그인해 주세요.");
-    }, Math.max(0, Date.parse(account.expiresAt) - Date.now()));
-    const controller = new AbortController();
-    async function verifySession() {
-      if (document.hidden) return;
-      try {
-        const response = await fetch("/api/auth/session", { cache: "no-store", signal: controller.signal });
-        if (!response.ok) return;
-        const { user } = await response.json();
-        if (!controller.signal.aborted && user?.id !== account.id) {
-          setAccount(null);
-          setLoginError("로그인 정보가 변경되었습니다. 다시 로그인해 주세요.");
-        }
-      } catch { /* Offline edits remain private to the last verified account. */ }
-    }
-    document.addEventListener("visibilitychange", verifySession);
-    window.addEventListener("pageshow", verifySession);
-    window.addEventListener("online", verifySession);
-    return () => {
-      controller.abort();
-      document.removeEventListener("visibilitychange", verifySession);
-      window.removeEventListener("pageshow", verifySession);
-      window.removeEventListener("online", verifySession);
-      window.clearTimeout(expiration);
-    };
-  }, [account, setAccount]);
+      setLoginError("로그인 세션이 만료되었거나 계정이 변경되었습니다. 다시 로그인해 주세요.");
+    });
+  }, [accountId, expiresAt, serverOffset, setAccount]);
 
   function importBrowserWorkspace() {
     const guest = guestWorkspace();
@@ -176,9 +161,9 @@ export default function Home() {
     if (style !== null) files["style.css"] = style;
     const cached = loadProblemInfo();
     const problem = typeof cached?.previewHtml === "string"
-      ? { ...cached, filename: getProblemPreviewFilename(cached, profilePlaceholder) } : null;
+      ? { ...cached, filename: getProblemPreviewFilename(cached) } : null;
     const snapshot = captureWorkspace({
-      files, problem, profileFilename: loadProfilePreviewFilename() ?? profilePlaceholder,
+      files, problem,
       groups: loadEditorGroups() ?? [], activeGroupId: loadActiveGroupId(),
       currentFile: loadCurrentFile(), openTabs: loadOpenTabs() ?? [],
     });
@@ -257,10 +242,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const {
     workspaceReady, solutions, inputState, restoredTarget, problemInfo, problemHtml, problemHtmlViewMode, problemLoadError, loadProblem,
     problemNumber, setProblemNumber, currentProblemNumber, isLoadingProblem, loadingSubmittedProblem,
-    handleLoadProblem, openProblemPreview, profileInfo, profileFilename, profileHtmlViewMode, profileLoadError,
-    isLoadingProfile, handleLoadProfile, handleTabDoubleClick,
+    handleLoadProblem, openProblemPreview, handleTabDoubleClick,
   } = useProblem({
-    initial, account, setAccount, setLoginError, files, setFiles, isInitialized, latestSnapshot,
+    initial, account, files, setFiles, isInitialized, latestSnapshot,
     installPreview, handleOpenFile, activeGroupId, setEditorLayout: editorLayout.setEditorLayout,
     onProblemSelected: () => { clearExampleHint(); setFileDialog(null); },
     onShowPreview: view => { if (isMobile) setMobileView(view); },
@@ -270,7 +254,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       setMobileView("code");
     },
   });
-  const chatAvailable = Boolean(account && profileInfo?.tierNumber != null);
 
   const problemId = String(problemInfo?.problemId ?? "");
   const { target, markEdited, changeTarget, lastCodeFile, language, codeLanguage } =
@@ -286,6 +269,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setAccount(null);
     setLoginError("로그인 정보가 변경되었습니다. 같은 계정으로 다시 로그인하면 초안을 이어갈 수 있어요.");
   }, [setAccount, setLoginError]);
+  const profile = useProfile(account, onExpired);
+  const chatAvailable = Boolean(account && profile.info?.tierNumber != null);
   const learning = useLearning(account?.id, onExpired);
   const runner = useCodeExecution(target, problemInfo, batchUnavailable, learning.record);
   const { activeRun } = runner;
@@ -307,8 +292,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     : "";
 
   const backup = useMemo(() => workspaceReady ? workspaceBackup({
-    files, inputState, solutions, testCases, problem: problemInfo, profileFilename, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
-  }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, profileFilename, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
+    files, inputState, solutions, testCases, problem: problemInfo, groups: editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile,
+  }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
@@ -432,9 +417,12 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setIsLoggingOut(true);
     setLoginError("");
     try {
-      const response = await fetch("/api/auth/session", { method: "DELETE", signal: AbortSignal.timeout(12000) });
+      const response = await fetch("/api/auth/session", {
+        method: "DELETE", headers: { "X-Member-Id": account.id }, signal: AbortSignal.timeout(12000),
+      });
       if (!response.ok) throw new Error();
       setAccount(null);
+      notifySessionChange();
     } catch {
       setLoginError("로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -549,21 +537,20 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         currentProblemNumber={currentProblemNumber}
         account={account}
         dailyUsage={dailyUsage}
-        profileTier={profileInfo?.tier}
+        profileTier={profile.info?.tier}
         loginAvailable={loginAvailable}
         onLogout={handleLogout}
         isLoggingOut={isLoggingOut}
-        onLoadProfile={handleLoadProfile}
-        isLoadingProfile={isLoadingProfile}
+        onOpenProfile={() => learning.open("profile")}
       />
       {isMobile && goalWidget}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
+        profile={profile} onRecommend={text => askRecommendation(text, activeGroupId)}
         onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}
         onDownload={handleDownloadFile} onOpenProblem={id => loadProblem(id, true)} problemError={problemLoadError} />}
-      {(problemLoadError || profileLoadError || loginError) && (
+      {(problemLoadError || loginError) && (
         <div className="workspace-notices" role="status">
           {problemLoadError && <p>{problemLoadError}</p>}
-          {profileLoadError && <p>{profileLoadError}</p>}
           {loginError && <p>{loginError}</p>}
         </div>
       )}
@@ -636,7 +623,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           </div>
           <FileExplorer
             files={files}
-            profileFilename={profileFilename}
             currentFile={adminActive ? adminTabId : currentFile}
             canAdmin={canAdmin}
             onFileClick={handleOpenFile}
@@ -699,8 +685,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   mobileSideFile={split ? lastCodeFile : undefined}
                   account={account}
                   loginAvailable={loginAvailable}
-                  profileFilename={profileFilename}
-                  isLoadingProfile={isLoadingProfile}
+                  isLoadingProfile={profile.loading}
                   currentProblemNumber={currentProblemNumber}
                   problemInfo={problemInfo}
                   onOpenProblem={() => openProblemPreview(group.id)}
@@ -709,7 +694,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   recommendationSuggestion={recommendationSuggestion}
                   recommendationConnection={recommendationConnection}
                   isLoadingProblem={isLoadingProblem}
-                  profileInfo={profileInfo}
                   chatAvailable={chatAvailable}
                   groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
@@ -735,7 +719,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   onAdminAccessDenied={onAdminAccessDenied}
                   isActive={(adminActive ? adminGroupId : activeGroupId) === group.id}
                   problemHtmlViewMode={problemHtmlViewMode}
-                  profileHtmlViewMode={profileHtmlViewMode}
                   isNewGroupDropZoneVisible={!adminActive && editorGroups.length === 1}
                 />
                 {/* 두 그룹 사이에 리사이저 추가 */}

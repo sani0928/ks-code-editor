@@ -55,13 +55,13 @@ export async function GET(request) {
     if (flow.recommendation) {
       try {
         const saved = await saveSolvesGrant(String(profile.id), config, tokens);
-        return finish(saved ? 'connected' : 'missing-scope', clear, session);
+        return finish(saved ? 'connected' : 'missing-scope', clear, ...session);
       } catch (error) {
         console.error('solved.ac solves grant storage failed', error.name);
-        return finish('connection-failed', clear, session);
+        return finish('connection-failed', clear, ...session);
       }
     }
-    return finish('success', clear, session);
+    return finish('success', clear, ...session);
   } catch (error) {
     console.error('solved.ac sign-in failed', error.name);
     return finish('failed', clear);

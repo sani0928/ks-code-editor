@@ -9,7 +9,6 @@ import { adminTabId } from '../../lib/editorTabs';
  */
 export default function FileExplorer({ 
   files, 
-  profileFilename,
   currentFile, 
   onFileClick,
   onAction,
@@ -17,11 +16,11 @@ export default function FileExplorer({
   currentThemeMode,
   onThemeToggle
 }) {
-  const sortedFiles = getSortedFileList(files, profileFilename).filter(file => file !== 'input.txt');
+  const sortedFiles = getSortedFileList(files).filter(file => file !== 'input.txt');
   
   // 구분선 위치 찾기 (첫 번째 특수 파일의 인덱스)
   const separatorIndex = sortedFiles.findIndex(f => 
-    specialFiles.includes(f) || (f.endsWith('.html') && f !== 'style.css')
+    specialFiles.includes(f) || f.endsWith('.html')
   );
   
   const regularFiles = separatorIndex >= 0 ? sortedFiles.slice(0, separatorIndex) : sortedFiles;

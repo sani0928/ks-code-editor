@@ -66,7 +66,7 @@ test('admin authorization precedes all probes, periods are strict, missing table
   await session(new Request(origin, { headers: { cookie } }));
   admin = true;
   await session(new Request(origin, { headers: { cookie } }));
-  assert.deepEqual(visits, [['5']]);
+  assert.deepEqual(visits, []); // session reads are not visits
   for (const params of ['?days=', '?days=2', '?days=07', '?days=7&days=1']) assert.equal((await get(params)).status, 400);
   unavailable = true;
   assert.equal((await get()).status, 503);
@@ -79,7 +79,7 @@ test('admin authorization precedes all probes, periods are strict, missing table
     assert.equal(report.period.days, days);
     assert.equal(report.activity.dau, 2);
     assert.equal(report.problems.requests, 0);
-    assert.equal(report.pricingAsOf, null);
+    assert.equal(report.pricingAsOf, '2026-12-19');
     assert.equal(report.dependencies.length, 4);
     assert.doesNotMatch(JSON.stringify(report), /private|runner\.test/);
   }

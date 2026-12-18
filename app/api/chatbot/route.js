@@ -165,12 +165,15 @@ export async function POST(request) {
       const metric = aiMeasurement('chatbot', modelName);
       let success = false;
       async function streamAnswer(input) {
-        let usage;
+        let usage, metadata;
         let buffered = '';
         async function consume() {
           const chunks = await model.stream(input, { signal });
           for await (const chunk of chunks) {
-            if (chunk.usage_metadata) usage = chunk.usage_metadata;
+            if (chunk.usage_metadata) {
+              usage = chunk.usage_metadata;
+              metadata = chunk.response_metadata;
+            }
             const text = typeof chunk.content === 'string' ? chunk.content
               : (Array.isArray(chunk.content) ? chunk.content : []).filter(part => part.type === 'text').map(part => part.text).join('');
             if (text) {
@@ -186,7 +189,7 @@ export async function POST(request) {
         try {
           return await metric.measure(consume);
         } finally {
-          metric.observe(usage);
+          metric.observe(usage, metadata);
           if (usage) {
             try {
               await recordAiTokens(member.solved_ac_id, 'chatbot', quota.usageDate, modelName, usage);
