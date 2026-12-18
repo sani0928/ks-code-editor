@@ -44,11 +44,29 @@ test('012 upgrades legacy sessions on real visits and sorts exact and date-only 
     await migrate(migration);
     await migrate(migration);
     const read = async cookie => (await GET(req(cookie, '1', 'GET'))).json();
-    const fresh = await login(31);
+    const resultFor = async (id, expected) => {
+      const cookies = await createMemberSession(req(''), getAuthConfig(), { id, handle: 'user' + id }, true);
+      const session = cookies[0].split(';')[0];
+      const receipt = cookies[1].split(';')[0];
+      const readResult = async value => {
+        const request = req(session + '; ' + value, '1', 'GET');
+        request.headers.set('X-Editor-Boot', '1');
+        const response = await GET(request);
+        assert.match(response.headers.get('set-cookie'), /Max-Age=0/);
+        return (await response.json()).authEvent;
+      };
+      assert.equal(await readResult(receipt), expected);
+      assert.equal(await readResult(receipt.replace(/sign_up|login/, 'forged')), undefined);
+      assert.equal((await read(session)).authEvent, undefined);
+      return session;
+    };
+    const fresh = await resultFor(31, 'sign_up');
     const first = await one('SELECT * FROM members JOIN member_sessions USING (solved_ac_id) WHERE solved_ac_id=31');
     assert.deepEqual(first.last_login_at, first.last_seen_at);
     assert.equal(first.expires_at - first.last_seen_at, 30 * 86400000);
     assert.equal((await read(fresh)).user.id, '31');
+    await resultFor(31, 'login');
+    await resultFor(30, undefined);
     await db.exec('DELETE FROM members WHERE solved_ac_id=31');
     assert.equal((await read(old)).user.expiresAt, before.expires_at.toISOString());
     await getSessionUser(req(old));

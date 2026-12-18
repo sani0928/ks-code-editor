@@ -3,6 +3,7 @@ import {
 } from '../../../../../lib/memberAuth.js';
 import { fetchSolvedAc } from '../../../../../lib/solvedAc.js';
 import { saveSolvesGrant } from '../../../../../lib/solvesGrant.js';
+import { isLiveHost } from '../../../../../lib/publicSite.js';
 
 export async function GET(request) {
   const config = getAuthConfig();
@@ -51,7 +52,8 @@ export async function GET(request) {
       return finish(saved ? 'connected' : 'missing-scope', clear);
     }
 
-    const session = await createMemberSession(request, config, profile);
+    const track = isLiveHost(new URL(config.origin).host) && Boolean(process.env.NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID);
+    const session = await createMemberSession(request, config, profile, track);
     if (flow.recommendation) {
       try {
         const saved = await saveSolvesGrant(String(profile.id), config, tokens);

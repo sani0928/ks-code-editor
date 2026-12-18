@@ -72,10 +72,12 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
   let hash;
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('INSERT INTO members')) {
-      assert.match(sql, /ON CONFLICT \(solved_ac_id\) DO UPDATE/);
+      assert.match(sql, /ON CONFLICT \(solved_ac_id\) DO NOTHING/);
+      assert.match(sql, /UPDATE members SET handle/);
       assert.deepEqual(values.slice(0, 2), [5, 'fixture_user']);
       assert.equal(values[3], 30 * 24 * 60 * 60);
       hash = values[2];
+      return { rows: [{ registered: true }] };
     } else if (sql.includes('SELECT m.solved_ac_id')) {
       return { rows: values[0] === hash ? [member] : [] };
     } else if (sql.includes('UPDATE members SET tier')) {

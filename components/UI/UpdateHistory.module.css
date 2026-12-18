@@ -128,3 +128,4 @@
   .article figure { margin-inline: -6px; }
   .article figcaption { padding: 0 6px; }
 }
+.permalink { display: inline-block; margin: .8rem; color: inherit; text-underline-offset: .2em; }
