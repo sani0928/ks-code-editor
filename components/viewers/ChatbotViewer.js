@@ -56,7 +56,7 @@ function formatReply(text) {
 const Message = memo(function Message({ content, role, interrupted, typing, hintStage }) {
   return (
     <article className="chat-message" data-role={role} aria-busy={typing || undefined}>
-      {role === 'assistant' && <strong>옜다정답 AI · {hintStage}단계 {hintStages[hintStage - 1].name}{interrupted && ' · 중지됨'}</strong>}
+      {role === 'assistant' && <strong>옜다힌트 AI · {hintStage}단계 {hintStages[hintStage - 1].name}{interrupted && ' · 중지됨'}</strong>}
       {content.split(/(```[^\r\n]*\r?\n[\s\S]*?(?:```|$))/).map((part, index) => {
         if (!part) return null;
         if (index % 2 === 0) return <div key={index}>{role === 'assistant' ? formatReply(part) : part}</div>;
@@ -362,10 +362,10 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
   }
 
   return (
-    <section className={`chat-workspace chat-tutor ${styles.workspace}`} aria-label="옜다정답 AI">
+    <section className={`chat-workspace chat-tutor ${styles.workspace}`} aria-label="옜다힌트 AI">
       <header className="chat-tutor-header">
         <div className="chat-header-title">
-          <strong>옜다정답 AI</strong>
+          <strong>옜다힌트 AI</strong>
           {problem && (problem.filename ? (
             <button type="button" className="chat-problem-link" title={problemLabel} onClick={onOpenProblem}>
               {problemLabel}

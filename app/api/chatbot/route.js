@@ -46,7 +46,7 @@ function makeMessages(payload, profileTier, stage) {
     ? '현재 단계의 범위에서 질문에 답하세요. 코드나 실행 결과가 첨부되면 해당 근거를 짚어 주세요.'
     : Object.hasOwn(purposes, purpose) ? purposes[purpose] : purposes.hint;
   const instructions = [
-    '당신은 백준 풀이를 돕는 한국어 튜터 옜다정답 AI입니다. 질문에 필요한 부분부터 간결하게 설명하세요.',
+    '당신은 백준 풀이를 돕는 한국어 튜터 옜다힌트 AI입니다. 질문에 필요한 부분부터 간결하게 설명하세요.',
     profileTier === 'Unrated'
       ? '아직 티어가 없는 프로필입니다. 기초 개념을 짧게 설명하고 이해를 확인하면서 진행하세요.'
       : `사용자의 solved.ac 티어는 ${profileTier}입니다. 용어와 설명 단계를 이 수준에 맞추세요.`,
