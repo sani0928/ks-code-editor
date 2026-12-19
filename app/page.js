@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
-import MemberSync from "../components/UI/MemberSync";
+import useMemberSync from "../hooks/useMemberSync";
 import LearningHub from "../components/learning/LearningHub";
 import { GoalWidget } from "../components/learning/LearningGoals";
 import { useLearning } from "../hooks/useLearning";
@@ -310,6 +310,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
+  const sync = useMemberSync(account ? String(account.id) : null);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
 
   function openFileDialog(action, source) {
@@ -584,7 +585,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onOpenProfile={() => learning.open("profile")}
       />
       {isMobile && goalWidget}
-      {account && <MemberSync key={"sync-" + account.id} memberId={String(account.id)} tools={tools} />}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
         profile={profile} onRecommend={text => askRecommendation(text, activeGroupId)}
         onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}
@@ -603,7 +603,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       )}
       {workspaceReady && (
-        <WorkspaceRecovery key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
+        <WorkspaceRecovery sync={sync} key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
           onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
           onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}

@@ -12,7 +12,7 @@ const hooks = registerHooks({
     if (['./MusicPlayer', './CodeEvaluation', './WorkspaceFileImport'].includes(name)) {
       return { url: 'data:text/javascript,export default function Stub(){return null}', shortCircuit: true };
     }
-    if (['./ExecutionNotice', './SaveStatusNotice', '../Editor/CompletionDialog', './CompletionSettings',
+    if (['./MemberSyncPanel', './ExecutionNotice', './SaveStatusNotice', '../Editor/CompletionDialog', './CompletionSettings',
       './WorkspaceDiff', '../Editor/VimToggle', './PresetSettings',
       '../../lib/workspaceDiff', '../../lib/vimPreferences', '../../lib/userCodePresets',
       '../../lib/completionPreferences', '../../lib/execution', '../../lib/workspaceRecovery'].includes(name)) {
@@ -21,10 +21,10 @@ const hooks = registerHooks({
     return nextResolve(name, context);
   },
   load(url, context, nextLoad) {
-    if (/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|Vim|CompletionDialog|CompletionSettings)\.module\.css$/.test(url)) {
+    if (/\/(?:MemberSyncPanel|SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|Vim|CompletionDialog|CompletionSettings)\.module\.css$/.test(url)) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!/\/(?:SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|VimToggle|PresetSettings|OutputPanel|CompletionDialog|CompletionSettings)\.js$/.test(url)) {
+    if (!/\/(?:MemberSyncPanel|SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|VimToggle|PresetSettings|OutputPanel|CompletionDialog|CompletionSettings)\.js$/.test(url)) {
       return nextLoad(url, context);
     }
 
@@ -45,6 +45,21 @@ hooks.deregister();
 const renderSave = (props) => renderToStaticMarkup(createElement(SaveStatusNotice, props));
 const renderExecution = (props) => renderToStaticMarkup(createElement(ExecutionNotice, props));
 
+test('data management has one entry and only surfaces actionable member sync issues', () => {
+  function render(memberId, status) {
+    return renderToStaticMarkup(createElement(WorkspaceRecovery, {
+      memberId, storage: { state: 'saved', scope: memberId ? 'cloud' : 'browser' },
+      snapshot: {}, sync: { rows: [{ kind: 'exams', status }] },
+    }));
+  }
+  for (const html of [render(null, 'error'), render('42', 'synced'), render('42', 'checking')]) {
+    assert.equal(html.match(/>데이터 관리</g)?.length, 1);
+    assert.doesNotMatch(html, /동기화 열기|>기기 동기화<|>백업·복원</);
+  }
+  assert.match(render('42', 'error'), /실패했어요.*동기화 열기/);
+  assert.match(render('42', 'conflict'), /사본을 선택.*동기화 열기/);
+});
+
 test('integrated recovery offers scoped retry and conflict resolution', () => {
   for (const [state, label, button] of [['failed', '저장 실패', '다시 저장'], ['conflict', '저장 충돌', '작업 선택']]) {
     const storage = { state, scope: 'cloud', retry() {}, conflict: state === 'conflict' };
@@ -52,7 +67,8 @@ test('integrated recovery offers scoped retry and conflict resolution', () => {
     assert.ok(html.includes(label + ' · 클라우드'));
     assert.ok(html.includes('>' + button + '</button>'));
     assert.doesNotMatch(html, />문제 보관함<\/button>/);
-    assert.match(html, /백업·복원/);
+    assert.match(html, /데이터 관리/);
+    assert.doesNotMatch(html, />백업·복원<|>기기 동기화</);
     assert.match(html, /자동완성 설정/);
     assert.match(html, /aria-label="Vim 키 바인딩"/);
     assert.match(html, /코드 템플릿/);
