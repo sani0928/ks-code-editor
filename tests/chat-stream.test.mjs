@@ -110,7 +110,7 @@ test('chat requires an active member session and personalizes using the stored t
     if (sql.includes('INSERT INTO member_daily_usage')) {
       assert.equal(hash, '1');
       assert.match(sql, /SET chatbot_count = usage\.chatbot_count \+ 1/);
-      assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count < /);
+      assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count \+ usage\.counterexample_count < /);
       assert.doesNotMatch(sql, /remote_count/);
       return { rows: [{ allowed, daily_limit: 50, usageDate: '2026-11-22', resetsAt: new Date('2026-11-22T15:00:00.000Z') }] };
     }

@@ -30,7 +30,7 @@ test('daily usage belongs to the signed-in member and reflects a lowered limit',
     if (sql.includes('member_sessions')) return { rows: [{ solved_ac_id: '42' }] };
     assert.match(sql, /Asia\/Seoul/);
     assert.match(sql, /LEFT JOIN member_daily_usage/);
-    assert.match(sql, /COALESCE\(u\.chatbot_count \+ u\.recommendation_count \+ u\.evaluation_count, 0\) AS used/);
+    assert.match(sql, /COALESCE\(u\.chatbot_count \+ u\.recommendation_count \+ u\.evaluation_count \+ u\.counterexample_count, 0\) AS used/);
     assert.doesNotMatch(sql, /remote_count|python_count/);
     assert.deepEqual(args, ['42']);
     return { rows: [row] };

@@ -11,7 +11,7 @@ const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: '
 const exactTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
-const aiNames = { chatbot: '옜다힌트', recommendation: '옜다추천', evaluation: '옜다평가' };
+const aiNames = { chatbot: '옜다힌트', recommendation: '옜다추천', evaluation: '옜다평가', counterexample: '옜다반례' };
 const periods = { today: '오늘', week: '최근 7일', month: '최근 30일', all: '전체' };
 const sorts = {
   lastLogin: '최근 로그인', lastSeen: '최근 접속', joined: '가입일', requests: 'AI 요청 횟수', tokens: 'AI 토큰',
@@ -314,6 +314,7 @@ function MemberUsage({ onAccessDenied }) {
           <section className="admin-usage" aria-labelledby="usage-heading" aria-busy={loading}>
             <h2 id="usage-heading">회원 AI 사용량 · {periods[query.period]}</h2>
             <FeatureUsage requests={data.aiRequests} tokens={data.aiTokens} />
+            <small>옜다반례 분리 이전의 탐색 요청은 옜다평가에 포함됩니다.</small>
             <ModelUsage models={data.models} />
           </section>
         )}

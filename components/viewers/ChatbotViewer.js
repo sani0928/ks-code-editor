@@ -468,7 +468,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           <div className="chat-compose-selects">
             <select aria-label="모드" disabled={Boolean(pending)} value={purpose} onChange={event => setCounterexample(event.target.value === 'counterexample')}>
               <option value={hintStage === 1 ? 'understand' : 'hint'}>{hintStage === 1 ? '문제 이해' : '단계별 풀이'}</option>
-              <option value="counterexample">반례 찾기</option>
+              <option value="counterexample">반례 질문</option>
             </select>
             <select aria-label="답변 언어" value={languageOverride} onChange={event => {
               preferences.save({ language: event.target.value });

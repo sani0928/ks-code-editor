@@ -7,6 +7,9 @@ import pg from 'pg';
 import { createMemberSession, getAuthConfig, getSessionUser } from '../lib/memberAuth.js';
 import { GET, POST, DELETE } from '../app/api/auth/session/route.js';
 import { GET as members } from '../app/api/admin/members/route.js';
+import { getDailyUsage, reserveAiUsage, recordAiTokens } from '../lib/usage.js';
+import { recordEvent } from '../lib/monitoringEvents.js';
+import { readMonitoring, monitoringPeriod, readPricing } from '../lib/monitoring.js';
 
 test('012 upgrades legacy sessions on real visits and sorts exact and date-only activity across pages',
   { skip: !process.env.PGLITE_MODULE }, async t => {
@@ -117,6 +120,22 @@ test('012 upgrades legacy sessions on real visits and sorts exact and date-only 
       UPDATE members SET last_seen_at='2025-02-01 16:00+00' WHERE solved_ac_id BETWEEN 4 AND 27;
       UPDATE members SET last_seen_at='2025-02-01 17:00+00' WHERE solved_ac_id=4;`);
     await migrate(migration);
+    await db.exec('UPDATE members SET daily_limit=2 WHERE solved_ac_id=4');
+    await db.exec("INSERT INTO member_daily_usage(solved_ac_id, usage_date, evaluation_count) VALUES (4,(now() AT TIME ZONE 'Asia/Seoul')::date,1)");
+    await migrate('018_counterexample_usage.sql');
+    await migrate('018_counterexample_usage.sql');
+    const reserved = await reserveAiUsage('4', 'counterexample');
+    assert.equal(reserved.allowed, true);
+    assert.equal((await reserveAiUsage('4', 'evaluation')).allowed, false);
+    assert.equal((await getDailyUsage('4')).remaining, 0);
+    await recordAiTokens('4', 'counterexample', reserved.usageDate, 'gpt-6-luna', { input_tokens: 100, output_tokens: 10 });
+    await recordEvent({ feature: 'counterexample', model: 'gpt-6-luna', outcome: 'failed', elapsedMs: 55,
+      tokens: { input: 100, cached: 0, output: 10 } });
+    const report = await readMonitoring(db, monitoringPeriod(1), readPricing('2026-12-19', ''));
+    const row = report.ai.find(r => r.feature === 'counterexample');
+    assert.equal(row.errors, 1);
+    assert.equal(row.avgMs, 55);
+    assert.equal(row.estimatedUsd, 15 / 1e6);
     const page = async (direction, n) => {
       const response = await members(new Request(origin + '/api/admin/members?sort=lastSeen&role=member&direction='
         + direction + '&page=' + n, { headers: { cookie: admin } }));
@@ -129,6 +148,10 @@ test('012 upgrades legacy sessions on real visits and sorts exact and date-only 
       assert.deepEqual(all.map(row => +row.id), direction === 'asc'
         ? [3, ...ties, 4, 2, 1, 29, 28] : [1, 4, ...ties, 2, 3, 29, 28]);
       const find = id => all.find(row => +row.id === id);
+      assert.equal(find(4).aiRequests.counterexample, '1');
+      assert.equal(find(4).aiRequests.evaluation, '1');
+      assert.equal(find(4).requestTotal, '2');
+      assert.equal(find(4).tokenTotal, '110');
       assert.equal(find(2).lastSeenDate, '2025-02-02');
       assert.equal(find(2).lastSeenAt, null);
       assert.equal(find(4).lastSeenDate, '2025-02-02');

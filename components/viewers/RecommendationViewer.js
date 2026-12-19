@@ -297,7 +297,10 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
                 propose(question);
               }}>{question}</button>)}
             </div>}
-            {!account && <SolvedAcLogin available={loginAvailable} connectSolves />}
+            {!account && <>
+              <p>로그인할 때 풀이 기록 조회를 허용하면 바로 맞춤 추천을 받을 수 있어요.</p>
+              <SolvedAcLogin available={loginAvailable} returnToRecommendation />
+            </>}
             {account && connection === 'unavailable' && <div className="recommendation-connection">
               <button type="button" onClick={() => {
                 setFeedback(null);
@@ -306,6 +309,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
               }}>다시 확인</button>
             </div>}
             {account && connection === 'disconnected' && <div className="recommendation-connection">
+              <p>아직 풀이 기록을 연결하지 않았거나 권한이 만료됐어요. 현재 계정으로 연결해 주세요.</p>
               <a className="solved-ac-login" href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
             </div>}
           </div>}

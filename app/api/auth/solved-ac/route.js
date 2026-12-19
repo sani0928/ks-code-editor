@@ -16,6 +16,8 @@ export async function GET(request) {
     }
     if (!memberId) return authRedirect(new URL('/?recommendation=login', config.origin));
   }
-  const { authorize, cookie } = beginOAuth(config, { memberId, recommendation: purpose === 'recommendation' });
+  const { authorize, cookie } = beginOAuth(config, {
+    memberId, recommendation: purpose === 'recommendation', profileOnly: purpose === 'profile',
+  });
   return authRedirect(authorize, cookie);
 }

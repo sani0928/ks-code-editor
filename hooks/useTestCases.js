@@ -55,10 +55,15 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
       // suggestion becomes visible only when its exact case is added to the list.
       const updates = await runBatch(target, [item], signal, execute, () => {});
       if (ownsRun() && !signal.aborted) {
-        setRecords(new Map([...records, ...updates]));
+        // Keep the latest unsaved proposal for "테스트에 추가", not every search.
+        const visible = new Set(cases.map(entry => entry.id));
+        const retained = [...records].filter(([id]) => visible.has(id));
+        setRecords(new Map([...retained, ...updates]));
         onComplete?.(problem, testOutcome(updates));
       }
-      return updates.get(item.id).result;
+      const record = updates.get(item.id);
+      if (record.output?.status === 'service_error') throw new Error(record.output.message || '실행 서비스에 연결하지 못했어요.');
+      return record.result;
     });
     return {
       ...(result ?? caseResult(item, 'error', unavailable || '현재 실행을 마친 뒤 다시 시도해 주세요.')),
@@ -68,7 +73,7 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
 
   return {
     runAll: () => runTests(false), testCases, cases, addCase, removeCase,
-    batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
+    batchExecution: view.execution, evaluationExecution: view.evaluation, batchResults: view.batchResults, runCounterexample,
     panel: {
       cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,
       onRetryFailed: () => runTests(true), batchRunning: activeRun?.kind === 'batch',

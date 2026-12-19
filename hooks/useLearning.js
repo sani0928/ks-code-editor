@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { learningVersion, makeActivity, normalizeLearningWrite } from '../lib/learning.js';
 import { requestLearning, readRecovery, storeRecovery, withActivity, withDocument } from '../lib/learningClient.js';
+import { kstDate } from '../lib/curriculum.js';
 import { useLearningGoals } from './useLearningGoals.js';
 
 // Workspace is keyed by member ID. Each mount owns its own requests and recovery keys.
@@ -30,6 +31,7 @@ export function useLearning(memberId, onExpired) {
     }
     return events;
   });
+  const [studyDay, setStudyDay] = useState(null);
   const sending = useRef(false);
   const duringLoad = useRef(null);
   const sourceRequest = useRef(0);
@@ -48,6 +50,7 @@ export function useLearning(memberId, onExpired) {
         if (!mounted.current) return;
         await requestLearning(memberId, { kind: 'activity', value });
         if (!mounted.current) return;
+        setStudyDay(kstDate(Date.parse(value.at)));
         events.delete(id);
         duringLoad.current?.push(value);
         storeRecovery(prefix + ':events', events.size ? [...events.values()] : null);
@@ -172,7 +175,7 @@ export function useLearning(memberId, onExpired) {
   }
 
   return {
-    tab, setTab, open, recordMistake, record, data, loading, error, refresh, external, saving, pending, goals,
+    studyDay, tab, setTab, open, recordMistake, record, data, loading, error, refresh, external, saving, pending, goals,
     failed, flush, volatile, retrySave: () => save(pending),
     discard: () => { remember(null); setDraft(null); void refresh(); },
     screenProps: {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  canEvaluateRun, counterexampleCase, evaluationInput, evaluationKey, evaluationTotals, parseEvaluationInput, scoreEvaluation,
+  canEvaluateRun, counterexampleCase, evaluationInput, evaluationKey, evaluationTotals, isCodeEvaluationResult, parseEvaluationInput, scoreEvaluation,
 } from '../lib/codeEvaluation.js';
 import { batchView, runBatch } from '../lib/testBatch.js';
 import { addTestCase, problemCases, removeTestCase } from '../lib/testCases.js';
@@ -13,6 +13,30 @@ const review = { logic: 45, efficiency: 20, clarity: 10 };
 const run = (source, queue, execute) => runBatch(source, queue, new AbortController().signal, execute, () => {});
 const inputFor = (view, result = view.execution) =>
   evaluationInput(result.run, problem, result, view.batchResults, cases.length);
+
+test('remote outage allows code analysis without introducing false test evidence or deductions', async () => {
+  for (const language of ['c', 'cpp', 'java', 'javascript']) {
+    const source = { ...target, language, filename: 'main.' + language };
+    const records = await run(source, cases, () => ({ status: 'service_error', message: 'provider error' }));
+    const view = batchView(cases, records, source);
+    assert.equal(view.execution, null);
+    assert.equal(canEvaluateRun(view.evaluation.run, source), true);
+    assert.equal(batchView(cases, records, { ...source, revision: 2 }).evaluation, null);
+    const input = parseEvaluationInput(inputFor(view, view.evaluation));
+    assert.deepEqual(input.batch, []);
+    assert.equal(input.execution.status, 'unavailable');
+    assert.equal(input.execution.message, '');
+    const result = scoreEvaluation(input, review);
+    assert.equal(result.score, 75);
+    assert.equal(result.points.execution, null);
+    assert.deepEqual(result.deductions, []);
+    assert.ok(isCodeEvaluationResult(result));
+    assert.ok(isCodeEvaluationResult(scoreEvaluation(input, { ...review, logic: 20 })));
+    assert.equal(parseEvaluationInput({ ...input, execution: { ...input.execution, stdout: '3' } }), null);
+    const cancelled = await run(source, cases, () => ({ status: 'cancelled' }));
+    assert.equal(batchView(cases, cancelled, source).evaluation, null);
+  }
+});
 
 test('retry after editing uses only the new run and discloses the excluded cases in the request and cache', async () => {
   const records = await run(target, cases, () => success('3'));
