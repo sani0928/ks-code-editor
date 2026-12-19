@@ -3,14 +3,15 @@ import { assignCandidates, isCurriculum, readPlanRequest, targetLevels } from '.
 import { getDb } from '../../../lib/db.js';
 import { getAuthConfig, getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { aiMeasurement } from '../../../lib/monitoringEvents.js';
-import { checkedProblem, findRecommendations, recentSolves, recommendationContext, tagProgress } from '../../../lib/problemRecommendations.js';
+import { findRecommendations, recentSolves, recommendationContext, tagProgress } from '../../../lib/problemRecommendations.js';
+import { solveStatuses, cachedSolved, storeStatuses } from '../../../lib/solveCache.js';
 import { readJson } from '../../../lib/requestJson.js';
 import { fetchSolvedAc, getSolvedAcTags } from '../../../lib/solvedAc.js';
 import { getSolvesAccess, invalidateSolvesGrant } from '../../../lib/solvesGrant.js';
 import { quotaMessage, recordAiTokens, reserveAiUsage } from '../../../lib/usage.js';
 
 const json = (body, status = 200) => Response.json(body, { status, headers: privateHeaders });
-const connect = () => json({ code: 'SOLVES_REQUIRED', error: '미해결 문제를 확인하려면 풀이 기록을 연결해 주세요.' }, 403);
+const connect = () => json({ code: 'SOLVES_REQUIRED', error: '다시 로그인하고 풀이 기록 조회를 허용해 주세요.' }, 403);
 const instructions = '백준 학습 계획을 위해 후보를 주차별 목표 난이도와 연습할 유형에 맞춰 정렬한다. '
   + '최근 28일 집계에서 반복 실패가 있으면 기초를 먼저, 해결이 많으면 도전 문제를 우선한다. '
   + '각 주에 한 문제씩 순서대로 배정하고 다음 순회에서 각 주에 한 문제씩 추가한다. '
@@ -34,13 +35,10 @@ export async function GET(request) {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
     const access = await getSolvesAccess(memberId, config, signal);
     if (!access) return connect();
-    for (let i = 0; i < ids.length && !signal.aborted; i += 4) {
-      const results = await Promise.allSettled(ids.slice(i, i + 4).map(id => checkedProblem(id, access.token, signal)));
-      if (results.some(result => result.value?.revoked)) return connect();
-      results.forEach(({ value }, j) => {
-        if (value) statuses[ids[i + j]] = value.userStatus === 'solved';
-      });
-    }
+    const result = await solveStatuses(memberId, access, ids, signal,
+      new URL(request.url).searchParams.get('refresh') === '1' ? 'force' : 'auto');
+    if (!result) return connect();
+    for (const [id, status] of Object.entries(result.statuses)) statuses[id] = status === 'solved';
     return json({ memberId, statuses });
   } catch {
     return json({}, 503);
@@ -95,6 +93,8 @@ export async function POST(request) {
     const stats = tagProgress(profile, await progress.json());
     const context = recommendationContext(Number.isInteger(profile.tier) ? profile.tier : 0, recent, stats, catalog);
     const levels = targetLevels(input, context.baseline);
+    context.solved = await cachedSolved(memberId);
+    context.remember = (entries, time) => storeStatuses(memberId, access, entries, time);
     const { slots, goal, minutes, counts, omit } = input;
     const result = await findRecommendations({
       min: Math.max(1, levels[0] - 2), max: Math.min(goal, levels.at(-1) + 1),

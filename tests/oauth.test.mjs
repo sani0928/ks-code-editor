@@ -30,7 +30,7 @@ test('each production editor accepts only its own origin and starts OAuth on the
     const query = purpose ? '?purpose=' + purpose : '';
     const redirect = await start(new Request(www + path + query + (query ? '&' : '?') + 'returnTo=other'));
     assert.equal(redirect.status, 302);
-    assert.equal(redirect.headers.get('location'), home + path + query);
+    assert.equal(redirect.headers.get('location'), home + path + (purpose === 'profile' ? '' : query));
     assert.equal(redirect.headers.get('set-cookie'), null);
     if (purpose === 'solves') continue;
     const begin = await start(new Request(redirect.headers.get('location')));
@@ -82,7 +82,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
       assert.equal(options.body.get('redirect_uri'), redirectUri);
       assert.equal(options.body.get('grant_type'), 'authorization_code');
       assert.equal(createHash('sha256').update(options.body.get('code_verifier')).digest('base64url'), authorize.searchParams.get('code_challenge'));
-      return Response.json({ access_token: 'fixture-access-token' });
+      return Response.json({ access_token: 'fixture-access-token', scope: 'profile solves', expires_in: 3600 });
     }
     if (url === 'https://solved.ac/api/v4/me') {
       assert.equal(options.headers.Authorization, 'Bearer fixture-access-token');
@@ -129,7 +129,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
 
   const login = await complete(query);
   assert.equal(location(login).searchParams.get('auth'), 'success');
-  assert.equal(location(login).searchParams.get('solves'), 'missing-scope');
+  assert.equal(location(login).searchParams.get('solves'), null);
   assert.equal(location(login).searchParams.has('recommendation'), false);
   const [clearedFlow, sessionCookie] = login.headers.getSetCookie();
   assert.match(clearedFlow, /^__Host-ksc-oauth=; Max-Age=0;/);

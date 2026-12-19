@@ -109,7 +109,7 @@ export default function UpdateHistory({ onClose }) {
         <button type="button" aria-label="업데이트 내역 닫기" onClick={() => dialog.current.close()}><PiX /></button>
       </div>
       {article ? <div className={styles.scroll} tabIndex={0}>
-        <a className={styles.permalink} href={'/updates/' + article.version} target="_blank" rel="noopener noreferrer">업데이트 글 새 탭에서 읽기 ↗</a>
+        <a className={styles.permalink} href="/updatas" target="_blank" rel="noopener noreferrer">모든 업데이트 내역 보기</a>
         <Article article={article} onZoom={setZoom} />
       </div> : failed ? <div className={styles.status} role="alert">
         업데이트 내역을 불러오지 못했습니다.

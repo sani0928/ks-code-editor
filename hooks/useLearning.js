@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { learningVersion, makeActivity, normalizeLearningWrite } from '../lib/learning.js';
 import { requestLearning, readRecovery, storeRecovery, withActivity, withDocument } from '../lib/learningClient.js';
 import { kstDate } from '../lib/curriculum.js';
 import { useLearningGoals } from './useLearningGoals.js';
+import { clearSolveStatus, checkSubmission } from '../components/viewers/ProblemSolveStatus.js';
 
 // Workspace is keyed by member ID. Each mount owns its own requests and recovery keys.
 export function useLearning(memberId, onExpired) {
@@ -85,16 +86,52 @@ export function useLearning(memberId, onExpired) {
     void flush();
   }
 
-  async function refreshSolves() {
+  const [syncing, setSyncing] = useState(false);
+  const feedRequest = useRef(null);
+  async function refreshSolves(force = false, background = false) {
+    if (!memberId || (!force && feedRequest.current)) return;
     const request = ++sourceRequest.current;
+    feedRequest.current = request;
+    setSyncing(true);
     try {
-      const result = await requestLearning(memberId, null, '?source=solved&week=1');
-      if (request === sourceRequest.current) setExternal(result);
+      const result = await requestLearning(memberId, null, '?source=solved&week=1' +
+        (force ? '&refresh=1' : background ? '&background=1' : ''));
+      if (request === sourceRequest.current && !result.skipped) {
+        setExternal(result);
+        if (result.shared) window.dispatchEvent(new Event('ks-solves-updated'));
+      }
     } catch (error) {
-      if (request === sourceRequest.current) setExternal(null);
       handleError(error);
+    } finally {
+      if (feedRequest.current === request) {
+        feedRequest.current = null;
+        setSyncing(false);
+      }
     }
   }
+
+  const startup = useEffectEvent(() => refreshSolves(false, true));
+  const afterSubmit = useEffectEvent(() => refreshSolves(true));
+  useEffect(() => {
+    if (!memberId) return;
+    let active = true;
+    queueMicrotask(() => { if (active) void startup(); });
+    const disconnected = () => {
+      sourceRequest.current++;
+      setExternal(null);
+    };
+    const returned = () => checkSubmission(memberId, () => afterSubmit());
+    window.addEventListener('focus', returned);
+    document.addEventListener('visibilitychange', returned);
+    window.addEventListener('ks-solves-disconnected', disconnected);
+    return () => {
+      active = false;
+      clearSolveStatus(memberId);
+      window.removeEventListener('focus', returned);
+      document.removeEventListener('visibilitychange', returned);
+      window.removeEventListener('ks-solves-disconnected', disconnected);
+    };
+  }, [memberId]);
 
   const goals = useLearningGoals(memberId, handleError, tab, data, external, refreshSolves);
 
@@ -102,7 +139,6 @@ export function useLearning(memberId, onExpired) {
     if (loading || writing.current) return;
     setLoading(true);
     setError('');
-    setExternal(null);
     void refreshSolves();
     const completed = [];
     duringLoad.current = completed;
@@ -176,6 +212,7 @@ export function useLearning(memberId, onExpired) {
 
   return {
     studyDay, tab, setTab, open, recordMistake, record, data, loading, error, refresh, external, saving, pending, goals,
+    syncing, refreshSolves,
     failed, flush, volatile, retrySave: () => save(pending),
     discard: () => { remember(null); setDraft(null); void refresh(); },
     screenProps: {
