@@ -13,7 +13,7 @@ const hooks = registerHooks({
       return { url: 'data:text/javascript,export default function Stub(){return null}', shortCircuit: true };
     }
     if (['./MemberSyncPanel', './ExecutionNotice', './SaveStatusNotice', '../Editor/CompletionDialog', './CompletionSettings',
-      './WorkspaceDiff', '../Editor/VimToggle', './PresetSettings',
+      './WorkspaceDiff', './PresetSettings',
       '../../lib/workspaceDiff', '../../lib/vimPreferences', '../../lib/userCodePresets',
       '../../lib/completionPreferences', '../../lib/execution', '../../lib/workspaceRecovery'].includes(name)) {
       return nextResolve(name + '.js', context);

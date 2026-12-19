@@ -6,7 +6,6 @@ import { listVersions, cloudVersion } from '../../lib/workspaceRecovery';
 import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
 import WorkspaceDiff from './WorkspaceDiff';
 import MemberSyncPanel from './MemberSyncPanel';
-import VimToggle from '../Editor/VimToggle';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
 import CompletionDialog from '../Editor/CompletionDialog';
@@ -180,7 +179,6 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
       <button type="button" aria-haspopup="dialog" onClick={() => open('동기화')}>동기화 열기</button>
     </div>}
     <CompletionDialog tools={tools} scope={String(memberId ?? 'guest')} memberId={memberId} />
-    <VimToggle memberId={memberId} quick />
     {(!snapshot || state === 'failed' || conflict || warning) &&
       <button type="button" onClick={() => onDownload()}>현재 작업 JSON 내려받기</button>}
     {conflict?.snapshot && <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>}
