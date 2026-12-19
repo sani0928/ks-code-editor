@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
-import { GET, PUT } from '../app/api/member-sync/route.js';
+import { GET, PUT, DELETE } from '../app/api/member-sync/route.js';
 
 test('member sync is private, revision checked and scoped by account and kind', { skip: !process.env.PGLITE_MODULE }, async t => {
   const { PGlite } = await import(pathToFileURL(process.env.PGLITE_MODULE));
   const db = new PGlite();
   t.after(() => db.close());
-  for (const file of ['001_accounts', '013_member_sync', '013_member_sync']) {
+  for (const file of ['001_accounts', '004_solved_ac_solves_grants', '013_member_sync', '013_member_sync']) {
     await db.exec(await readFile(new URL('../db/' + file + '.sql', import.meta.url), 'utf8'));
   }
   await db.exec("INSERT INTO members(solved_ac_id,handle) VALUES(1,'one'),(2,'two')");
@@ -40,6 +40,15 @@ test('member sync is private, revision checked and scoped by account and kind', 
   assert.equal((await put('exams', [exam, exam])).status, 400);
   assert.equal((await put('exams', [exam])).status, 200);
   assert.deepEqual((await get('exams')).value, [exam]);
+  assert.equal((await get('recommendations')).disabled, true);
+  await db.exec("INSERT INTO solved_ac_solves_grants(solved_ac_id,access_token,access_expires_at) VALUES (1,'fixture',now()+interval '1 day')");
+  assert.equal((await put('recommendations', [])).status, 200);
+  await db.exec("DELETE FROM solved_ac_solves_grants WHERE solved_ac_id=1");
+  assert.equal((await db.query("SELECT revision FROM member_sync_documents WHERE kind='recommendations'")).rows[0].revision, 2);
+  assert.equal((await put('hints', [])).status, 200);
+  assert.equal((await DELETE(new Request(url('chats'), { method: 'DELETE', headers }))).status, 200);
+  assert.equal((await get('hints')).value, null);
+  assert.equal((await put('hints', [], 1)).status, 409);
   memberId = '2';
   assert.equal((await get('exams')).value, null);
   assert.equal((await get('preferences')).revision, 0);

@@ -15,7 +15,7 @@ const statusLabels = {
 };
 
 export default function MemberSyncPanel({
-  tools, rows = [], onRefresh, onChoose, onToggleChat, chatEnabled, onDeleteChat,
+  tools, rows = [], onRefresh, onChoose, onToggleChat, chatEnabled, onDeleteChat, message,
 }) {
   const titleId = useId();
   const chatHelpId = useId();
@@ -127,6 +127,7 @@ export default function MemberSyncPanel({
                 <strong>이 기기에서 대화 동기화</strong>
               </label>
               <p id={chatHelpId}>옜다힌트·옜다추천 대화에 코드가 포함될 수 있습니다. 동기화를 끈 뒤에도 서버에 저장된 대화는 유지됩니다.</p>
+              {message && <p role="status">{message}</p>}
               {onDeleteChat && (deleteChat ? (
                 <div className={styles.confirmation}>
                   <p ref={focusConfirmation} tabIndex={-1}>서버에 저장된 내 대화 전체를 삭제할까요? 이 기기의 사본은 유지되고 대화 동기화가 꺼집니다.</p>

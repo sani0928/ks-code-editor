@@ -3,13 +3,16 @@ import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/membe
 import { readJson } from '../../../lib/requestJson.js';
 import { validPresets } from '../../../lib/userCodePresets.js';
 import { validExams } from '../../../lib/mockExam.js';
+import { validHints, validRecommendations } from '../../../lib/chatSync.js';
+import { hasSolvesGrant } from '../../../lib/solvesGrant.js';
 
 function validPreferences(p) {
   return p && Object.keys(p).length === 4 && ['enabled', 'snippetsEnabled', 'vim'].every(k => typeof p[k] === 'boolean')
     && ['', 'Python', 'JavaScript', 'C', 'C++', 'Java'].includes(p.language);
 }
 
-const validators = { preferences: validPreferences, presets: validPresets, exams: validExams };
+const validators = { preferences: validPreferences, presets: validPresets, exams: validExams,
+  hints: validHints, recommendations: validRecommendations };
 const reply = (data, status = 200) => Response.json(data, { status, headers: privateHeaders });
 const invalid = () => reply({ error: '동기화할 데이터 형식을 확인해 주세요.' }, 400);
 
@@ -22,8 +25,19 @@ async function sync(request, writing) {
     const params = new URL(request.url).searchParams;
     const kind = params.get('kind');
     if (params.get('memberId') !== memberId) return reply({ error: '계정이 변경되었습니다.' }, 403);
-    if (!Object.hasOwn(validators, kind)) return invalid();
     const db = getDb();
+    if (request.method === 'DELETE' && kind === 'chats') {
+      await db.query(`
+        INSERT INTO member_sync_documents (solved_ac_id,kind,content)
+        VALUES ($1,'hints',NULL),($1,'recommendations',NULL)
+        ON CONFLICT (solved_ac_id,kind) DO UPDATE SET content=NULL,
+          revision=member_sync_documents.revision+1, updated_at=now()`, [memberId]);
+      return reply({ memberId, deleted: true });
+    }
+    if (request.method === 'DELETE' || !Object.hasOwn(validators, kind)) return invalid();
+    if (kind === 'recommendations' && !await hasSolvesGrant(memberId)) {
+      return reply({ memberId, disabled: true, revision: 0 });
+    }
     if (!writing) {
       const known = Number(params.get('revision') || -1);
       const { rows } = await db.query(`
@@ -38,7 +52,17 @@ async function sync(request, writing) {
     const { revision, value } = body.value ?? {};
     if (!Number.isInteger(revision) || revision < 0 || revision >= 2147483647 || !validators[kind](value)) return invalid();
     const args = [memberId, kind, value === null ? null : JSON.stringify(value)];
-    const { rows } = revision === 0 ? await db.query(`
+    const { rows } = kind === 'recommendations' ? await db.query(`
+      WITH permission AS (
+        SELECT solved_ac_id FROM solved_ac_solves_grants WHERE solved_ac_id=$1
+          AND (access_expires_at > now() OR refresh_expires_at > now()) FOR SHARE
+      )
+      INSERT INTO member_sync_documents AS doc (solved_ac_id,kind,content)
+      SELECT solved_ac_id,$2,$3 FROM permission
+      ON CONFLICT (solved_ac_id,kind) DO UPDATE
+        SET content=EXCLUDED.content, revision=doc.revision+1, updated_at=now()
+        WHERE doc.revision=$4 RETURNING revision`, [...args, revision])
+      : revision === 0 ? await db.query(`
       INSERT INTO member_sync_documents (solved_ac_id, kind, content)
       VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING revision`, args)
       : await db.query(`
@@ -52,3 +76,4 @@ async function sync(request, writing) {
 
 export const GET = request => sync(request, false);
 export const PUT = request => sync(request, true);
+export const DELETE = request => sync(request, true);

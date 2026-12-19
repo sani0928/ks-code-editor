@@ -6,7 +6,7 @@ import { searchOptions } from '../../lib/recommendationSearch';
 import styles from './RecommendationViewer.module.css';
 import { handleChatInputKeyDown } from '../../lib/chatInput';
 import { createChatTyping } from '../../lib/chatTyping';
-import { loadRecommendationMessages, saveRecommendationMessages } from '../../lib/storage';
+import { confirmRecommendationGrant, loadRecommendationMessages, saveRecommendationMessages, watchChat } from '../../lib/storage';
 import SolvedAcLogin from '../UI/SolvedAcLogin';
 import ChatHeaderStatus from './ChatHeaderStatus';
 import ChatPromptResizer from './ChatPromptResizer';
@@ -119,10 +119,10 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     }
   }
 
-  function clearConversation() {
+  function clearConversation(revoked = false) {
     setProposal(null);
     setMessages([]);
-    saveRecommendationMessages(memberId, []);
+    saveRecommendationMessages(memberId, [], revoked);
   }
 
   useEffect(() => {
@@ -134,13 +134,14 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (controller.signal.aborted) return;
-        if (!data.connected) {
+        if (data.connected) confirmRecommendationGrant(memberId);
+        else {
           request.current?.abort();
           request.current = null;
           setPending(false);
           setTypingAnswer('');
           setMessages([]);
-          saveRecommendationMessages(memberId, []);
+          saveRecommendationMessages(memberId, [], true);
         }
         setConnection(data.connected ? 'connected' : 'disconnected');
       }).catch(() => {
@@ -154,6 +155,15 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     // Restore the account's conversation once this viewer is mounted in the browser.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMessages(loadRecommendationMessages(memberId));
+    if (!memberId) return;
+    return watchChat(memberId, 'recommendations', 'restore', () => {
+      request.current?.abort();
+      request.current = null;
+      setPending(false);
+      setTypingAnswer('');
+      setProposal(null);
+      setMessages(loadRecommendationMessages(memberId));
+    });
   }, [memberId]);
   useLayoutEffect(() => {
     if (isVisible && followsLatest.current && transcript.current?.clientHeight) {
@@ -212,7 +222,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         if (!search) setDraft(current => current || question);
         if (failure.code === 'SOLVES_REQUIRED') {
           connectionCheck.current?.abort();
-          clearConversation();
+          clearConversation(true);
           setConnection('disconnected');
           setFeedback({ error: '풀이 기록 재연결 필요', detail: failure.message });
         } else if (failure.code !== 'DAILY_LIMIT') {
@@ -241,7 +251,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
       if (!response.ok) throw new Error(data.error);
       connectionCheck.current?.abort();
       setConnection('disconnected');
-      clearConversation();
+      clearConversation(true);
       setFeedback({
         status: '풀이 기록 연결 해제',
         detail: data.revocationPending ? 'solved.ac 설정에서 앱 권한도 해제할 수 있어요.' : undefined,

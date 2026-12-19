@@ -9,7 +9,7 @@ import { readChatStream } from '../../lib/chatStream';
 import { createChatTyping } from '../../lib/chatTyping';
 import { getLanguageFromFile } from '../../lib/fileManager';
 import { imagesFromProblem } from '../../lib/problemImages';
-import { listChatbotThreads, loadChatbotThread, saveChatbotThread } from '../../lib/storage';
+import { listChatbotThreads, loadChatbotThread, saveChatbotThread, watchChat } from '../../lib/storage';
 import { editorPreferences } from '../../lib/completionPreferences.js';
 import ChatHeaderStatus from './ChatHeaderStatus';
 import ChatPromptResizer from './ChatPromptResizer';
@@ -166,7 +166,23 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
     // The editor keys this component by member and problem.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecentThreads(listChatbotThreads(memberId).filter(thread => thread.id !== problemId));
+    const unsubscribe = watchChat(memberId, 'hints', 'restore', changedId => {
+      setRecentThreads(listChatbotThreads(memberId).filter(thread => thread.id !== problemId));
+      if (changedId && changedId !== problemId) {
+        setReview(current => current?.id === changedId ? null : current);
+        return;
+      }
+      requestRef.current?.controller.abort();
+      requestRef.current = null;
+      revealDialog.current?.close();
+      setPending(null);
+      setReview(null);
+      setError('');
+      setStatus('');
+      setThread(restoreThread(memberId, problemId));
+    });
     return () => {
+      unsubscribe();
       const request = requestRef.current;
       requestRef.current = null;
       if (request) saveChatbotThread(memberId, problemId, interruptTurn(request));
