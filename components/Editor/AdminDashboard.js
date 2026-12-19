@@ -58,11 +58,13 @@ function FeatureUsage({ requests, tokens }) {
   );
 }
 
-function ModelUsage({ models }) {
-  const orderedModels = Object.keys(aiNames).flatMap(feature => models.filter(model => model.feature === feature));
-  if (!models.some(model => model.feature === 'counterexample')) {
-    orderedModels.push({ feature: 'counterexample', model: codeEvaluationModel, input: 0, cached: 0, output: 0, requests: 0 });
-  }
+function ModelUsage({ models, chatModel }) {
+  const orderedModels = Object.keys(aiNames).flatMap(feature => {
+    const rows = models.filter(model => model.feature === feature);
+    if (rows.length) return rows;
+    const model = feature === 'evaluation' || feature === 'counterexample' ? codeEvaluationModel : chatModel;
+    return [{ feature, model: model || '모델 미설정', input: 0, cached: 0, output: 0, requests: 0 }];
+  });
   return (
     <details className="admin-models">
       <summary>모델별 내역</summary>
@@ -326,7 +328,7 @@ function MemberUsage({ active, onAccessDenied }) {
           <section className="admin-usage" aria-labelledby="usage-heading" aria-busy={loading}>
             <h2 id="usage-heading">회원 AI 사용량 · {periods[query.period]}</h2>
             <FeatureUsage requests={data.aiRequests} tokens={data.aiTokens} />
-            <ModelUsage models={data.models} />
+            <ModelUsage models={data.models} chatModel={data.chatModel} />
           </section>
         )}
         <section className="admin-members" aria-labelledby="members-heading">
