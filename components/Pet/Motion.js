@@ -5,16 +5,20 @@ import { frameCount, frameMs, sleepAfter, travel } from '../../lib/petAnimation'
 import { reaction } from '../../lib/editorPet';
 import Sprite from './Sprite';
 
-function useClock(enabled, tick) {
+function useClock(enabled, tick, level, promotion, paused = false) {
   const step = useEffectEvent(tick);
   useEffect(() => {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let timer;
     function reset() {
       clearInterval(timer);
-      if (document.hidden) return;
+      if (document.hidden || paused) return;
       if (!enabled || reduced.matches) {
-        step(false);
+        // Keep queued messages readable even when animation is disabled.
+        function nextMessage() {
+          if (step(false)) timer = setTimeout(nextMessage, 2500);
+        }
+        nextMessage();
         return;
       }
       timer = setInterval(() => step(true), frameMs);
@@ -28,7 +32,7 @@ function useClock(enabled, tick) {
       reduced.removeEventListener('change', reset);
       document.removeEventListener('visibilitychange', reset);
     };
-  }, [enabled]);
+  }, [enabled, level, promotion, paused]);
 }
 
 export function Preview({ skin, rank, action, motion }) {
@@ -38,7 +42,7 @@ export function Preview({ skin, rank, action, motion }) {
 }
 
 // Keep the high-frequency work local to the sprite, independent of Monaco renders.
-export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, running, results, target, paused, level, promotion, promotionRef }) {
+export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, running, results, target, paused, level, promotion, promotionRef, onCelebrate }) {
   const [picture, draw] = useState({ mood: 'idle', frame: 0 });
   const last = useRef({ target, running, level });
   const actor = useRef({
@@ -61,15 +65,15 @@ export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, run
       a.typing = 8;
       a.result = null;
     }
-    if (settings.motion && level > prev.level) a.queue.push('level');
-  }, [target, running, level, settings.motion]);
+    if (prev.level != null && level > prev.level) a.queue.push({ mood: 'level', value: level });
+  }, [target, running, level]);
 
   useEffect(() => {
     if (promotion && promotion > promotionRef.current) {
       promotionRef.current = promotion;
-      if (settings.motion) actor.current.queue.push('promote');
+      actor.current.queue.push({ mood: 'promote', value: promotion });
     }
-  }, [promotion, promotionRef, settings.motion]);
+  }, [promotion, promotionRef]);
 
   useEffect(() => {
     const a = actor.current;
@@ -78,10 +82,13 @@ export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, run
     function place() {
       a.limit = Math.max(0, rail.clientWidth - el.offsetWidth);
       positionRef.current = Math.min(positionRef.current ?? a.limit * .8, a.limit);
-      el.style.translate = positionRef.current + 'px';
+      rail.style.setProperty('--pet-x', positionRef.current + 'px');
     }
-    function wake() { a.awake = performance.now(); }
-    wake();
+    function wake(event) {
+      if (event.type === 'pointermove' && event.pointerType === 'mouse') return;
+      a.awake = performance.now();
+    }
+    a.awake = performance.now();
     const events = ['keydown', 'pointerdown', 'pointermove', 'wheel', 'input', 'visibilitychange'];
     for (const type of events) document.addEventListener(type, wake, { passive: true });
     const observer = new ResizeObserver(place);
@@ -93,13 +100,12 @@ export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, run
     };
   }, [buttonRef, positionRef]);
 
-  useClock(settings.motion && !paused, active => {
+  useClock(settings.motion, active => {
     const a = actor.current;
     const el = buttonRef.current;
-    if (paused && settings.motion) return;
     let mood = 'idle';
     if (!active) {
-      a.queue = [];
+      if (a.queue.length) onCelebrate(a.queue.shift());
       a.celebration = null;
       a.result = null;
       a.typing = 0;
@@ -112,7 +118,11 @@ export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, run
       mood = 'typing';
       a.typing--;
     } else if (a.celebration || a.queue.length) {
-      a.celebration ??= { mood: a.queue.shift(), ticks: 12 };
+      if (!a.celebration) {
+        const event = a.queue.shift();
+        onCelebrate(event);
+        a.celebration = { mood: event.mood, ticks: frameCount(event.mood) };
+      }
       mood = a.celebration.mood;
       if (--a.celebration.ticks <= 0) a.celebration = null;
     } else if (performance.now() - a.awake >= sleepAfter) mood = 'rest';
@@ -128,13 +138,14 @@ export function WalkerSprite({ buttonRef, positionRef, drag, settings, rank, run
         if (positionRef.current >= a.limit) a.direction = -1;
         const speed = mood === 'dash' ? 6 : 2;
         positionRef.current = Math.max(0, Math.min(a.limit, positionRef.current + a.direction * speed));
-        el.style.translate = positionRef.current + 'px';
-        el.style.setProperty('--face', a.direction);
+        el.parentElement.style.setProperty('--pet-x', positionRef.current + 'px');
+        el.parentElement.style.setProperty('--face', a.direction);
       }
     }
     a.frame = active && a.mood === mood ? (a.frame + 1) % frameCount(mood) : 0;
     a.mood = mood;
     draw({ mood, frame: a.frame });
-  });
+    return !active && a.queue.length > 0;
+  }, level, promotion, paused);
   return <Sprite skin={settings.skin} rank={rank} {...picture}/>;
 }

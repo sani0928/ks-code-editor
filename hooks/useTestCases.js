@@ -73,7 +73,7 @@ export function useTestCases(initialCases, problem, target, runner, unavailable,
 
   return {
     runAll: () => runTests(false), testCases, cases, addCase, removeCase,
-    batchExecution: view.execution, batchResults: view.batchResults, runCounterexample,
+    batchExecution: view.execution, evaluationExecution: view.evaluation, batchResults: view.batchResults, runCounterexample,
     panel: {
       cases, results: view.results, running: Boolean(activeRun), runUnavailableReason: unavailable,
       onRetryFailed: () => runTests(true), batchRunning: activeRun?.kind === 'batch',

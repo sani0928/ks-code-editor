@@ -18,6 +18,7 @@ const errorLabels = {
   cancelled: '실행 중지됨',
   network: '네트워크 오류',
   provider: '실행 서비스 오류',
+  provider_auth: '원격 실행 서비스 인증 오류',
 };
 
 const errorHints = {
@@ -28,6 +29,7 @@ const errorHints = {
   output: '반복문 안의 출력이나 확인용 출력이 너무 많은지 확인해 보세요.',
   network: '인터넷 연결을 확인한 뒤 실행 버튼으로 다시 시도해 보세요.',
   provider: '잠시 후 실행 버튼으로 다시 시도해 보세요.',
+  provider_auth: '서버 관리자가 실행 서비스의 API 키를 확인해야 해요. 지금은 실행 결과 없이 코드만 분석할 수 있어요.',
 };
 
 function formatTime(timeMs) {

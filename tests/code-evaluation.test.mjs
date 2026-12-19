@@ -232,16 +232,19 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   let allowed = true;
   const responses = [];
   const metrics = [];
+  let searching = false;
+  let searchTokens = 0;
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('INSERT INTO monitoring_events')) return metrics.push(values);
     if (sql.includes('FROM member_sessions')) return { rows: [{ solved_ac_id: '5' }] };
     if (sql.includes('INSERT INTO member_daily_usage')) {
-      assert.match(sql, /SET evaluation_count = usage\.evaluation_count \+ 1/);
+      assert.match(sql, searching ? /SET counterexample_count = usage\.counterexample_count \+ 1/ : /SET evaluation_count = usage\.evaluation_count \+ 1/);
       assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count/);
       reservations++;
       return { rows: [{ allowed, daily_limit: 50, usageDate: '2026-11-23', resetsAt: '2026-11-24' }] };
     }
-    assert.match(sql, /INSERT INTO member_daily_evaluation_token_usage/);
+    assert.match(sql, searching ? /INSERT INTO member_daily_counterexample_token_usage/ : /INSERT INTO member_daily_evaluation_token_usage/);
+    if (searching) searchTokens++;
     usage.push(values);
     return { rows: [] };
   });
@@ -350,11 +353,12 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   }
   assert.deepEqual(variations, [[100, []], [95, ['변수 이름을 명확하게 다듬어 보세요.']], [100, []]]);
   const before = reservations;
+  searching = true;
   const search = { ...body, mode: 'counterexample', excludeInputs: ['1 2', '1 2'] };
   for (const candidate of [proposal, { ...proposal, input: '1 2\n' }, null]) {
     responses.push(data => {
       assert.equal(data.excludeInputs.filter(input => input === '1 2').length, 1);
-      return { content: JSON.stringify({ counterexample: candidate }) };
+      return { content: JSON.stringify({ counterexample: candidate }), usage_metadata: { input_tokens: 50, output_tokens: 10 } };
     });
     const found = await (await ask(search)).json();
     assert.equal(found.score, undefined);
@@ -363,6 +367,8 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
     assert.equal(found.counterexample?.verified, undefined);
   }
   assert.equal(reservations, before + 3);
+  assert.equal(searchTokens, 3);
+  assert.deepEqual(metrics.slice(-3).map(row => row[0]), Array(3).fill('counterexample'));
   allowed = false;
   assert.equal((await ask(search)).status, 429);
   t.diagnostic('캐시 없는 모의 응답 3회 · 총점 100/95/100 · 실행 25점 고정 · 가독성 사유 1회 변경');

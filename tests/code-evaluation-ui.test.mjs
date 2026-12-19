@@ -61,12 +61,30 @@ test('missing evidence and unverified answers are explicit even with empty input
     assert.ok(html.includes(text), text);
 });
 
+test('옜다반례 opens with collapsed failures and separates estimated output from evidence', () => {
+  const failure = { id: '1', input: '2 3', expected: '5', actual: '4', status: 'failed', source: 'example' };
+  const view = { filename: 'main.cpp', problem, searchOnly: true, rows: [failure], input: { language: 'cpp', execution: { status: 'batch' } } };
+  const show = data => renderToStaticMarkup(createElement(EvaluationDialog, { view: { ...view, ...data }, onRun: assert.fail }));
+  const intro = show({});
+  assert.match(intro, /<h2[^>]*>옜다반례<\/h2>/);
+  assert.match(intro, /AI 한도 1회를 사용해요/);
+  assert.match(intro, /경계값/);
+  assert.match(intro, /사례 1/);
+  assert.doesNotMatch(intro, /<details[^>]*open|반례 찾기|평가 기준|백준 채점 미확인/);
+  const stored = show({ rows: [], shared: [{ id: 'ai:1', input: '5 6', expected: '11', reason: '덧셈', codeKey: 'old', origin: 'search' }] });
+  assert.match(stored, /저장된 반례/);
+  assert.match(stored, /AI 예상 출력/);
+  assert.match(stored, /현재 코드로 재검증/);
+  assert.doesNotMatch(stored, /예제에서 놓친 조건|실제 출력/);
+});
+
 test('a perfect score still offers counterexample search and failures survive an empty AI proposal', () => {
   const perfect = render(phase2EvaluationFixtures.find(row => row.id === 'correct'));
   assert.equal((perfect.match(/width:100%/g) ?? []).length, 4);
   assert.equal((perfect.match(/role="tab"/g) ?? []).length, 3);
-  assert.match(perfect, /반례 찾기/);
-  assert.match(perfect, /새 반례 자동 실행/);
+  assert.doesNotMatch(perfect, /반례 찾기/);
+  assert.match(perfect, /role="tab"[^>]*>옜다반례/);
+  assert.match(perfect, /현재 코드로 자동 실행/);
   const mismatch = render(phase2EvaluationFixtures.find(row => row.id === 'boundary-error'));
   assert.match(mismatch, /실행에서 확인된 실패·오류 1건/);
   assert.doesNotMatch(perfect, /먼저 고칠 점|감점 근거|AI 반례|실패·오류만/);

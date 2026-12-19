@@ -1,15 +1,21 @@
 .rail {
+  --head-offset: 4px;
+  --room: min(100%, var(--pet-room, 100%));
+  --display-x: min(var(--pet-x, 0px), var(--pet-room, 100000px) - 40px);
+  --head-x: calc(var(--display-x) + 20px + var(--face, -1) * var(--head-offset));
   position: relative;
   z-index: 2;
   pointer-events: none;
   flex: 0 0 0;
   margin-inline: 16px;
 }
+.rail[data-skin="cat"] { --head-offset: 3px; }
 .rail[data-mobile="true"] { flex-basis: 47px; }
 .rail > button {
   position: absolute;
   bottom: 4px;
   left: 0;
+  translate: var(--display-x) 0;
   width: 40px;
   height: 40px;
   padding: 0;
@@ -74,12 +80,11 @@
     font: inherit;
     cursor: pointer;
   }
-  & button:is(:hover:enabled,[aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
+  & button:is(:hover:enabled:not(:where(.scene > button)),[aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
   & button:disabled { cursor: default; }
   & label { cursor: pointer; min-height: 30px; }
+  & label:has(input[type="checkbox"]:disabled) { cursor: default; opacity: .6; }
   & input[type="checkbox"] { width: 19px; height: 19px; accent-color: #178265; }
-  & button.save { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 8px 0 var(--color-bg-main); background: #11785f; color: white; border: none; font-weight: bold; padding: 10px; }
-  & button.save:enabled:hover { background: #0b6751; }
 }
 .skins, .ranks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
 .skins button:disabled { opacity: .7; }
@@ -97,8 +102,9 @@
 }
 .ranks {
   grid-template-columns: repeat(7,minmax(0,1fr));
-  & button { display: grid; justify-items: center; padding: 6px 0; gap: 3px; font-size: 12px; }
-  & svg { width: 40px; }
+  & button { display: grid; grid-template-rows: 40px auto 16px; place-items: center; padding: 6px 0; gap: 3px; font-size: 12px; }
+  & .sprite { width: 40px; }
+  & svg[role="img"] { opacity: .82; }
   & small { font-size: 11px; opacity: .82; }
 }
 @media (max-width: 550px) {
@@ -122,6 +128,7 @@
   filter: drop-shadow(0 1px 1px #13183480);
 }
 .scene strong { overflow-wrap: anywhere; }
+.scene strong small { white-space: nowrap; font-size: 13px; color: var(--accent); }
 .growth {
   display: grid;
   gap: 12px;
@@ -135,17 +142,16 @@
     width: 68%;
     font: inherit;
   }
-  & details:last-child { max-height: 164px; overflow-y: auto; scrollbar-gutter: stable; }
-  & details:last-child summary { position: sticky; top: 0; background: var(--color-bg-main); z-index: 1; }
-  & summary { cursor: pointer; font-weight: 600; padding-block: 5px; }
-  & details > div, & .meter > div {
+  & summary { cursor: pointer; }
+  & summary, & h3 { margin: 0; font-size: inherit; font-weight: 600; padding-block: 5px; }
+  & :is(details, section) > div, & .meter > div {
     display: flex;
     align-items: center;
     gap: 6px;
     padding-block: 5px;
     font-size: 13px;
   }
-  & details > div { border-top: 1px solid var(--edge); }
+  & :is(details, section) > div { border-top: 1px solid var(--edge); }
   & time { opacity: .78; font-variant-numeric: tabular-nums; }
   & span, & .meter small { margin-left: auto; white-space: nowrap; }
   & span { color: var(--accent); }
@@ -164,7 +170,41 @@
   & button:disabled { opacity: .72; }
   & small { font-size: 11px; }
 }
-.promotion {
+.rail[data-mobile="true"]:has(.bubble) { flex-basis: 94px; }
+.bubble {
+  --width: var(--bubble-width, 0px);
+  --offset: clamp(0px, var(--head-x) - var(--width) / 2, var(--room) - var(--width));
+  position: absolute;
+  bottom: 56px;
+  left: var(--offset);
+  width: max-content;
+  max-width: var(--room);
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border: 1px solid #6bdabc;
+  border-radius: 14px;
+  background: #e3fff5;
+  color: #13483c;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  box-shadow: 0 3px 12px #0003;
+}
+.rail:has(.bubble)::after {
+  content: '';
+  position: absolute;
+  left: var(--head-x);
+  bottom: 52px;
+  width: 8px;
+  height: 8px;
+  background: #e3fff5;
+  border: 1px solid #6bdabc;
+  border-width: 0 1px 1px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.saveError {
   position: fixed;
   left: 50%;
   bottom: 3rem;

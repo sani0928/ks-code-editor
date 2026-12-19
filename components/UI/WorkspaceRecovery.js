@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listVersions, cloudVersion } from '../../lib/workspaceRecovery';
 import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
 import WorkspaceDiff from './WorkspaceDiff';
-import MemberSyncPanel from './MemberSyncPanel';
+import MemberSyncPanel, { CopyChoices } from './MemberSyncPanel';
 import SolvedAcLogin from './SolvedAcLogin';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
@@ -31,8 +31,7 @@ function Preview({ label, snapshot, file }) {
 
 const displayName = name => name === 'input.txt' ? '입력' : name;
 
-function SolutionComparison({ current, other, label }) {
-  const changes = solutionChanges(other, current);
+function SolutionComparison({ changes, label }) {
   if (!changes.length) return null;
   return <section>
     <h3>문제별 차이 · {label} → 현재 작업</h3>
@@ -50,8 +49,9 @@ function SolutionComparison({ current, other, label }) {
   </section>;
 }
 
-function Comparison({ current, other, label, showOriginals = false }) {
+function Comparison({ current, other, label, conflict = false }) {
   const [chosen, setChosen] = useState('');
+  const changes = solutionChanges(other, current);
   const files = [...new Set([...Object.keys(current.files), ...Object.keys(other.files)])];
   if (current.problem || other.problem) files.push('problem');
   const changed = name => content(other, name) !== content(current, name);
@@ -60,20 +60,73 @@ function Comparison({ current, other, label, showOriginals = false }) {
     ? current.currentFile : files.find(changedCode);
   const file = files.includes(chosen) ? chosen : code ?? files.find(changed) ?? files[0];
   return <>
-    <SolutionComparison current={current} other={other} label={label} />
-    <label>비교 파일 <select value={file} onChange={event => setChosen(event.target.value)}>
+    {!conflict && <SolutionComparison changes={changes} label={label} />}
+    {conflict && <h3 className={styles.changes}>변경 사항
+      <span>파일 {files.filter(changedCode).length}개 · 입력 {changes.filter(c => c.files.some(f => ['input.txt', '선택 예제', '직접 입력'].includes(f.name))).length}건 · 풀이 {changes.filter(c => c.files.length).length}건 · 테스트 {changes.reduce((n, c) => n + c.cases.length, 0)}건</span>
+    </h3>}
+    <label className={conflict ? styles.file : undefined}>비교 파일 <select value={file} onChange={event => setChosen(event.target.value)}>
       {files.map(name => <option key={name} value={name}>
         {name === 'problem' ? '문제 HTML' : displayName(name)} · {fileChange(content(other, name), content(current, name))}
       </option>)}
     </select></label>
     <WorkspaceDiff key={file} label={label} before={content(other, file)} after={content(current, file)} />
-    <details open={showOriginals}>
+    <details>
       <summary>양쪽 원본과 작업공간 정보</summary>
       <div className={styles.compare}>
         <Preview label={label} snapshot={other} file={file} />
         <Preview label="이 탭의 초안" snapshot={current} file={file} />
       </div>
     </details>
+    {conflict && changes.length > 0 && <details>
+      <summary>문제별 풀이·입력과 테스트 상세</summary>
+      <SolutionComparison changes={changes} label={label} />
+    </details>}
+  </>;
+}
+
+function copySummary(snapshot, time) {
+  const date = time && new Date(time);
+  const files = Object.keys(snapshot.files).filter(name => !['input.txt', 'style.css'].includes(name));
+  const count = Object.values(snapshot.testCases ?? {}).reduce((n, tests) => n + tests.length, 0);
+  return <>
+    {date && Number.isFinite(date.getTime()) && <time dateTime={date.toISOString()}>
+      {date.toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'medium' })}
+    </time>}
+    <span>{snapshot.problem ? snapshot.problem.problemId + '번 · ' : ''}{displayName(snapshot.currentFile)}</span>
+    <span>파일 {files.length}개 · 보관함 {Object.keys(snapshot.solutions ?? {}).length}개 · 추가 테스트 {count}개</span>
+  </>;
+}
+
+function ConflictPanel({ snapshot, storage, remote, onDownload, close, restoring, apply, error }) {
+  const { conflict, resolve, draftTime } = storage;
+  const [source, setSource] = useState(null);
+  const [downloads, setDownloads] = useState({});
+  const [exported, setExported] = useState(false);
+  const historyFailed = error?.code === 'CONFLICT_HISTORY';
+  const peer = source === 'remote';
+  const destination = storage.scope === 'cloud' ? '클라우드' : '이 브라우저';
+  function backup(side) {
+    onDownload(side === 'local' ? snapshot : conflict.snapshot, side === 'local' ? '이-탭의-초안' : '충돌-상대본');
+    setDownloads(previous => ({ ...previous, [side]: true }));
+  }
+  return <>
+    <p className={styles.pause}>자동 저장이 멈췄어요. 계속 사용할 작업공간을 선택해 주세요.</p>
+    <CopyChoices label="작업공간 선택" selected={source} onSelect={setSource} disabled={restoring} copies={[
+      { source: 'local', title: '이 탭의 초안', summary: copySummary(snapshot, draftTime?.()), download: () => backup('local') },
+      { source: 'remote', title: remote, summary: copySummary(conflict.snapshot, conflict.time), download: () => backup('remote') },
+    ]} />
+    <Comparison current={snapshot} other={conflict.snapshot} label={remote} conflict />
+    <footer className={styles.decision}>
+      {error && <p role="alert">{error.message}</p>}
+      {historyFailed && <label><input type="checkbox" disabled={!downloads.local || !downloads.remote}
+        checked={exported} onChange={event => setExported(event.target.checked)} />
+        두 JSON 백업을 확인했어요. 이력 보관을 건너뜁니다.</label>}
+      <p>{historyFailed && exported ? '이력 보관 없이' : '이 브라우저 이력에 양쪽을 보관한 뒤'} 문제 보관함을 포함한 작업공간 전체에 적용해요.</p>
+      <button type="button" disabled={restoring} onClick={close}>나중에 결정</button>
+      <button type="button" disabled={!source || restoring} onClick={() => apply(() => resolve(peer, historyFailed && exported))}>
+        {!source ? '선택한 작업 적용' : peer ? remote + '으로 이 탭 교체' : '이 탭의 초안을 ' + destination + '에 저장'}
+      </button>
+    </footer>
   </>;
 }
 
@@ -87,9 +140,8 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
   const [cloud, setCloud] = useState(false);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
-  const [exported, setExported] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const { state, scope, retry, conflict, warning, message, restore, resolve } = storage;
+  const { state, scope, retry, conflict, warning, message, restore } = storage;
   const selected = versions[index];
   const solutions = Object.entries(snapshot?.solutions ?? {});
   const remote = memberId ? '클라우드 작업' : '다른 탭의 작업';
@@ -105,8 +157,8 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
   useEffect(() => {
     if (panel && !dialog.current.open) {
       const active = document.activeElement;
-      opener.current = tools?.contains(active) ? document.querySelector('[popovertarget="workspace-more"]') : active;
-      if (tools?.matches(':popover-open')) tools.hidePopover();
+      opener.current = tools?.menu.contains(active) ? document.querySelector('[popovertarget="workspace-more"]') : active;
+      if (tools?.menu.matches(':popover-open')) tools.menu.hidePopover();
       dialog.current.showModal();
     }
     if (panel) dialog.current.scrollTop = 0;
@@ -115,7 +167,6 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
   function open(name) {
     setCloud(false);
     setError('');
-    setExported(false);
     setIndex(0);
     setVersions(name === '작업공간 이력' ? listVersions(memberId) : []);
     setPanel(name);
@@ -147,7 +198,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
       await action();
       dialog.current?.close();
     } catch (failure) {
-      setError(failure.message);
+      setError(comparing ? failure : failure.message);
     } finally {
       setRestoring(false);
     }
@@ -175,12 +226,12 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
       <button type="button" aria-label="문제 보관함" aria-haspopup="dialog" onClick={() => open('문제 보관함')}>
         <span className="workspace-problem-prefix">문제 </span>보관함
       </button>, archiveSlot)}
-    {tools ? createPortal(manageButton, tools) : manageButton}
+    {tools ? createPortal(manageButton, tools.data) : manageButton}
     {!!issues?.length && !panel && <div className={styles.notice} role="alert">
       {syncConflict ? '동기화할 사본을 선택해 주세요.' : '기기 동기화에 실패했어요.'}
       <button type="button" aria-haspopup="dialog" onClick={() => open('동기화')}>동기화 열기</button>
     </div>}
-    <CompletionDialog tools={tools} scope={String(memberId ?? 'guest')} memberId={memberId} />
+    <CompletionDialog tools={tools?.settings} scope={String(memberId ?? 'guest')} memberId={memberId} />
     {(!snapshot || state === 'failed' || conflict || warning) &&
       <button type="button" onClick={() => onDownload()}>현재 작업 JSON 내려받기</button>}
     {conflict?.snapshot && <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>}
@@ -197,7 +248,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
         opener.current?.focus();
       }}>
       <header>
-        <h2 id="recovery-heading">{management ? '데이터 관리' : panel}</h2>
+        <h2 id="recovery-heading">{management ? '데이터 관리' : comparing ? '작업공간 저장 충돌' : panel}</h2>
         <button type="button" disabled={restoring} onClick={() => dialog.current.close()}>닫기</button>
       </header>
       {management && <div role="tablist" aria-label="데이터 관리" className={styles.tabs} onKeyDown={navigate}>
@@ -258,22 +309,8 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
           </>}
         </>}
       </section>}
-      {comparing && conflict && snapshot && <>
-        <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 작업공간 이력에 보관합니다.</p>
-        {JSON.stringify(snapshot.solutions) !== JSON.stringify(conflict.snapshot.solutions) &&
-          <p>문제 보관함이 달라요. 선택한 작업의 보관함만 남으니 덮어쓰기 전에 양쪽을 확인해 주세요.</p>}
-        <Comparison current={snapshot} other={conflict.snapshot} label={remote} showOriginals />
-        <footer>
-          <button type="button" onClick={() => apply(() => resolve(false, exported))}>현재 작업으로 덮어쓰기</button>
-          <button type="button" onClick={() => apply(() => resolve(true, exported))}>{remote} 열기</button>
-          <button type="button" onClick={() => onDownload()}>현재 작업 내려받기</button>
-          <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>
-        </footer>
-        {error && <label>
-          <input type="checkbox" checked={exported} onChange={event => setExported(event.target.checked)} />
-          두 JSON 파일을 모두 내려받아 확인했어요. 브라우저 이력 보관을 건너뛰고 선택할게요.
-        </label>}
-      </>}
+      {comparing && conflict && snapshot && <ConflictPanel key={conflict.revision} snapshot={snapshot} storage={storage}
+        remote={remote} onDownload={onDownload} close={() => dialog.current.close()} restoring={restoring} apply={apply} error={error} />}
       {archive && <>
         <p>문제를 다시 열면 보관한 코드와 입력을 가져옵니다.</p>
         {snapshot.problem && <p>현재 작업 · {snapshot.problem.problemId}번 {snapshot.problem.title}</p>}
@@ -284,7 +321,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
           {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{displayName(name)}</strong><pre>{text}</pre></div>)}
         </details>)}
       </>}
-      {error && <p role="alert">{error}</p>}
+      {!comparing && error && <p role="alert">{error}</p>}
     </dialog>}
   </div>;
 }

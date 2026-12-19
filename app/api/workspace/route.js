@@ -10,12 +10,12 @@ function reply(payload, status = 200) {
 
 async function loadWorkspace(id) {
   const { rows: [workspace] } = await getDb().query(
-    'SELECT snapshot, revision FROM member_workspaces WHERE solved_ac_id = $1', [id],
+    'SELECT snapshot, revision, updated_at FROM member_workspaces WHERE solved_ac_id = $1', [id],
   );
   if (!workspace) return { snapshot: null, revision: 0 };
   const snapshot = normalizeWorkspace(workspace.snapshot);
   if (!snapshot) throw new Error('Invalid saved workspace');
-  return { revision: workspace.revision, snapshot, restoreProof: restoreProof(id, snapshot) };
+  return { revision: workspace.revision, snapshot, time: workspace.updated_at, restoreProof: restoreProof(id, snapshot) };
 }
 
 export async function GET(request) {

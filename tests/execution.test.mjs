@@ -109,6 +109,12 @@ test('execution separates stage failures, warnings, timeouts, and provider avail
     const failure = await (await execute()).json();
     assert.equal(failure.status, 'runtime_error');
     assert.equal(failure.stderr, 'compiler diagnostic');
+    globalThis.fetch = async () => Response.json({ message: 'Invalid or inactive API key' }, { status: 404 });
+    const rejected = await execute();
+    assert.equal(rejected.status, 502);
+    assert.deepEqual(pickError(await rejected.json()), ['service_error', 'provider_auth']);
+    globalThis.fetch = async () => new Response('Not found', { status: 404 });
+    assert.match((await (await execute()).json()).message, /HTTP 404/);
   });
 
   await t.test('remote diagnostics, resource limits and outages stay distinct across languages', async () => {

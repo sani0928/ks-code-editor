@@ -177,7 +177,14 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
 
   function resolve(useSaved, exported = false) {
     if (useSaved) prepareRestore(conflict.snapshot, id, conflict.snapshot);
-    if (!exported) preserveConflict(id, draft, revision, snapshot, conflict, missingSolutions);
+    if (!exported) {
+      try { preserveConflict(id, draft, revision, snapshot, conflict, missingSolutions); }
+      catch (cause) {
+        if (cause.code !== 'HISTORY_WRITE') throw cause;
+        throw Object.assign(new Error('양쪽 작업을 이력에 보관하지 못했어요. 저장 공간을 확보하거나 두 사본을 백업해 주세요.', { cause }),
+          { code: 'CONFLICT_HISTORY' });
+      }
+    }
     else if (!useSaved && id && !fitsWorkspaceFiles(conflict.snapshot)) rememberConfirmed(id, conflict, '충돌 상대본');
     if (useSaved) {
       draft.clear();
@@ -196,5 +203,5 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
 
   const state = conflict ? 'conflict' : failure || (ready && !snapshot) ? 'failed'
     : pending || saving ? 'saving' : revision ? 'saved' : 'idle';
-  return { state, scope, retry, resolve, conflict, restore, warning, emergency, message: failure?.message };
+  return { state, scope, retry, resolve, conflict, draftTime: draft.time, restore, warning, emergency, message: failure?.message };
 }

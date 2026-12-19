@@ -13,6 +13,25 @@ const statusLabels = {
   empty: '저장된 기록 없음',
 };
 
+export function CopyChoices({ label, copies, selected, onSelect, disabled }) {
+  const name = useId();
+  return <div className={styles.copies} role="radiogroup" aria-label={label}>
+    {copies.map(({ source, title, summary, download }) => <div key={source}>
+      <label>
+        <input type="radio" name={name} aria-label={title} disabled={disabled} checked={selected === source}
+          onChange={() => onSelect(source)} />
+        <strong>{title}</strong>
+        <span>{summary}</span>
+      </label>
+      {download && <button type="button" aria-label={title + ' JSON 백업'} onClick={download}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4" />
+        </svg>백업
+      </button>}
+    </div>)}
+  </div>;
+}
+
 export default function MemberSyncPanel({
   rows = [], onRefresh, onChoose, onToggleChat, chatEnabled, onDeleteChat, message,
 }) {
@@ -30,8 +49,8 @@ export default function MemberSyncPanel({
     <div className={styles.panel}>
       <div className={styles.body}>
         <ul className={styles.rows}>
-          {rows.map(({ kind, label, status, detail, localSummary, remoteSummary }) => {
-            const selectedSource = choice?.kind === kind ? choice.source : null;
+          {rows.map(({ kind, label, status, detail, localSummary, remoteSummary, conflictToken }) => {
+            const selectedSource = choice?.kind === kind && choice.token === conflictToken ? choice.source : null;
 
             return (
               <li key={kind} className={styles.row}>
@@ -42,30 +61,25 @@ export default function MemberSyncPanel({
                 {detail && <p>{detail}</p>}
                 {status === 'conflict' && (
                   <>
-                    <div className={styles.copies}>
-                      <div><strong>이 기기의 사본</strong><p>{localSummary ?? '요약 없음'}</p></div>
-                      <div><strong>클라우드 사본</strong><p>{remoteSummary ?? '요약 없음'}</p></div>
-                    </div>
-                    {selectedSource ? (
+                    <CopyChoices label={label + ' 사본 선택'} selected={selectedSource}
+                      onSelect={source => { setDeleteChat(false); setChoice({ kind, source, token: conflictToken }); }}
+                      copies={[
+                        { source: 'local', title: '이 기기의 사본', summary: localSummary ?? '요약 없음' },
+                        { source: 'remote', title: '클라우드 사본', summary: remoteSummary ?? '요약 없음' },
+                      ]} />
                       <div className={styles.confirmation}>
-                        <p ref={focusConfirmation} tabIndex={-1}>
-                          {selectedSource === 'local' ? '이 기기의 사본' : '클라우드 사본'}으로 동기화할까요? 반대쪽 사본을 덮어씁니다.
+                        <p aria-live="polite">
+                          {label} 항목만 적용해요. {selectedSource ? '선택한 사본으로 반대쪽을 덮어씁니다.' : '사용할 사본을 선택해 주세요.'}
                         </p>
                         <div className={styles.actions}>
-                          <button type="button" onClick={() => { setChoice(null); confirmRef.current?.focus(); }}>취소</button>
-                          <button type="button" onClick={() => {
+                          {selectedSource && <button type="button" onClick={() => setChoice(null)}>선택 취소</button>}
+                          <button type="button" className={styles.primary} disabled={!selectedSource} onClick={() => {
                             setChoice(null);
                             onChoose(kind, selectedSource);
                             confirmRef.current?.focus();
-                          }}>선택 확인</button>
+                          }}>{!selectedSource ? '선택한 사본 적용' : selectedSource === 'local' ? '클라우드에 저장' : '이 기기의 사본 교체'}</button>
                         </div>
                       </div>
-                    ) : (
-                      <div className={styles.actions}>
-                        <button type="button" onClick={() => { setDeleteChat(false); setChoice({ kind, source: 'local' }); }}>이 기기의 사본 사용</button>
-                        <button type="button" onClick={() => { setDeleteChat(false); setChoice({ kind, source: 'remote' }); }}>클라우드 사본 사용</button>
-                      </div>
-                    )}
                   </>
                 )}
               </li>

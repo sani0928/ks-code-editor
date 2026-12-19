@@ -46,6 +46,35 @@
   border-radius: .25rem;
 }
 .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.dialog:has(.decision) { border-radius: .9rem; width: min(780px, 94vw); padding-bottom: 0; }
+.dialog .pause { margin: .5rem 0 1rem; }
+.dialog .changes, .file { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.dialog .changes { margin: 1.15rem 0 .25rem; justify-content: space-between; }
+.changes span, .decision p, .decision label { font-size: .8125rem; font-weight: 400; }
+.file { font-size: .82rem; }
+.file select { flex: 1; min-width: 0; }
+.dialog footer.decision {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: .8rem 0;
+  background: var(--color-bg-main);
+  border-top: 1px solid var(--color-border-default);
+}
+.dialog .decision p, .dialog .decision label { margin: 0; width: 100%; word-break: keep-all; }
+.dialog .decision [role=alert] { color: var(--color-output-error); }
+.decision button:last-child { background: #0969b5; color: white; border-color: transparent; }
+.decision button:disabled { opacity: .55; cursor: default; }
+.dialog:has(.decision) { scroll-padding-bottom: 8rem; }
+@media (max-width: 480px) {
+  .decision button { flex: 1 1 0; white-space: normal; word-break: keep-all; }
+  .decision button:last-child { flex-grow: 1.6; }
+  .changes span { text-wrap: balance; word-break: keep-all; }
+  .dialog:has(.decision) { scroll-padding-bottom: 12rem; }
+}
+@media (max-height: 540px) {
+  .dialog footer.decision { position: static; }
+}
 @media (max-width: 650px) {
   .dialog { padding: .75rem; }
   .dialog :is(button, select, summary) { min-height: 2.5rem; }

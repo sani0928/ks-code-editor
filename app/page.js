@@ -111,7 +111,7 @@ export default function Home() {
             }
             const snapshot = normalizeWorkspace(data.snapshot);
             if (data.snapshot != null && !snapshot) return setLoadError("저장된 작업의 형식을 확인해 주세요.");
-            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, restoreProof: data.restoreProof });
+            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, time: data.time, restoreProof: data.restoreProof });
           } catch (error) {
             if (controller.signal.aborted) return;
             workspace = resumeWorkspace(user.id);
@@ -234,6 +234,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const canAdmin = account?.isAdmin === true;
   const [exampleHint, setExampleHint] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutMessage, setLogoutMessage] = useState("");
   const dailyUsage = useDailyUsage(account?.id);
   const styleCss = files['style.css'];
   const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
@@ -297,7 +298,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const runner = useCodeExecution(target, problemInfo, batchUnavailable, learning.record);
   const { activeRun } = runner;
   const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable, learning.record);
-  const { testCases, cases, batchResults, addCase, removeCase, batchExecution: evaluationExecution } = tests;
+  const { testCases, cases, batchResults, addCase, removeCase, evaluationExecution } = tests;
   const runUnavailableReason = cases.length ? batchUnavailable : "";
   // Keep old backups accessible without turning defaults or selected samples into extra cases.
   const legacyInput = inputState?.direct ?? files["input.txt"];
@@ -589,6 +590,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         profileTier={profile.info?.tier}
         loginAvailable={loginAvailable}
         onLogout={handleLogout}
+        logoutMessage={logoutMessage} setLogoutMessage={setLogoutMessage}
         isLoggingOut={isLoggingOut}
         onOpenProfile={() => learning.open("profile")}
       />
@@ -750,7 +752,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
                   currentCode={target}
-                  lastExecution={selectChatExecution(target, null, evaluationExecution, batchResults)}
+                  lastExecution={selectChatExecution(target, null, tests.batchExecution, batchResults)}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
@@ -798,7 +800,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             onMouseDown={handleResizeStart}
           />
 
-          <EditorPet key={account?.id ?? "guest"} memberId={account?.id} tools={tools} profile={profile}
+          <EditorPet key={account?.id ?? "guest"} memberId={account?.id} tools={tools?.pet} profile={profile} logoutMessage={logoutMessage}
             studyDay={learning.studyDay} external={learning.external}
             mobile={isMobile} visible={!adminVisible && !isTerminalCollapsed && (!isMobile || mobileView === "output")}
             running={activeRun?.kind === "batch"} results={tests.panel.results} target={target} />
@@ -821,6 +823,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               runUnavailableReason={runUnavailableReason}
               onRunCode={runOrStop}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
+                recheckTarget: !canEvaluate && !batchUnavailable ? target : null, running: Boolean(runPhase),
                 batchResults, cases, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
                 onStopCounterexample: activeRun?.kind === "counterexample" ? runner.stop : undefined,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}

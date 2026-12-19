@@ -14,6 +14,7 @@ efficiency: 입력 상한에 대한 시간·공간 복잡도를 판단해 0(유�
 clarity: 0(의도를 파악하기 어려움), 5(읽을 수 있으나 구조나 이름을 개선할 수 있음), 10(풀이 규모에 맞게 명확함) 중 하나.
 서버가 실행 점수를 따로 합산한다. 직접 입력이 실행됐더라도 기대 출력 없이는 정답으로 확인하지 않는다. 분석으로 확인한 반례와 실제 실행 근거를 구분하고, 보이지 않는 테스트나 백준 채점 결과를 단정하지 않는다. 읽을 수 없는 이미지와 생략된 조건은 추측하지 않는다.
 execution.status가 batch이면 batch만 실제 실행 근거다. unverified는 정오 판단에서 제외한다. 서비스 장애는 풀이 오류로 간주하지 않는다.
+execution.status가 unavailable이면 실행 결과가 없다. 문제와 코드만 분석하고 실행 여부, 출력, 통과, 실패를 단정하거나 서비스 장애로 감점하지 않는다.
 logicEvidence, efficiencyEvidence, clarityEvidence마다 코드에서 근거가 되는 줄 번호(1부터)와 구체적인 이유를 적는다. 감점 시 무엇이 잘못됐는지 반드시 설명한다. logicEvidence에는 핵심 알고리즘과 조건 충족 여부를 포함한다.
 time과 space에는 각각 시간·공간 복잡도와 변수의 의미를, limits에는 최대 입력과 시간·메모리 제한을 고려한 위험을 적는다. 제한이나 제약이 없으면 판단을 보류한다. 추정한 위험을 실제 시간 초과로 표현하지 않는다.
 입력 범위의 최솟값과 최댓값, 원소 하나, 동점과 중복, 부호와 자료형 한계 등 해당 문제에서 허용하는 경계값과 예외를 검토한다. 기존 예제·실행 입력·excludeInputs와 다른 작은 입력을 우선한다.
@@ -109,12 +110,13 @@ export async function POST(request) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(45000)]);
   const usage = { input_tokens: 0, output_tokens: 0, input_token_details: { cache_read: 0 } };
   let quota;
-  const metric = aiMeasurement('evaluation', codeEvaluationModel);
+  const feature = search ? 'counterexample' : 'evaluation';
+  const metric = aiMeasurement(feature, codeEvaluationModel);
   let success = false;
   inFlight++;
   try {
     try {
-      quota = await reserveAiUsage(member.solved_ac_id, 'evaluation');
+      quota = await reserveAiUsage(member.solved_ac_id, feature);
     } catch {
       return json({ error: '사용량을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 503);
     }
@@ -198,7 +200,7 @@ export async function POST(request) {
   } finally {
     if (quota?.allowed) await metric.finish(success, request.signal.aborted);
     try {
-      if (quota?.allowed) await recordAiTokens(member.solved_ac_id, 'evaluation', quota.usageDate, codeEvaluationModel, usage);
+      if (quota?.allowed) await recordAiTokens(member.solved_ac_id, feature, quota.usageDate, codeEvaluationModel, usage);
     } catch (error) {
       console.error('Code evaluation token usage could not be recorded', error.code ?? error.name);
     } finally {

@@ -1,20 +1,81 @@
 'use client';
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { defaults, petRank, petStars, ranks, skins } from '../../lib/editorPet';
 import { kstDate } from '../../lib/curriculum';
+import { usePetAutosave } from './usePetAutosave';
 import Growth, { Ornament } from './Growth';
 import { actions } from '../../lib/petAnimation';
 import { Preview, WalkerSprite } from './Motion';
 import Sprite from './Sprite';
 import styles from './Pet.module.css';
 
-function Walker({ settings, rank, running, results, target, level, promotion, promotionRef, mobile, paused, onOpen }) {
+function congratulate({ mood, value }) {
+  const tier = ranks[value];
+  const messages = mood === 'level' ? [
+    `나 벌써 Lv. ${value}야! 고마워 ♥`,
+    `짜잔! 나 Lv. ${value} 됐어!`,
+    `Lv. ${value} 달성! 우리 제법인데?`,
+    `야호! 같이 공부하니 Lv. ${value}!`,
+    `Lv. ${value}! 나 좀 더 컸지?`,
+  ] : [
+    `와, ${tier} 승급 축하해!`,
+    `${tier} 달성! 진짜 축하해 ♥`,
+    `해냈다! ${tier} 축하해!`,
+    `짝짝짝! ${tier} 승급 축하해!`,
+    `야호! ${tier} 축하해, 내 친구!`,
+  ];
+  return messages[Math.floor(Math.random() * messages.length)];
+}
+
+function Walker({ settings, rank, running, results, target, level, promotion, promotionRef, mobile, paused, onOpen, logoutMessage }) {
   const button = useRef(null);
   const position = useRef(null);
   const drag = useRef(null);
-  return <div className={styles.rail} data-mobile={mobile} data-motion={settings.motion}>
+  const [bubble, setBubble] = useState(null);
+  const speech = useRef(null);
+  const message = logoutMessage || bubble;
+  useLayoutEffect(() => {
+    const el = speech.current;
+    if (!el) return;
+    const measure = () => el.style.setProperty('--bubble-width', el.offsetWidth + 'px');
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [message]);
+  useLayoutEffect(() => {
+    if (!logoutMessage) return;
+    const menu = document.getElementById('workspace-more');
+    const rail = button.current.parentElement;
+    if (!menu) return;
+    function fitBesideMenu() {
+      const bounds = rail.getBoundingClientRect();
+      const panel = menu.getBoundingClientRect();
+      if (bounds.bottom - 96 < panel.bottom && bounds.bottom > panel.top) {
+        rail.style.setProperty('--pet-room', Math.max(40, panel.left - bounds.left - 8) + 'px');
+      } else {
+        rail.style.removeProperty('--pet-room');
+      }
+    }
+    fitBesideMenu();
+    const observer = new ResizeObserver(fitBesideMenu);
+    observer.observe(menu);
+    observer.observe(rail);
+    window.addEventListener('resize', fitBesideMenu);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fitBesideMenu);
+      rail.style.removeProperty('--pet-room');
+    };
+  }, [logoutMessage]);
+  useEffect(() => {
+    if (!bubble) return;
+    const timer = setTimeout(() => setBubble(null), 5000);
+    return () => clearTimeout(timer);
+  }, [bubble]);
+  return <div className={styles.rail} data-skin={settings.skin} data-mobile={mobile} data-motion={settings.motion}>
     <button ref={button} type="button" aria-label={(settings.name || skins[settings.skin]) + ' 정보 열기'} aria-haspopup="dialog"
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) return;
@@ -29,7 +90,7 @@ function Walker({ settings, rank, running, results, target, level, promotion, pr
         d.moved = true;
         const el = e.currentTarget;
         position.current = Math.max(0, Math.min(el.parentElement.clientWidth - el.offsetWidth, d.start + delta));
-        el.style.translate = position.current + 'px';
+        el.parentElement.style.setProperty('--pet-x', position.current + 'px');
       }}
       onPointerCancel={() => { drag.current = null; }}
       onPointerUp={e => {
@@ -39,20 +100,23 @@ function Walker({ settings, rank, running, results, target, level, promotion, pr
       }}
       onClick={e => { if (!e.detail) onOpen(); }}>
       <Ornament id={settings.accessory}/>
-      <WalkerSprite buttonRef={button} positionRef={position} {...{ drag, settings, rank, running, results, target, paused, level, promotion, promotionRef }}/>
+      <WalkerSprite buttonRef={button} positionRef={position} onCelebrate={event => setBubble(congratulate(event))}
+        {...{ drag, settings, rank, running, results, target, paused, level, promotion, promotionRef }}/>
     </button>
+    {message && <div ref={speech} role="status" className={styles.bubble}>{message}</div>}
   </div>;
 }
 
-function PetDialog({ updateGrowth, growthError, profileUnavailable, state, memberId, mobile, error, reload, onSaved, onClose }) {
+function PetDialog({ updateGrowth, growthError, profileUnavailable, state, memberId, mobile, error, reload, autosave, onClose }) {
   const dialog = useRef(null);
   const [growthView, setGrowthView] = useState(false);
-  const [draft, setDraft] = useState(state?.settings ?? defaults);
+  const [sample, setSample] = useState(defaults);
   const current = petRank(state?.tier);
   const enabled = Boolean(current);
+  const draft = enabled ? autosave.settings : sample;
+  const setDraft = enabled ? autosave.change : setSample;
   const [preview, setPreview] = useState(draft.fixed || current || 1);
-  const [busy, setBusy] = useState(false);
-  const [issue, setIssue] = useState('');
+  const issue = autosave.issue;
   const [action, setAction] = useState('idle');
   const [heart, setHeart] = useState(false);
   const patted = state?.growth?.recent.some(item => item.kind === 'pat' && item.period === kstDate());
@@ -73,52 +137,34 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
     return () => clearTimeout(timer);
   }, [heart]);
 
-  async function save() {
-    if (/[\p{Cc}\p{Cf}]/u.test(draft.name ?? '')) {
-      setIssue('펫 이름에 보이지 않는 제어 문자를 사용할 수 없어요.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await fetch('/api/editor-pet', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ memberId, settings: draft, revision: state.revision }),
-        signal: AbortSignal.timeout(8000),
-      });
-      const data = await res.json();
-      if (!res.ok || data.memberId !== memberId) {
-        setIssue(res.status === 409 ? '다른 기기에서 설정이 바뀌었어요.' : '저장할 수 없어요. 로그인 상태를 확인해 주세요.');
-        return;
-      }
-      onSaved(data);
-      onClose();
-    } catch { setIssue('연결을 확인하고 다시 저장해 주세요.'); }
-    finally { setBusy(false); }
-  }
-
   return <dialog ref={dialog} className={styles.dialog} aria-label="에디터 펫" onCancel={e => {
     e.preventDefault();
-    if (!busy) onClose();
+    onClose();
   }}>
-    <header><strong>에디터 펫</strong><button type="button" disabled={busy} onClick={onClose}>닫기</button></header>
-    <fieldset disabled={busy}>
+    <header><strong>에디터 펫</strong><button type="button" onClick={onClose}>닫기</button></header>
+    <fieldset>
+      {(issue || error) && <div role="alert">{issue}
+        {issue && !autosave.conflict && <button type="button" onClick={autosave.flush}>다시 시도</button>}
+        <button type="button" onClick={reload}>{issue ? '변경 취소 후 다시 불러오기' : '다시 불러오기'}</button>
+      </div>}
       <div className={styles.skins}>
         {Object.entries(skins).map(([key, label]) => <button key={key} type="button" aria-pressed={draft.skin === key}
           onClick={() => setDraft({ ...draft, skin: key })}>{label}</button>)}
       </div>
       <div className={styles.scene}>
-        <button type="button" disabled={!enabled} aria-label="쓰다듬기" title={enabled ? '쓰다듬기' : undefined}
+        <button type="button" disabled={!enabled} aria-label="쓰다듬기"
           onClick={() => { setHeart(true); if (!heart && !patted) void updateGrowth('pat'); }}>
           <Ornament id={draft.accessory}/>
           <Preview key={heart ? 'stroke' : action} skin={draft.skin} rank={preview}
             action={heart ? 'pat' : action} motion={draft.motion}/>
         </button>
-        <div><strong>{draft.name?.trim() || skins[draft.skin]}</strong>
+        <div>
+          <strong>{draft.name?.trim() || skins[draft.skin]}{enabled && state.growth && <> <small>Lv. {state.growth.level}</small></>}</strong>
           <p>{ranks[preview]} {enabled && wearing === preview ? '외형' : '미리보기'}</p>
-          {enabled && <p>현재 {ranks[current]} <b>{petStars(state.tier)}</b> · 최고 {ranks[state.peak]}</p>}
-          {enabled && state.growth && <p aria-live="polite">Lv. {state.growth.level} · ♥ {state.growth.bond} · {patted ? '오늘 쓰다듬기 완료' : '쓰다듬기 +1'}</p>}
+          {enabled && <p>현재 {ranks[current]} <b>{petStars(state.tier)}</b></p>}
+          {enabled && state.growth && <p aria-live="polite">♥ {state.growth.bond} · {patted ? '오늘 쓰다듬기 완료' : '쓰다듬기 +1'}</p>}
           <select aria-label="행동 미리보기" value={action} onChange={e => setAction(e.target.value)}>
-            {Object.entries(actions).map(([id, label]) => <option key={id} value={id}>미리보기 · {label}</option>)}
+            {Object.entries(actions).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </div>
       </div>
@@ -135,30 +181,34 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
         {ranks.slice(1).map((name, i) => <button key={name} type="button" aria-pressed={preview === i + 1}
           onClick={() => setPreview(i + 1)}>
           <Sprite skin={draft.skin} rank={i + 1}/>{name}
-          <small>{i >= (state?.peak ?? 0) ? '잠김' : wearing === i + 1 && enabled ? '착용' : '해금'}</small>
+          {i >= (state?.peak ?? 0) ? (
+            <svg role="img" aria-label="잠김" width="14" height="14" viewBox="0 0 16 16"
+              fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <rect x="3" y="7" width="10" height="8" rx="2"/>
+              <path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v2"/>
+            </svg>
+          ) : wearing === i + 1 && enabled && <small>착용</small>}
         </button>)}
       </div>
       {enabled && <>
         <div className={styles.skins}>
           <button type="button" aria-pressed={!draft.fixed} onClick={() => {
             setDraft({ ...draft, fixed: 0 }); setPreview(current);
-          }}>티어 자동 적용</button>
+          }}>내 티어 자동 착용</button>
           <button type="button" disabled={locked} aria-pressed={draft.fixed === preview}
-            onClick={() => setDraft({ ...draft, fixed: preview })}>{locked ? ranks[preview] + ' 달성 필요' : ranks[preview] + ' 고정'}</button>
+            onClick={() => setDraft({ ...draft, fixed: preview })}>{locked ? ranks[preview] + ' 달성 필요' : ranks[preview] + ' 착용'}</button>
         </div>
-        <p>착용 외형 · {ranks[wearing]} {draft.fixed ? '고정' : '자동'} · 해금한 외형은 계속 보유해요.</p>
         {[[mobile ? 'mobile' : 'desktop', mobile ? '모바일 실행 결과에 표시' : 'OUTPUT 위에 표시'], ['motion', '자유롭게 움직이기']].map(([key, label]) =>
           <label key={key}>{label}<input type="checkbox" checked={draft[key]}
+            disabled={key === 'motion' && !draft[mobile ? 'mobile' : 'desktop']}
             onChange={e => setDraft({ ...draft, [key]: e.target.checked })}/></label>)}
       </>}
       </>}
-      {(issue || error) && <div role="alert">{issue} <button type="button" onClick={reload}>다시 불러오기</button></div>}
-      {enabled && <button type="button" className={styles.save} onClick={save}>{busy ? '저장 중…' : '설정 저장'}</button>}
     </fieldset>
   </dialog>;
 }
 
-export default function EditorPet({ studyDay, external, tools, memberId, profile, mobile, visible, target, running, results }) {
+export default function EditorPet({ studyDay, external, tools, memberId, profile, mobile, visible, target, running, results, logoutMessage }) {
   const [state, setState] = useState(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
@@ -218,15 +268,14 @@ export default function EditorPet({ studyDay, external, tools, memberId, profile
     const timer = setTimeout(() => setPromotion(null), 5000);
     return () => clearTimeout(timer);
   }, [promotion]);
-  const settings = state?.settings;
+  const autosave = usePetAutosave(memberId, state, setState);
+  const settings = autosave.settings;
   return <>
-    {promotion && rank > 0 && <div role="status" className={styles.promotion}>
-      ✦ {ranks[promotion]} 달성! 새 펫 외형을 해금했어요.
-    </div>}
+    {!open && autosave.issue && <div role="alert" className={styles.saveError}>펫 설정을 저장하지 못했어요. 더보기에서 에디터 펫을 열어 주세요.</div>}
     {tools && createPortal(<button type="button" aria-haspopup="dialog" onClick={openPet}>에디터 펫</button>, tools)}
     {visible && rank > 0 && settings[mobile ? 'mobile' : 'desktop'] &&
-      <Walker {...{ mobile, target, running, results, settings, promotion, promotionRef }} level={state.growth?.level} paused={open} rank={settings.fixed || rank} onOpen={openPet}/>}
-    {open && <PetDialog updateGrowth={updateGrowth} growthError={growthError} profileUnavailable={Boolean(profile.error)} key={state ? state.revision + '-' + state.tier : 'preview'} {...{ state, memberId, mobile, error }}
-      reload={() => { setState(null); setError(''); retry(n => n + 1); }} onSaved={setState} onClose={() => setOpen(false)}/>}
+      <Walker {...{ mobile, target, running, results, settings, promotion, promotionRef, logoutMessage }} level={state.growth?.level} paused={open} rank={settings.fixed || rank} onOpen={openPet}/>}
+    {open && <PetDialog updateGrowth={updateGrowth} growthError={growthError} profileUnavailable={Boolean(profile.error)} autosave={autosave} key={state ? 'member' : 'preview'} {...{ state, memberId, mobile, error }}
+      reload={() => { autosave.discard(); setState(null); setError(''); retry(n => n + 1); }} onClose={() => { autosave.flush(); setOpen(false); }}/>}
   </>;
 }

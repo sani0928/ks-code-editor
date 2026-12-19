@@ -177,7 +177,7 @@ test('recommendations require a valid solves grant and honor the solved-problem 
     }
     assert.match(sql, /INSERT INTO member_daily_usage/);
     assert.match(sql, /SET recommendation_count = usage\.recommendation_count \+ 1/);
-    assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count < /);
+    assert.match(sql, /WHERE usage\.chatbot_count \+ usage\.recommendation_count \+ usage\.evaluation_count \+ usage\.counterexample_count < /);
     reserved++;
     return { rows: [{ allowed: true, usageDate: '2026-11-23' }] };
   });

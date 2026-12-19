@@ -11,7 +11,7 @@ test('member sync is private, revision checked and scoped by account and kind', 
   const db = new PGlite();
   t.after(() => db.close());
   for (const file of ['001_accounts', '002_workspace_usage', '004_solved_ac_solves_grants', '013_member_sync', '013_member_sync',
-    '014_workspace_versions', '014_workspace_versions']) {
+    '014_workspace_versions', '014_workspace_versions', '017_counterexamples', '017_counterexamples']) {
     await db.exec(await readFile(new URL('../db/' + file + '.sql', import.meta.url), 'utf8'));
   }
   await db.exec("INSERT INTO members(solved_ac_id,handle) VALUES(1,'one'),(2,'two')");
@@ -37,6 +37,12 @@ test('member sync is private, revision checked and scoped by account and kind', 
   const both = await Promise.all([true, false].map(vim => put('preferences', { ...value, vim }, 1)));
   assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
   assert.equal((await put('preferences', value)).status, 409);
+  const shared = [{ problemId: '1000', id: 'ai:' + crypto.randomUUID(), codeKey: 'b'.repeat(64), at: 100,
+    origin: 'search', input: '2 3', reason: '테스트', expected: '5', actual: '4' }];
+  assert.equal((await put('counterexamples', shared)).status, 200);
+  assert.deepEqual((await get('counterexamples')).value, shared);
+  assert.equal((await put('counterexamples', shared)).status, 409);
+  assert.equal((await put('counterexamples', [{ ...shared[0], verified: true }], 1)).status, 400);
   const exam = { id: 'mock', started: 10, deadline: 60010, ended: null, index: 0, language: 'python', template: '',
     answers: [{ id: '1000', title: '덧셈', input: '1 2', code: 'print(3)', flagged: true }] };
   assert.equal((await put('exams', [exam, exam])).status, 400);
@@ -52,6 +58,7 @@ test('member sync is private, revision checked and scoped by account and kind', 
   assert.equal((await get('hints')).value, null);
   assert.equal((await put('hints', [], 1)).status, 409);
   memberId = '2';
+  assert.equal((await get('counterexamples')).value, null);
   assert.equal((await get('exams')).value, null);
   assert.equal((await get('preferences')).revision, 0);
   assert.equal((await get('presets')).value, null);

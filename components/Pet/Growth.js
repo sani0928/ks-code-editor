@@ -37,16 +37,15 @@ export default function Growth({ growth, draft, setDraft }) {
       <summary>보상 받는 방법</summary>
       {Object.entries(rewards).map(([key, item]) => <div key={key}>
         {item.label}<span>{item.xp > 0 && '+' + item.xp + ' XP · '}♥ +{item.bond}</span></div>)}
-      <p>학습과 쓰다듬기 보상은 한국 시간 기준 하루 한 번씩 받아요. 에디터에서 문제를 실행하거나 복습하면 학습일로 기록해요. 주간 목표는 내 학습에서 solved.ac 해결 기록을 확인하면 해당 주 월요일 날짜로 한 번 받아요.</p>
     </details>
-    <details open>
-      <summary>최근 보상</summary>
+    <section aria-label="최근 보상">
+      <h3>최근 보상</h3>
       {!recent.length && <p>펫을 쓰다듬어 첫 친밀도를 쌓아 보세요.</p>}
-      {recent.map(item => <div key={item.kind + item.period}>
+      {recent.slice(0, 5).map(item => <div key={item.kind + item.period}>
         <time dateTime={item.period}>{item.period.slice(5).replace('-', '/')}</time>
         {item.kind === 'weekly' ? '주간 목표' : item.kind === 'study' ? '첫 학습' : rewards[item.kind].label}
         <span>{item.xp > 0 && '+' + item.xp + ' XP · '}♥ +{item.bond}</span>
       </div>)}
-    </details>
+    </section>
   </div>;
 }
