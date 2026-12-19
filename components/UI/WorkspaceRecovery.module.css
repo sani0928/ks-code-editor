@@ -52,3 +52,73 @@
   .compare { grid-template-columns: minmax(0, 1fr); }
   .dialog pre { max-height: 17dvh; }
 }
+
+.guestSync {
+  padding: clamp(1rem, 4vw, 2.5rem) 1rem;
+  background: var(--color-bg-sidebar);
+  border-radius: .55rem;
+  text-align: center;
+  word-break: keep-all;
+}
+.guestSync h3 { margin: 0; }
+.dialog .guestSync p { max-width: 32rem; margin: .65rem auto; line-height: 1.65; }
+.guestSync :is(a, button) {
+  display: inline-block;
+  margin: .65rem 0;
+  padding: .65rem 1.25rem;
+  border-radius: .4rem;
+  text-decoration: none;
+}
+.guestSync a { background: #0969b5; color: white; font-weight: 600; }
+.guestSync button:disabled { opacity: .65; cursor: default; }
+.dialog .guestSync p:last-child { font-size: .85em; opacity: .85; margin-bottom: 0; }
+.dialog:has(.tabs) {
+  width: min(760px, 94vw);
+  border-radius: .85rem;
+  box-shadow: 0 18px 52px #0005;
+}
+.dialog h2, .backup h3 { margin: 0; }
+.tabs {
+  display: flex;
+  position: sticky;
+  top: -1rem;
+  z-index: 1;
+  padding-top: .5rem;
+  margin-bottom: 1rem;
+  background: var(--color-bg-main);
+  border-bottom: 1px solid var(--color-border-default);
+}
+.tabs button[role="tab"] {
+  flex: 1;
+  min-width: max-content;
+  white-space: nowrap;
+  margin: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: .7rem .1rem;
+  opacity: .75;
+}
+.tabs button[aria-selected="true"] {
+  border-color: var(--color-accent-primary, #3794ff);
+  font-weight: 700;
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-accent-primary, #3794ff) 10%, transparent);
+}
+.tabs button:hover { opacity: 1; }
+.summary, .backup {
+  background: var(--color-bg-sidebar);
+  padding: 1rem;
+  border-radius: .55rem;
+  margin-bottom: .5rem;
+}
+.dialog .summary p, .dialog .backup p { margin: .35rem 0; line-height: 1.6; }
+.actions, .notice { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.actions { margin-top: .8rem; }
+.dialog [role="tabpanel"] { min-width: 0; }
+.dialog [role="tabpanel"] select { width: 100%; }
+@media (max-width: 650px) {
+  .tabs { top: -.75rem; }
+  .dialog:has(.tabs) { font-size: .85rem; }
+}

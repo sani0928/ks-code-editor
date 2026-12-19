@@ -139,9 +139,8 @@ export default function MonacoEditorWrapper({
         options={defaultOptions}
       />
       {useBindings && <div className={styles.bar}>
-        <div className={styles.mode} ref={status} role="status" aria-label="Vim 모드" />
-        <span className={styles.hint}>i 입력 · Esc 일반</span>
-        <button type="button" onClick={() => vim.save(false)}>Vim 끄기</button>
+        <div className={styles.mode} ref={status} role="status" aria-label="Vim 모드"
+          title="더보기 → 편집기 설정에서 Vim을 해제할 수 있습니다." />
       </div>}
       {onMobileCursorChange && mounted && <MobileEditKeys editor={mounted} />}
     </>

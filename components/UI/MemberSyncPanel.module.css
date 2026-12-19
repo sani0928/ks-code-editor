@@ -1,54 +1,12 @@
-.dialog {
-  inline-size: min(36rem, calc(100% - 1.5rem));
-  max-block-size: min(46rem, calc(100% - 1.5rem));
-  padding: 0;
-  border: 1px solid var(--color-border-default, #767676);
-  border-radius: 12px;
-  background: var(--color-bg-sidebar, #252526);
-  color: var(--color-text-primary, #eee);
-  box-shadow: 0 16px 48px #0006;
-  font-size: .875rem;
-  line-height: 1.5;
-}
-
-.dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-.dialog::backdrop {
-  background: #0008;
-}
-
-.header,
-.footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-  padding: .625rem 1rem;
-}
-
-.header {
-  border-block-end: 1px solid var(--color-border-default, #767676);
-}
-
-.header h2 {
-  margin: 0;
-  font-size: 1.125rem;
-}
-
-.footer {
-  justify-content: end;
-  border-block-start: 1px solid var(--color-border-default, #767676);
-}
+.panel { min-width: 0; }
+.footer { display: flex; justify-content: flex-end; }
 
 .body {
   display: grid;
   gap: .625rem;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: .75rem 1rem;
+  padding: .25rem 0;
 }
 
 .rows {
@@ -68,7 +26,6 @@
 
 .rowHeading,
 .actions,
-.notice,
 .toggle {
   display: flex;
   flex-wrap: wrap;
@@ -141,50 +98,12 @@
   margin-block-start: 0;
 }
 
-.notice {
-  padding: .25rem .75rem;
-  color: var(--color-text-primary, #ccc);
-  font-size: .8125rem;
-}
-
-.dialog button,
-.notice button,
-.trigger {
-  min-block-size: 2rem;
-  padding: .2rem .625rem;
-  border: 1px solid var(--color-border-default, #767676);
-  border-radius: 5px;
-  background: var(--color-bg-input, #252526);
-  font: inherit;
-  cursor: pointer;
-}
-
-.dialog button:not(.danger),
-.notice button,
-.trigger {
-  color: inherit;
-}
-
-.dialog button:disabled {
-  opacity: .65;
-  cursor: default;
-}
-
-.dialog :focus-visible,
-.notice button:focus-visible,
-.trigger:focus-visible {
-  outline: 2px solid var(--color-accent-primary, #007acc);
-  outline-offset: 2px;
-}
-
+.panel button.danger { color: var(--color-error, #e87979); }
 @media (max-width: 26rem) {
-  .copies {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .copies { grid-template-columns: minmax(0, 1fr); }
+}
 
-  .dialog button,
-  .trigger,
-  .notice button {
-    min-block-size: 2.75rem;
-  }
+@media (min-width: 720px) {
+  .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row:has(.copies) { grid-column: 1 / -1; }
 }

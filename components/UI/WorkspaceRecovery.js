@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { listVersions, cloudVersion } from '../../lib/workspaceRecovery';
 import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
 import WorkspaceDiff from './WorkspaceDiff';
-import VimToggle from '../Editor/VimToggle';
+import MemberSyncPanel from './MemberSyncPanel';
+import SolvedAcLogin from './SolvedAcLogin';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
 import CompletionDialog from '../Editor/CompletionDialog';
@@ -76,8 +77,11 @@ function Comparison({ current, other, label, showOriginals = false }) {
   </>;
 }
 
-export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
+const tabs = ['동기화', '작업공간 이력', '백업·복원'];
+
+export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, memberId, loginAvailable, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
   const dialog = useRef(null);
+  const opener = useRef(null);
   const [panel, setPanel] = useState(null);
   const [versions, setVersions] = useState([]);
   const [cloud, setCloud] = useState(false);
@@ -92,17 +96,28 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
   const comparing = panel === '충돌 해결';
   const backup = panel === '백업·복원';
   const archive = panel === '문제 보관함';
+  const management = !archive && !comparing;
+  const issues = memberId && sync?.rows.filter(row => ['conflict', 'error'].includes(row.status));
+  const syncConflict = issues?.some(row => row.status === 'conflict');
+  const issueCount = (issues?.length ?? 0) + Number(Boolean(conflict || state === 'failed' || !snapshot));
+  const inProgress = sync?.rows.some(row => ['checking', 'saving'].includes(row.status)) || state === 'saving';
 
   useEffect(() => {
-    if (panel && !dialog.current.open) dialog.current.showModal();
-  }, [panel]);
+    if (panel && !dialog.current.open) {
+      const active = document.activeElement;
+      opener.current = tools?.contains(active) ? document.querySelector('[popovertarget="workspace-more"]') : active;
+      if (tools?.matches(':popover-open')) tools.hidePopover();
+      dialog.current.showModal();
+    }
+    if (panel) dialog.current.scrollTop = 0;
+  }, [panel, tools]);
 
   function open(name) {
     setCloud(false);
     setError('');
     setExported(false);
     setIndex(0);
-    setVersions(name === '저장 이력' ? listVersions(memberId) : []);
+    setVersions(name === '작업공간 이력' ? listVersions(memberId) : []);
     setPanel(name);
   }
 
@@ -138,7 +153,17 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
     }
   }
 
-  const backupButton = <button type="button" aria-haspopup="dialog" onClick={() => open('백업·복원')}>백업·복원</button>;
+  function navigate(event) {
+    const keys = { ArrowLeft: -1, ArrowRight: 1, Home: 0, End: tabs.length - 1 };
+    if (!Object.hasOwn(keys, event.key) || restoring) return;
+    event.preventDefault();
+    const offset = keys[event.key];
+    const next = event.key.startsWith('Arrow') ? (tabs.indexOf(panel) + offset + tabs.length) % tabs.length : offset;
+    open(tabs[next]);
+    event.currentTarget.children[next].focus();
+  }
+
+  const manageButton = <button type="button" aria-haspopup="dialog" onClick={() => open(memberId ? '동기화' : '작업공간 이력')}>데이터 관리</button>;
   return <div className="workspace-notices workspace-cloud">
     <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
       onResolve={() => open('충돌 해결')} />
@@ -150,9 +175,12 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
       <button type="button" aria-label="문제 보관함" aria-haspopup="dialog" onClick={() => open('문제 보관함')}>
         <span className="workspace-problem-prefix">문제 </span>보관함
       </button>, archiveSlot)}
-    {tools ? createPortal(backupButton, tools) : backupButton}
+    {tools ? createPortal(manageButton, tools) : manageButton}
+    {!!issues?.length && !panel && <div className={styles.notice} role="alert">
+      {syncConflict ? '동기화할 사본을 선택해 주세요.' : '기기 동기화에 실패했어요.'}
+      <button type="button" aria-haspopup="dialog" onClick={() => open('동기화')}>동기화 열기</button>
+    </div>}
     <CompletionDialog tools={tools} scope={String(memberId ?? 'guest')} memberId={memberId} />
-    <VimToggle memberId={memberId} quick />
     {(!snapshot || state === 'failed' || conflict || warning) &&
       <button type="button" onClick={() => onDownload()}>현재 작업 JSON 내려받기</button>}
     {conflict?.snapshot && <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>}
@@ -162,20 +190,74 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
     {(message || warning) && <p role="alert">{[...new Set([message, warning].filter(Boolean))].join(' ')}</p>}
     {!panel && error && <p role="alert">{error}</p>}
     {panel && <dialog ref={dialog} className={styles.dialog} aria-labelledby="recovery-heading"
-      onCancel={event => { if (restoring) event.preventDefault(); }} onClose={() => setPanel(null)}>
+      onCancel={event => { if (restoring) event.preventDefault(); }} onClose={() => {
+        setPanel(null);
+        setVersions([]);
+        setError('');
+        opener.current?.focus();
+      }}>
       <header>
-        <h2 id="recovery-heading">{panel}</h2>
+        <h2 id="recovery-heading">{management ? '데이터 관리' : panel}</h2>
         <button type="button" disabled={restoring} onClick={() => dialog.current.close()}>닫기</button>
       </header>
-      {backup && <>
-        <p>코드·입력·테스트와 보관한 풀이를 JSON으로 저장합니다. 학습 기록과 모의시험은 별도로 저장됩니다.</p>
-        <button type="button" onClick={() => onDownload()}>작업공간 백업</button>
-        {snapshot && <button type="button" onClick={() => open('저장 이력')}>저장 이력</button>}
-        {snapshot && !conflict && <WorkspaceFileImport memberId={memberId} onRestore={file => restore(file, { imported: true })} />}
-        {conflict && <p>백업 파일을 열기 전에 충돌을 해결해 주세요.</p>}
-      </>}
+      {management && <div role="tablist" aria-label="데이터 관리" className={styles.tabs} onKeyDown={navigate}>
+        {tabs.map((name, i) => <button type="button" key={name} role="tab" id={'data-tab-' + i}
+          aria-selected={panel === name} aria-controls="data-content" disabled={restoring}
+          tabIndex={panel === name ? 0 : -1} onClick={() => { if (panel !== name) open(name); }}>{name}</button>)}
+      </div>}
+      {management && <section role="tabpanel" id="data-content" aria-labelledby={'data-tab-' + tabs.indexOf(panel)} tabIndex={0}>
+        {panel === '동기화' && !memberId && <div className={styles.guestSync}>
+          <h3>로그인하면 다른 기기에서도 이어서 작업할 수 있어요</h3>
+          <p>같은 solved.ac 계정으로 로그인하면 코드와 편집기 설정, 모의시험, 평가 이력을 동기화할 수 있어요.</p>
+          <SolvedAcLogin available={loginAvailable} />
+          {!loginAvailable && <p role="status">지금은 로그인을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.</p>}
+          <p>비회원 작업은 이 브라우저에만 저장돼요. 작업공간 이력과 JSON 백업은 로그인 없이 사용할 수 있어요.</p>
+        </div>}
+        {panel === '동기화' && memberId && <>
+          <div className={styles.summary}>
+            <strong role="status">{issueCount ? issueCount + '개 항목 확인 필요' :
+              inProgress ? '동기화 중…' : '회원 계정으로 자동 동기화'}</strong>
+            <p>다른 기기에서 같은 계정으로 로그인하면 이어서 사용할 수 있어요.</p>
+            {conflict && <button type="button" onClick={() => open('충돌 해결')}>작업공간 충돌 해결</button>}
+            {state === 'failed' && snapshot && <button type="button" onClick={retry}>작업공간 다시 저장</button>}
+          </div>
+          <MemberSyncPanel {...sync} />
+        </>}
+        {backup && <div className={styles.backup}>
+          <h3>작업공간 JSON 파일</h3>
+          <p>코드·입력·테스트와 보관한 풀이를 JSON으로 저장합니다. 학습 기록과 모의시험은 별도로 저장됩니다.</p>
+          <div className={styles.actions}>
+            <button type="button" onClick={() => onDownload()}>작업공간 백업</button>
+            {snapshot && !conflict && <WorkspaceFileImport memberId={memberId} onRestore={file => apply(() => restore(file, { imported: true }))} />}
+            {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>이전 미저장본 내려받기</button>}
+          </div>
+          {conflict && <p>백업 파일을 열기 전에 충돌을 해결해 주세요.</p>}
+        </div>}
+        {panel === '작업공간 이력' && <>
+          {memberId && <div role="group" aria-label="이력 위치">
+            <button type="button" disabled={restoring || !cloud} onClick={() => open('작업공간 이력')}>이 브라우저</button>
+            <button type="button" disabled={restoring || cloud} onClick={() => loadHistory()}>클라우드</button>
+          </div>}
+          <p>{restoring ? '처리 중…' : cloud ? '계정에 보관한 최근 20개 버전입니다.' : '이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.'}</p>
+          {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
+            <select aria-label="저장 버전" value={index} disabled={restoring} onChange={event => cloud ? loadHistory(Number(event.target.value)) : setIndex(Number(event.target.value))}>
+              {versions.map((entry, i) => <option key={entry.key} value={i}>
+                {new Date(entry.time).toLocaleString('ko-KR')} · {(entry.problem || entry.snapshot?.problem?.problemId) && (entry.problem || entry.snapshot?.problem?.problemId) + '번 · '}{entry.reason?.replaceAll('input.txt', '입력')}
+              </option>)}
+            </select>
+            {snapshot && <Comparison key={String(cloud) + selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />}
+            <footer>
+              {memberId && !cloud && !selected.isDraft && <button type="button" disabled={restoring} onClick={() => loadHistory(0, true)}>클라우드에 보관</button>}
+              {!snapshot ? <span>현재 작업을 먼저 백업해 주세요.</span> : conflict ? <span>충돌을 먼저 해결해 주세요.</span>
+                : <button type="button" disabled={restoring} onClick={() => apply(() =>
+                  restore(selected.snapshot, { restoreProof: selected.restoreProof }))}>{restoring ? '복원 중…' : '이 버전 복원'}</button>}
+              <button type="button" onClick={() => onDownload(selected.snapshot, '이력-' + selected.time)}>선택한 버전 내려받기</button>
+            </footer>
+          </>}
+        </>}
+      </section>}
       {comparing && conflict && snapshot && <>
-        <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
+        <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 작업공간 이력에 보관합니다.</p>
         {JSON.stringify(snapshot.solutions) !== JSON.stringify(conflict.snapshot.solutions) &&
           <p>문제 보관함이 달라요. 선택한 작업의 보관함만 남으니 덮어쓰기 전에 양쪽을 확인해 주세요.</p>}
         <Comparison current={snapshot} other={conflict.snapshot} label={remote} showOriginals />
@@ -199,28 +281,6 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
           <button type="button" disabled={loading} onClick={() => apply(() => onProblem(id))}>문제와 풀이 열기</button>
           {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{displayName(name)}</strong><pre>{text}</pre></div>)}
         </details>)}
-      </>}
-      {!backup && !archive && !comparing && <>
-        {memberId && <div role="group" aria-label="이력 위치">
-          <button type="button" disabled={restoring || !cloud} onClick={() => open('저장 이력')}>이 브라우저</button>
-          <button type="button" disabled={restoring || cloud} onClick={() => loadHistory()}>클라우드</button>
-        </div>}
-        <p>{restoring ? '처리 중…' : cloud ? '계정에 보관한 최근 20개 버전입니다.' : '이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.'}</p>
-        {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
-          <select aria-label="저장 버전" value={index} disabled={restoring} onChange={event => cloud ? loadHistory(Number(event.target.value)) : setIndex(Number(event.target.value))}>
-            {versions.map((entry, i) => <option key={entry.key} value={i}>
-              {new Date(entry.time).toLocaleString('ko-KR')} · {(entry.problem || entry.snapshot?.problem?.problemId) && (entry.problem || entry.snapshot?.problem?.problemId) + '번 · '}{entry.reason?.replaceAll('input.txt', '입력')}
-            </option>)}
-          </select>
-          <Comparison key={String(cloud) + selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />
-          <footer>
-            {memberId && !cloud && !selected.isDraft && <button type="button" disabled={restoring} onClick={() => loadHistory(0, true)}>클라우드에 보관</button>}
-            {conflict ? <span>충돌을 먼저 해결해 주세요.</span>
-              : <button type="button" disabled={restoring} onClick={() => apply(() =>
-                restore(selected.snapshot, { restoreProof: selected.restoreProof }))}>{restoring ? '복원 중…' : '이 버전 복원'}</button>}
-            <button type="button" onClick={() => onDownload(selected.snapshot, '이력-' + selected.time)}>선택한 버전 내려받기</button>
-          </footer>
-        </>}
       </>}
       {error && <p role="alert">{error}</p>}
     </dialog>}
