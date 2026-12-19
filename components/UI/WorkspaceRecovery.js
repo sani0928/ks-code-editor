@@ -6,6 +6,7 @@ import { listVersions, cloudVersion } from '../../lib/workspaceRecovery';
 import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
 import WorkspaceDiff from './WorkspaceDiff';
 import MemberSyncPanel from './MemberSyncPanel';
+import SolvedAcLogin from './SolvedAcLogin';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
 import CompletionDialog from '../Editor/CompletionDialog';
@@ -76,7 +77,9 @@ function Comparison({ current, other, label, showOriginals = false }) {
   </>;
 }
 
-export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
+const tabs = ['동기화', '저장 이력', '백업·복원'];
+
+export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, memberId, loginAvailable, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
   const dialog = useRef(null);
   const opener = useRef(null);
   const [panel, setPanel] = useState(null);
@@ -94,7 +97,6 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
   const backup = panel === '백업·복원';
   const archive = panel === '문제 보관함';
   const management = !archive && !comparing;
-  const tabs = memberId ? ['동기화', '저장 이력', '백업·복원'] : ['저장 이력', '백업·복원'];
   const issues = memberId && sync?.rows.filter(row => ['conflict', 'error'].includes(row.status));
   const syncConflict = issues?.some(row => row.status === 'conflict');
   const issueCount = (issues?.length ?? 0) + Number(Boolean(conflict || state === 'failed' || !snapshot));
@@ -161,7 +163,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
     event.currentTarget.children[next].focus();
   }
 
-  const manageButton = <button type="button" aria-haspopup="dialog" onClick={() => open(tabs[0])}>데이터 관리</button>;
+  const manageButton = <button type="button" aria-haspopup="dialog" onClick={() => open(memberId ? '동기화' : '저장 이력')}>데이터 관리</button>;
   return <div className="workspace-notices workspace-cloud">
     <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
       onResolve={() => open('충돌 해결')} />
@@ -204,7 +206,14 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
           tabIndex={panel === name ? 0 : -1} onClick={() => { if (panel !== name) open(name); }}>{name}</button>)}
       </div>}
       {management && <section role="tabpanel" id="data-content" aria-labelledby={'data-tab-' + tabs.indexOf(panel)} tabIndex={0}>
-        {panel === '동기화' && <>
+        {panel === '동기화' && !memberId && <div className={styles.guestSync}>
+          <h3>로그인하면 다른 기기에서도 이어서 작업할 수 있어요</h3>
+          <p>같은 solved.ac 계정으로 로그인하면 코드와 편집기 설정, 모의시험, 평가 이력을 동기화할 수 있어요.</p>
+          <SolvedAcLogin available={loginAvailable} />
+          {!loginAvailable && <p role="status">지금은 로그인을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.</p>}
+          <p>비회원 작업은 이 브라우저에만 저장돼요. 저장 이력과 JSON 백업은 로그인 없이 사용할 수 있어요.</p>
+        </div>}
+        {panel === '동기화' && memberId && <>
           <div className={styles.summary}>
             <strong role="status">{issueCount ? issueCount + '개 항목 확인 필요' :
               inProgress ? '동기화 중…' : '회원 계정으로 자동 동기화'}</strong>

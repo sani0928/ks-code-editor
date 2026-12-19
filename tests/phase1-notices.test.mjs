@@ -12,7 +12,7 @@ const hooks = registerHooks({
     if (['./MusicPlayer', './CodeEvaluation', './WorkspaceFileImport'].includes(name)) {
       return { url: 'data:text/javascript,export default function Stub(){return null}', shortCircuit: true };
     }
-    if (['./MemberSyncPanel', './ExecutionNotice', './SaveStatusNotice', '../Editor/CompletionDialog', './CompletionSettings',
+    if (['./SolvedAcLogin', './MemberSyncPanel', './ExecutionNotice', './SaveStatusNotice', '../Editor/CompletionDialog', './CompletionSettings',
       './WorkspaceDiff', './PresetSettings',
       '../../lib/workspaceDiff', '../../lib/vimPreferences', '../../lib/userCodePresets',
       '../../lib/completionPreferences', '../../lib/execution', '../../lib/workspaceRecovery'].includes(name)) {
@@ -24,7 +24,7 @@ const hooks = registerHooks({
     if (/\/(?:MemberSyncPanel|SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|Vim|CompletionDialog|CompletionSettings)\.module\.css$/.test(url)) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!/\/(?:MemberSyncPanel|SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|VimToggle|PresetSettings|OutputPanel|CompletionDialog|CompletionSettings)\.js$/.test(url)) {
+    if (!/\/(?:SolvedAcLogin|MemberSyncPanel|SaveStatusNotice|ExecutionNotice|WorkspaceRecovery|WorkspaceDiff|VimToggle|PresetSettings|OutputPanel|CompletionDialog|CompletionSettings)\.js$/.test(url)) {
       return nextLoad(url, context);
     }
 

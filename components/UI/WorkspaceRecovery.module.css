@@ -53,6 +53,25 @@
   .dialog pre { max-height: 17dvh; }
 }
 
+.guestSync {
+  padding: clamp(1rem, 4vw, 2.5rem) 1rem;
+  background: var(--color-bg-sidebar);
+  border-radius: .55rem;
+  text-align: center;
+  word-break: keep-all;
+}
+.guestSync h3 { margin: 0; }
+.dialog .guestSync p { max-width: 32rem; margin: .65rem auto; line-height: 1.65; }
+.guestSync :is(a, button) {
+  display: inline-block;
+  margin: .65rem 0;
+  padding: .65rem 1.25rem;
+  border-radius: .4rem;
+  text-decoration: none;
+}
+.guestSync a { background: #0969b5; color: white; font-weight: 600; }
+.guestSync button:disabled { opacity: .65; cursor: default; }
+.dialog .guestSync p:last-child { font-size: .85em; opacity: .85; margin-bottom: 0; }
 .dialog:has(.tabs) {
   width: min(760px, 94vw);
   border-radius: .85rem;

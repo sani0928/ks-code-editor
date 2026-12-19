@@ -603,7 +603,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       )}
       {workspaceReady && (
-        <WorkspaceRecovery sync={sync} key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
+        <WorkspaceRecovery sync={sync} loginAvailable={loginAvailable} key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
           onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
           onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}
