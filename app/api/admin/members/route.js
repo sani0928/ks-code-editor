@@ -44,7 +44,7 @@ export async function GET(request) {
     const search = (params.get('search') || '').trim().slice(0, 64);
     const page = Number(params.get('page') || 1);
     const period = params.get('period') ?? 'today';
-    const sort = params.get('sort') ?? 'lastLogin';
+    const sort = params.get('sort') ?? 'lastSeen';
     const direction = params.get('direction') ?? 'desc';
     const role = params.get('role') ?? 'all';
     const activity = params.get('activity') ?? 'all';

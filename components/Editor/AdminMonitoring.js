@@ -168,7 +168,7 @@ export function MonitoringReport({ data }) {
   );
 }
 
-export default function AdminMonitoring({ onAccessDenied }) {
+export default function AdminMonitoring({ onAccessDenied, active = true }) {
   const heading = useId();
   const [query, setQuery] = useState({ days: 7 });
   const [response, setResponse] = useState(null);
@@ -177,10 +177,11 @@ export default function AdminMonitoring({ onAccessDenied }) {
   const refreshLabel = `서비스 지표 ${periodLabel} 새로고침`;
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
 
     async function load() {
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
       try {
         const result = await fetch(`/api/admin/monitoring?days=${query.days}`, { signal });
         if (controller.signal.aborted) return;
@@ -200,8 +201,14 @@ export default function AdminMonitoring({ onAccessDenied }) {
     }
 
     load();
-    return () => controller.abort();
-  }, [onAccessDenied, query]);
+    const timer = setInterval(() => {
+      if (!document.hidden) load();
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [active, onAccessDenied, query]);
 
   return (
     <section className={styles.monitoring} aria-labelledby={heading}>

@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { GoArrowDown, GoArrowUp, GoCheck, GoChevronLeft, GoChevronRight, GoSearch, GoSync } from 'react-icons/go';
 import { convertTierLevel } from '../../lib/utils';
+import { codeEvaluationModel } from '../../lib/codeEvaluation.js';
 import AdminMonitoring from './AdminMonitoring';
 import styles from './AdminMonitoring.module.css';
 
@@ -59,26 +60,27 @@ function FeatureUsage({ requests, tokens }) {
 
 function ModelUsage({ models }) {
   const orderedModels = Object.keys(aiNames).flatMap(feature => models.filter(model => model.feature === feature));
+  if (!models.some(model => model.feature === 'counterexample')) {
+    orderedModels.push({ feature: 'counterexample', model: codeEvaluationModel, input: 0, cached: 0, output: 0, requests: 0 });
+  }
   return (
     <details className="admin-models">
       <summary>모델별 내역</summary>
-      {orderedModels.length ? (
-        <ul className="admin-model-list">
-          {orderedModels.map(model => (
-            <li key={`${model.feature}:${model.model}`}>
-              <small className="admin-feature-name" data-tone={model.feature}>{aiNames[model.feature]}</small>
-              <h3>{model.model}</h3>
-              <dl className="admin-feature-metrics">
-                <div><dt>입력</dt><dd>{number.format(model.input)}</dd></div>
-                <div><dt>캐시된 입력</dt><dd>{number.format(model.cached)}</dd></div>
-                <div><dt>출력</dt><dd>{number.format(model.output)}</dd></div>
-                <div><dt>집계된 요청</dt><dd>{number.format(model.requests)}회</dd></div>
-              </dl>
-            </li>
-          ))}
-        </ul>
-      ) : <p>이 기간에 기록된 토큰이 없습니다.</p>}
-      {orderedModels.length > 0 && <p>캐시된 입력은 입력 토큰에 포함됩니다.</p>}
+      <ul className="admin-model-list">
+        {orderedModels.map(model => (
+          <li key={`${model.feature}:${model.model}`}>
+            <small className="admin-feature-name" data-tone={model.feature}>{aiNames[model.feature]}</small>
+            <h3>{model.model}</h3>
+            <dl className="admin-feature-metrics">
+              <div><dt>입력</dt><dd>{number.format(model.input)}</dd></div>
+              <div><dt>캐시된 입력</dt><dd>{number.format(model.cached)}</dd></div>
+              <div><dt>출력</dt><dd>{number.format(model.output)}</dd></div>
+              <div><dt>집계된 요청</dt><dd>{number.format(model.requests)}회</dd></div>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <p>캐시된 입력은 입력 토큰에 포함됩니다.</p>
     </details>
   );
 }
@@ -100,7 +102,8 @@ function LastSeen({ member, asOf }) {
 }
 
 function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax }) {
-  const [limit, setLimit] = useState(String(member.dailyLimit));
+  const [draft, setLimit] = useState(null);
+  const limit = draft ?? String(member.dailyLimit);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -126,6 +129,7 @@ function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       onSave(member.id, data.dailyLimit);
+      setLimit(null);
       setNotice('저장했습니다.');
     } catch (error) {
       setNotice(error.message || '한도를 저장하지 못했습니다.');
@@ -164,7 +168,7 @@ function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax 
         <td className="admin-numeric">{number.format(member.executionTotal)}회</td>
         <td className="admin-limit-cell">
           <form className="admin-limit-form" onSubmit={save}>
-            <input type="number" min="0" max="2147483647" step="1" required value={limit}
+            <input type="number" min="0" max="2147483647" step="1" required value={limit} disabled={saving}
               aria-label={`${member.handle} AI 공용 일일 한도`} onChange={event => { setLimit(event.target.value); setNotice(''); }} />
             {(hasLimitChange || saving) && (
               <button className="admin-icon-button" type="submit" disabled={saving}
@@ -198,7 +202,7 @@ function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax 
   );
 }
 
-export default function AdminDashboard({ onAccessDenied, themeMode }) {
+export default function AdminDashboard({ onAccessDenied, themeMode, active = true }) {
   const titleId = useId();
   const [view, setView] = useState('members');
 
@@ -212,16 +216,16 @@ export default function AdminDashboard({ onAccessDenied, themeMode }) {
         </div>
       </header>
       <div hidden={view !== 'members'}>
-        <MemberUsage onAccessDenied={onAccessDenied} />
+        <MemberUsage active={active && view === 'members'} onAccessDenied={onAccessDenied} />
       </div>
-      {view === 'monitoring' && <AdminMonitoring onAccessDenied={onAccessDenied} />}
+      {view === 'monitoring' && <AdminMonitoring active={active} onAccessDenied={onAccessDenied} />}
     </section>
   );
 }
 
-function MemberUsage({ onAccessDenied }) {
+function MemberUsage({ active, onAccessDenied }) {
   const [query, setQuery] = useState({
-    search: '', page: 1, period: 'today', role: 'all', activity: 'all', sort: 'lastLogin', direction: 'desc',
+    search: '', page: 1, period: 'today', role: 'all', activity: 'all', sort: 'lastSeen', direction: 'desc',
   });
   const [search, setSearch] = useState('');
   const [data, setData] = useState(null);
@@ -229,8 +233,9 @@ function MemberUsage({ onAccessDenied }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
-    async function load() {
+    async function load(automatic = false) {
       try {
         const params = new URLSearchParams(query);
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]);
@@ -243,10 +248,11 @@ function MemberUsage({ onAccessDenied }) {
         const result = await response.json();
         if (controller.signal.aborted) return;
         if (!response.ok) throw new Error(result.error);
+        setError('');
         setData(result);
       } catch (failure) {
         if (!controller.signal.aborted) {
-          setData(null);
+          if (!automatic) setData(null);
           setError(failure.message || '대시보드를 불러오지 못했습니다.');
         }
       } finally {
@@ -254,8 +260,14 @@ function MemberUsage({ onAccessDenied }) {
       }
     }
     load();
-    return () => controller.abort();
-  }, [onAccessDenied, query]);
+    const timer = setInterval(() => {
+      if (!document.hidden) load(true);
+    }, 60_000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [active, onAccessDenied, query]);
 
   function show(next = {}) {
     setError('');
@@ -314,7 +326,6 @@ function MemberUsage({ onAccessDenied }) {
           <section className="admin-usage" aria-labelledby="usage-heading" aria-busy={loading}>
             <h2 id="usage-heading">회원 AI 사용량 · {periods[query.period]}</h2>
             <FeatureUsage requests={data.aiRequests} tokens={data.aiTokens} />
-            <small>옜다반례 분리 이전의 탐색 요청은 옜다평가에 포함됩니다.</small>
             <ModelUsage models={data.models} />
           </section>
         )}
