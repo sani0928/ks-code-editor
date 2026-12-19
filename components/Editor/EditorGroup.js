@@ -309,7 +309,7 @@ export default function EditorGroup({
             if (filename === adminTabId) {
               return account?.isAdmin === true ? (
                 <div key={filename} {...panelProps}>
-                  <AdminDashboard onAccessDenied={onAdminAccessDenied} themeMode={currentThemeMode} />
+                  <AdminDashboard active={isActive} onAccessDenied={onAdminAccessDenied} themeMode={currentThemeMode} />
                 </div>
               ) : null;
             }

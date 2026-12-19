@@ -53,6 +53,8 @@ test('admin usage queries the selected period and sorts matching members before 
   for (const [period, days] of [['today', 1], ['month', 30], ['all', null]]) {
     assert.equal((await GET(request(`period=${period}`))).status, 200);
     assert.equal(queries.at(-1).values[0], days);
+    assert.match(queries.at(-1).sql, /ORDER BY seen_date desc NULLS LAST, last_seen_at desc NULLS LAST/);
+    assert.match(queries.at(-1).sql, /FROM member_daily_counterexample_token_usage/);
   }
   assert.equal((await GET(request('sort=execution'))).status, 200);
   assert.match(queries.at(-1).sql, /FROM matches ORDER BY execution_total desc NULLS LAST/);
