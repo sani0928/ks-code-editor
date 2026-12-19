@@ -3,6 +3,7 @@ import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/membe
 import { readJson } from '../../../lib/requestJson.js';
 import { validPresets } from '../../../lib/userCodePresets.js';
 import { validExams } from '../../../lib/mockExam.js';
+import { validEvaluations } from '../../../lib/storage.js';
 import { validHints, validRecommendations } from '../../../lib/chatSync.js';
 import { hasSolvesGrant } from '../../../lib/solvesGrant.js';
 
@@ -12,7 +13,7 @@ function validPreferences(p) {
 }
 
 const validators = { preferences: validPreferences, presets: validPresets, exams: validExams,
-  hints: validHints, recommendations: validRecommendations };
+  hints: validHints, recommendations: validRecommendations, evaluations: validEvaluations };
 const reply = (data, status = 200) => Response.json(data, { status, headers: privateHeaders });
 const invalid = () => reply({ error: '동기화할 데이터 형식을 확인해 주세요.' }, 400);
 

@@ -945,6 +945,14 @@ body {
 
 .workspace-titlebar input { width: 8rem; min-width: 0; }
 .workspace-archive-slot { display: contents; }
+.evaluation-history { margin-block: .8rem; padding: .7rem 1rem; border: 1px solid var(--color-border-default); border-radius: .6rem; }
+.evaluation-history summary { font-weight: 600; cursor: pointer; }
+.evaluation-history > div { overflow-x: auto; }
+.evaluation-history table { width: 100%; margin-block: .6rem; font-variant-numeric: tabular-nums; border-collapse: collapse; }
+.evaluation-history :is(th,td) { white-space: nowrap; padding: .4rem; text-align: right; }
+.evaluation-history th:first-child { text-align: left; }
+.evaluation-history tbody tr:first-child { background: color-mix(in srgb, var(--color-accent-primary, #007acc) 16%, transparent); }
+.evaluation-history p { font-size: .82rem; }
 .workspace-titlebar .workspace-title { font-weight: 700; border-color: transparent; background: transparent; }
 .workspace-submit { margin-left: auto; flex-wrap: wrap; }
 .workspace-profile a,

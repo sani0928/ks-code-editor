@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { settingsAdapters } from '../../lib/memberSettings.js';
 import { examAdapter } from '../../lib/mockExam.js';
 import { chatAdapters } from '../../lib/chatSync.js';
+import { evaluationAdapter } from '../../lib/storage.js';
 import { watchCollection } from '../../lib/memberSync.js';
 import MemberSyncPanel from './MemberSyncPanel';
 
 const labels = { preferences: '편집기 설정', presets: '템플릿과 스니펫', exams: '모의시험',
-  hints: '옜다힌트', recommendations: '옜다추천' };
+  hints: '옜다힌트', recommendations: '옜다추천', evaluations: '옜다평가 · 최근 24건' };
 
 export default function MemberSync({ tools, memberId }) {
   const controllers = useRef(new Map());
@@ -53,7 +54,7 @@ export default function MemberSync({ tools, memberId }) {
   useEffect(() => {
     const services = controllers.current;
     const report = row => setStates(previous => ({ ...previous, [row.kind]: row }));
-    const adapters = [...settingsAdapters(memberId), examAdapter(memberId)];
+    const adapters = [...settingsAdapters(memberId), examAdapter(memberId), evaluationAdapter(memberId)];
     if (chatEnabled) adapters.push(...chatAdapters(memberId));
     for (const adapter of adapters) {
       services.set(adapter.kind, watchCollection(memberId, adapter, report));

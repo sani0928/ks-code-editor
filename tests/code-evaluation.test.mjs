@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChatOpenAI } from '@langchain/openai';
 import pg from 'pg';
+import { evaluationAdapter, evaluationHistory, saveCodeEvaluation, loadCodeEvaluation, validEvaluations } from '../lib/storage.js';
 import { POST } from '../app/api/code-evaluation/route.js';
 import {
   phase2EvaluationProblem, phase2EvaluationFixtures, phase2EvaluationMissingEvidence,
@@ -32,6 +33,29 @@ const boundary = { ...sample, id: 'edge', source: 'user', input: '1 1', expected
 const completeProblem = { ...problem, inputText: '0 < A, B < 10', outputText: '합을 출력한다.',
   sampleInputs: ['1 2'], sampleOutputs: ['3'], statistics: { timeLimit: '2초', memoryLimit: '128 MB' } };
 const batchInput = rows => parseEvaluationInput(evaluationInput(run, completeProblem, result, rows));
+
+test('saved evaluations restore by exact evidence and compare only earlier results of the same problem', t => {
+  const data = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value),
+  } });
+  t.after(() => { delete globalThis.localStorage; });
+  const score = scoreEvaluation(batchInput([sample]), fullReview);
+  const a = 'a'.repeat(64), b = 'b'.repeat(64), c = 'c'.repeat(64);
+  saveCodeEvaluation('1', a, score, '1000');
+  saveCodeEvaluation('1', b, score, '1001');
+  saveCodeEvaluation('1', c, score, '1000');
+  const entries = evaluationAdapter('1').read();
+  assert.equal(validEvaluations(entries), true);
+  assert.equal(validEvaluations([{ ...entries[0], code: 'private' }]), false);
+  assert.equal(evaluationAdapter('2').read(), null);
+  data.clear();
+  evaluationAdapter('1').apply(entries);
+  assert.deepEqual(evaluationHistory('1', '1000', c).map(item => item.key), [a]);
+  assert.deepEqual(evaluationHistory('1', '1000', a), []);
+  assert.equal(loadCodeEvaluation('1', c).score, score.score);
+  assert.equal(loadCodeEvaluation('1', 'unknown'), undefined);
+});
 
 test('batch judgments compare complete outputs and exclude old, pending and unverified results', async () => {
   const cases = [sample, { ...boundary, actual: '2 ' },
