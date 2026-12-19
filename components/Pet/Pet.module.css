@@ -1,0 +1,119 @@
+.rail {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  flex: 0 0 0;
+  margin-inline: 5px;
+}
+.rail[data-mobile="true"] { flex-basis: 47px; }
+.rail > button {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.rail > button:active { cursor: grabbing; }
+.rail span, .scene span {
+  position: absolute;
+  top: -3px;
+  right: 0;
+  color: #ff688e;
+  font: bold 14px/1 monospace;
+  text-shadow: 0 1px 2px #34142a;
+  z-index: 1;
+}
+.sprite { display: block; width: 100%; height: auto; pointer-events: none; filter: drop-shadow(0 0 1px #ffffff88); }
+.rail .sprite { transform: scaleX(var(--face, -1)); }
+.tail { transform-origin: 7px 19px; }
+.head { transform-origin: 13px 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .rail[data-motion="true"] {
+    & .sprite[data-mood="walk"] .foot { animation: step .45s steps(2) infinite alternate; }
+    & .foot:last-of-type { animation-delay: -.45s !important; }
+    & .sprite[data-mood="walk"] .tail, & .sprite[data-mood="running"] .tail { animation: wag .48s steps(3) infinite alternate; }
+    & .sprite[data-mood="happy"] .head { animation: bounce .32s steps(3) 4 alternate; }
+    & .sprite[data-mood="typing"] .head { animation: nod .25s steps(2) 2 alternate; }
+    & .sprite[data-mood="miss"] .head { transform: rotate(9deg); }
+    & .sprite[data-mood="rest"] .head { transform: translateY(1px); }
+  }
+}
+@keyframes step { to { transform: translate(-1px,-2px); } }
+@keyframes wag { to { transform: rotate(-14deg); } }
+@keyframes bounce { to { transform: translateY(-2px); } }
+@keyframes nod { to { transform: rotate(-7deg); } }
+
+.dialog {
+  --edge: var(--color-border-default);
+  --accent: color-mix(in srgb, #24ba98 66%, var(--color-text-primary));
+  --surface: var(--color-bg-sidebar);
+  width: min(570px, 95vw);
+  max-width: 95vw;
+  max-height: 92dvh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--edge);
+  background: var(--color-bg-main);
+  color: var(--color-text-primary);
+  border-radius: 15px;
+  box-shadow: 0 20px 70px #0005;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: auto;
+  &::backdrop { background: #080e19a8; }
+  & header, & label { display: flex; align-items: center; justify-content: space-between; }
+  & header { padding: 11px 18px; background: var(--surface); border-bottom: 1px solid var(--edge); }
+  & strong { font-size: 17px; }
+  & fieldset { display: grid; gap: 12px; padding: 16px; min-width: 0; margin: 0; border: none; }
+  & p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  & b { color: var(--accent); letter-spacing: 1px; }
+  & button {
+    background: var(--surface);
+    border: 1px solid var(--edge);
+    padding: 7px 10px;
+    border-radius: 8px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  & button:is(:hover:enabled,[aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
+  & button:disabled { cursor: default; }
+  & label { cursor: pointer; min-height: 30px; }
+  & input { width: 19px; height: 19px; accent-color: #178265; }
+  & button.save { background: #11785f; color: white; border: none; font-weight: bold; padding: 10px; }
+  & button.save:enabled:hover { background: #0b6751; }
+}
+.skins, .ranks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.skins button:disabled { opacity: .7; }
+.scene {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 30% 90%, #39c7ad26, transparent 75%), var(--surface);
+  border-radius: 12px;
+  padding: 12px;
+  & button { width: 96px; position: relative; flex: none; padding: 0; background: transparent; border-color: transparent; }
+  & span { font-size: 22px; }
+  & p { margin-top: 4px; }
+}
+.ranks {
+  grid-template-columns: repeat(7,minmax(0,1fr));
+  & button { display: grid; justify-items: center; padding: 6px 0; gap: 3px; font-size: 12px; }
+  & svg { width: 40px; }
+  & small { font-size: 11px; opacity: .82; }
+}
+@media (max-width: 550px) {
+  .ranks { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .scene { gap: 8px; padding: 8px; }
+  .scene button { width: 70px; }
+  .dialog fieldset { padding: 10px; gap: 8px; }
+  .skins button { padding-inline: 3px; }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
+import EditorPet from "../components/Pet/EditorPet";
 import TitleBar from "../components/UI/TitleBar";
 import useMemberSync from "../hooks/useMemberSync";
 import LearningHub from "../components/learning/LearningHub";
@@ -796,6 +797,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             id="resize-handle"
             onMouseDown={handleResizeStart}
           />
+
+          <EditorPet key={account?.id ?? "guest"} memberId={account?.id} tools={tools} profile={profile}
+            mobile={isMobile} visible={!adminVisible && !isTerminalCollapsed && (!isMobile || mobileView === "output")}
+            running={activeRun?.kind === "batch"} results={tests.panel.results} code={target.code} />
 
           <div
             id="terminal-container"
