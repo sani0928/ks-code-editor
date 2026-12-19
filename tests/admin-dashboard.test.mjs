@@ -7,6 +7,7 @@ test('admin usage queries the selected period and sorts matching members before 
   const origin = 'http://localhost:3000';
   const env = {
     DATABASE_URL: 'postgres://localhost/fixture',
+    OPENAI_CHAT_MODEL: ' fixture-chat ',
     SOLVED_AC_CLIENT_ID: 'fixture', SOLVED_AC_CLIENT_SECRET: 'fixture',
     SOLVED_AC_REDIRECT_URI: `${origin}/api/auth/solved-ac/callback`,
   };
@@ -41,7 +42,7 @@ test('admin usage queries the selected period and sorts matching members before 
 
   const response = await GET(request('period=week&sort=tokens&direction=asc&role=member&activity=active&search= abc &page=2'));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ...report, period: 'week', page: 2, pageSize: 25 });
+  assert.deepEqual(await response.json(), { ...report, period: 'week', page: 2, pageSize: 25, chatModel: 'fixture-chat' });
   assert.deepEqual(queries[0].values, [7, 'abc', 'member', 'active', 25, 25]);
   assert.match(queries[0].sql, /Asia\/Seoul/);
   assert.match(queries[0].sql, /is_admin = \(\$3 = 'admin'\)/);

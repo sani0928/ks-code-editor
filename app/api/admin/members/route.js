@@ -122,7 +122,7 @@ export async function GET(request) {
           FROM token_rollups WHERE solved_ac_id IS NULL) AS models
       FROM bounds
     `, [periods[period], search, role, activity, pageSize, (page - 1) * pageSize]);
-    return reply({ ...dashboard, period, page, pageSize });
+    return reply({ ...dashboard, period, page, pageSize, chatModel: process.env.OPENAI_CHAT_MODEL?.trim() || null });
   } catch {
     return reply({ error: '회원과 사용량을 불러오지 못했습니다.' }, 503);
   }
