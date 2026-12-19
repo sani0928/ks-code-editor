@@ -319,7 +319,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
-  const sync = useMemberSync(account ? String(account.id) : null);
+  const memberSync = useMemberSync(account ? String(account.id) : null);
+  const [petSync, setPetSync] = useState(null);
+  const [petRefresh, setPetRefresh] = useState(0);
+  const sync = {
+    ...memberSync,
+    rows: petSync ? [...memberSync.rows, petSync] : memberSync.rows,
+    onRefresh() {
+      memberSync.onRefresh();
+      if (petSync?.status !== 'saving') setPetRefresh(key => key + 1);
+    },
+  };
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
 
   function openFileDialog(action, source) {
@@ -801,6 +811,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           />
 
           <EditorPet key={account?.id ?? "guest"} memberId={account?.id} tools={tools?.pet} profile={profile} logoutMessage={logoutMessage}
+            onSyncStatus={setPetSync} refreshKey={petRefresh}
             studyDay={learning.studyDay} external={learning.external}
             mobile={isMobile} visible={!adminVisible && !isTerminalCollapsed && (!isMobile || mobileView === "output")}
             running={activeRun?.kind === "batch"} results={tests.panel.results} target={target} />

@@ -143,13 +143,17 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
   }}>
     <header><strong>에디터 펫</strong><button type="button" onClick={onClose}>닫기</button></header>
     <fieldset>
-      {(issue || error) && <div role="alert">{issue}
+      {(issue || error) && <div role="alert">{issue || (enabled && error)}
         {issue && !autosave.conflict && <button type="button" onClick={autosave.flush}>다시 시도</button>}
         <button type="button" onClick={reload}>{issue ? '변경 취소 후 다시 불러오기' : '다시 불러오기'}</button>
       </div>}
       <div className={styles.skins}>
         {Object.entries(skins).map(([key, label]) => <button key={key} type="button" aria-pressed={draft.skin === key}
-          onClick={() => setDraft({ ...draft, skin: key })}>{label}</button>)}
+          onClick={() => {
+            if (key === draft.skin) return;
+            const names = { ...draft.names, [draft.skin]: draft.name ?? '' };
+            setDraft({ ...draft, skin: key, names, name: names[key] ?? '' });
+          }}>{label}</button>)}
       </div>
       <div className={styles.scene}>
         <button type="button" disabled={!enabled} aria-label="쓰다듬기"
@@ -208,7 +212,7 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
   </dialog>;
 }
 
-export default function EditorPet({ studyDay, external, tools, memberId, profile, mobile, visible, target, running, results, logoutMessage }) {
+export default function EditorPet({ studyDay, external, tools, memberId, profile, mobile, visible, target, running, results, logoutMessage, onSyncStatus, refreshKey }) {
   const [state, setState] = useState(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
@@ -216,6 +220,7 @@ export default function EditorPet({ studyDay, external, tools, memberId, profile
   const promotionRef = useRef(0);
   const [promotion, setPromotion] = useState(null);
   const [attempt, retry] = useState(0);
+  const [loadedKey, setLoadedKey] = useState(null);
   useEffect(() => {
     if (!memberId || profile.loading) return;
     const controller = new AbortController();
@@ -227,17 +232,17 @@ export default function EditorPet({ studyDay, external, tools, memberId, profile
         if (controller.signal.aborted) return;
         if (!res.ok || data.memberId !== memberId || !data.settings) throw new Error();
         setState(previous => previous && previous.revision > data.revision ? previous : data);
+        setLoadedKey(refreshKey);
         setError('');
       } catch {
         if (!controller.signal.aborted) {
-          setState(null);
           setError('펫 설정을 불러오지 못했어요.');
         }
       }
     }
     void load();
     return () => controller.abort();
-  }, [memberId, profile.loading, profile.info?.tierNumber, attempt]);
+  }, [memberId, profile.loading, profile.info?.tierNumber, attempt, refreshKey]);
 
   const rank = petRank(state?.tier);
   async function updateGrowth(action) {
@@ -270,6 +275,14 @@ export default function EditorPet({ studyDay, external, tools, memberId, profile
   }, [promotion]);
   const autosave = usePetAutosave(memberId, state, setState);
   const settings = autosave.settings;
+  const status = autosave.issue || error || growthError ? 'error' : autosave.saving ? 'saving'
+    : !state || loadedKey !== refreshKey ? 'checking' : rank ? 'synced' : 'off';
+  const detail = autosave.issue ? '더보기 → 에디터 펫에서 저장 문제를 확인하세요.'
+    : error || (growthError ? '에디터 펫에서 성장 기록을 다시 확인하세요.'
+      : status === 'off' ? '브론즈부터 이용할 수 있어요.' : '스킨별 이름, 외형, 표시 설정과 성장 기록');
+  useEffect(() => {
+    if (memberId) onSyncStatus?.({ kind: 'pet', label: '에디터 펫', status, detail });
+  }, [memberId, onSyncStatus, status, detail]);
   return <>
     {!open && autosave.issue && <div role="alert" className={styles.saveError}>펫 설정을 저장하지 못했어요. 더보기에서 에디터 펫을 열어 주세요.</div>}
     {tools && createPortal(<button type="button" aria-haspopup="dialog" onClick={openPet}>에디터 펫</button>, tools)}

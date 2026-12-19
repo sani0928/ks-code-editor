@@ -35,7 +35,7 @@ async function handle(request, write, action = false) {
         return reply({ memberId, promotion, growth: await getGrowth(db, memberId) });
       }
       growth = await getGrowth(db, memberId);
-      const extra = customization(value.settings, growth.owned);
+      const extra = customization(value.settings, growth.owned, state.settings);
       if (!extra) return reply({}, 400);
       const settings = petSettings(value.settings, state.peak);
       if (!settings || !Number.isSafeInteger(value.revision)) return reply({}, 400);
