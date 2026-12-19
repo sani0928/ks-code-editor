@@ -1,3 +1,4 @@
+import { invokeWithProgress, withProgress } from '../../../lib/aiProgressServer.js';
 import { ChatOpenAI } from '@langchain/openai';
 import { assignCandidates, isCurriculum, readPlanRequest, targetLevels } from '../../../lib/curriculum.js';
 import { getDb } from '../../../lib/db.js';
@@ -45,7 +46,11 @@ export async function GET(request) {
   }
 }
 
-export async function POST(request) {
+export function POST(request) {
+  return withProgress(request, handlePost);
+}
+
+async function handlePost(request, publish) {
   const config = getAuthConfig();
   if (!isSameOrigin(request, config)) return json({ error: '요청 출처를 확인할 수 없습니다.' }, 403);
   let member;
@@ -118,7 +123,7 @@ export async function POST(request) {
       };
       const chat = new ChatOpenAI({ apiKey, model, maxRetries: 0, ...(model === 'gpt-6-luna'
         ? { modelKwargs: { max_completion_tokens: 500, reasoning_effort: 'low' } } : { maxTokens: 500 }) });
-      const response = await metric.measure(() => chat.invoke([
+      const response = await metric.measure(() => invokeWithProgress(chat, publish, [
         { role: 'system', content: instructions }, { role: 'user', content: JSON.stringify(data) },
       ], { signal, response_format: { type: 'json_object' } }));
       usage = response.usage_metadata;

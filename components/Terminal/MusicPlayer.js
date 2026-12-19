@@ -7,6 +7,30 @@ import { saveMusicState, loadMusicState } from '../../lib/storage';
 const trackCount = 17;
 const trackUrl = index => '/musics/Track_' + (index + 1) + '.mp3';
 
+function LocalClock() {
+  const [time, setTime] = useState('');
+  useEffect(() => {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true,
+    });
+    let timer;
+    function tick() {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      const now = new Date();
+      setTime(formatter.format(now));
+      timer = setTimeout(tick, 1000 - now.getMilliseconds());
+    }
+    tick();
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
+  return <span className="execution-clock" role="timer" aria-live="off" aria-label="현재 시각">{time}</span>;
+}
+
 export default function MusicPlayer() {
   const audio = useRef(null);
   const pendingStart = useRef(null);
@@ -76,17 +100,20 @@ export default function MusicPlayer() {
 
   const advance = () => play((index + 1) % trackCount);
   return (
-    <div className="execution-music" role="group" aria-label="뮤직 플레이어">
-      <audio ref={audio} preload="none" onEnded={advance}
-        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
-      <span>Track {index + 1}</span>
-      <button type="button" aria-label="이전 곡" onClick={() => play((index + trackCount - 1) % trackCount)}><PiSkipBack /></button>
-      <button type="button" aria-label={playing ? '일시정지' : '재생'}
-        onClick={() => playing ? pause() : play(index)}>
-        {playing ? <PiPause /> : <PiPlay />}
-      </button>
-      <button type="button" aria-label="다음 곡" onClick={advance}><PiSkipForward /></button>
-      {error && <small role="alert">재생 실패</small>}
-    </div>
+    <>
+      <LocalClock />
+      <div className="execution-music" role="group" aria-label="뮤직 플레이어">
+        <audio ref={audio} preload="none" onEnded={advance}
+          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
+        <span>Track {index + 1}</span>
+        <button type="button" aria-label="이전 곡" onClick={() => play((index + trackCount - 1) % trackCount)}><PiSkipBack /></button>
+        <button type="button" aria-label={playing ? '일시정지' : '재생'}
+          onClick={() => playing ? pause() : play(index)}>
+          {playing ? <PiPause /> : <PiPlay />}
+        </button>
+        <button type="button" aria-label="다음 곡" onClick={advance}><PiSkipForward /></button>
+        {error && <small role="alert">재생 실패</small>}
+      </div>
+    </>
   );
 }

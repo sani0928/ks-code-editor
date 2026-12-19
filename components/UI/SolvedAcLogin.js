@@ -1,3 +1,5 @@
+import Skeleton from './Skeleton.js';
+
 export default function SolvedAcLogin({ available, compact, pending = false, returnToRecommendation = false }) {
   const label = compact ? '로그인' : 'solved.ac 로그인';
   if (available) {
@@ -9,7 +11,7 @@ export default function SolvedAcLogin({ available, compact, pending = false, ret
   return (
     <button type="button" className="solved-ac-login" disabled
       title={pending ? undefined : '현재 로그인을 사용할 수 없습니다.'}>
-      {pending ? '로그인 확인 중…' : label}
+      {pending ? <Skeleton variant="inline" label="로그인 확인 중" /> : label}
     </button>
   );
 }

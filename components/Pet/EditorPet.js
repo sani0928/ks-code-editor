@@ -1,5 +1,7 @@
 'use client';
 
+import { PiX } from 'react-icons/pi';
+import { dismissDialog } from '../../lib/dialogMotion.js';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { defaults, petRank, petStars, ranks, skins } from '../../lib/editorPet';
@@ -9,6 +11,7 @@ import Growth, { Ornament } from './Growth';
 import { actions } from '../../lib/petAnimation';
 import { Preview, WalkerSprite } from './Motion';
 import Sprite from './Sprite';
+import { Switch } from '../UI/Controls.js';
 import styles from './Pet.module.css';
 
 function congratulate({ mood, value }) {
@@ -114,7 +117,8 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
   const current = petRank(state?.tier);
   const enabled = Boolean(current);
   const draft = enabled ? autosave.settings : sample;
-  const setDraft = enabled ? autosave.change : setSample;
+  const [touched, setTouched] = useState(false);
+  const setDraft = enabled ? next => { setTouched(true); autosave.change(next); } : setSample;
   const [preview, setPreview] = useState(draft.fixed || current || 1);
   const issue = autosave.issue;
   const [action, setAction] = useState('idle');
@@ -137,17 +141,17 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
     return () => clearTimeout(timer);
   }, [heart]);
 
-  return <dialog ref={dialog} className={styles.dialog} aria-label="에디터 펫" onCancel={e => {
-    e.preventDefault();
-    onClose();
-  }}>
-    <header><strong>에디터 펫</strong><button type="button" onClick={onClose}>닫기</button></header>
+  return <dialog ref={dialog} className={styles.dialog} aria-label="에디터 펫" onCancel={event => dismissDialog(event, onClose)}>
+    <header data-window-head=""><h2>에디터 펫</h2><button type="button" data-window-close="" aria-label="닫기" onClick={event => dismissDialog(event, onClose)}><PiX aria-hidden="true" /></button></header>
     <fieldset>
       {(issue || error) && <div role="alert">{issue || (enabled && error)}
         {issue && !autosave.conflict && <button type="button" onClick={autosave.flush}>다시 시도</button>}
         <button type="button" onClick={reload}>{issue ? '변경 취소 후 다시 불러오기' : '다시 불러오기'}</button>
       </div>}
-      <div className={styles.skins}>
+      {enabled && !issue && <p className={styles.saveState} role="status" data-state={autosave.saving ? 'saving' : touched ? 'saved' : 'idle'}>
+        {autosave.saving ? '변경 사항 저장 중…' : touched ? '자동 저장됨' : '바꾼 설정은 바로 저장돼요.'}
+      </p>}
+      <div className={styles.kinds} role="group" aria-label="펫 종류">
         {Object.entries(skins).map(([key, label]) => <button key={key} type="button" aria-pressed={draft.skin === key}
           onClick={() => {
             if (key === draft.skin) return;
@@ -172,9 +176,16 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
           </select>
         </div>
       </div>
-      {enabled && state.growth && <div className={styles.skins}>
-        <button type="button" aria-pressed={!growthView} onClick={() => setGrowthView(false)}>외형과 설정</button>
-        <button type="button" aria-pressed={growthView} onClick={() => setGrowthView(true)}>성장과 장식</button>
+      {enabled && state.growth && <div className={styles.views} role="tablist" aria-label="펫 설정 보기"
+        onKeyDown={event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? false : event.key === 'End' ? true : !growthView;
+          setGrowthView(next);
+          event.currentTarget.children[Number(next)].focus();
+        }}>
+        <button type="button" role="tab" aria-selected={!growthView} tabIndex={growthView ? -1 : 0} onClick={() => setGrowthView(false)}>외형과 설정</button>
+        <button type="button" role="tab" aria-selected={growthView} tabIndex={growthView ? 0 : -1} onClick={() => setGrowthView(true)}>성장과 장식</button>
       </div>}
       {growthError && <p role="alert">성장 기록을 갱신하지 못했어요. <button type="button" onClick={() => updateGrowth(growthError)}>다시 시도</button></p>}
       {enabled && profileUnavailable && <p>프로필을 갱신하지 못해 마지막으로 확인한 티어를 표시해요.</p>}
@@ -195,15 +206,17 @@ function PetDialog({ updateGrowth, growthError, profileUnavailable, state, membe
         </button>)}
       </div>
       {enabled && <>
-        <div className={styles.skins}>
+        <div className={styles.wear} role="group" aria-label="착용 방식">
           <button type="button" aria-pressed={!draft.fixed} onClick={() => {
             setDraft({ ...draft, fixed: 0 }); setPreview(current);
-          }}>내 티어 자동 착용</button>
+          }}>{!draft.fixed && <span aria-hidden="true">✓ </span>}내 티어 자동 착용</button>
           <button type="button" disabled={locked} aria-pressed={draft.fixed === preview}
-            onClick={() => setDraft({ ...draft, fixed: preview })}>{locked ? ranks[preview] + ' 달성 필요' : ranks[preview] + ' 착용'}</button>
+            onClick={() => setDraft({ ...draft, fixed: preview })}>
+            {draft.fixed === preview && <span aria-hidden="true">✓ </span>}{locked ? ranks[preview] + ' 달성 필요' : ranks[preview] + ' 착용'}
+          </button>
         </div>
         {[[mobile ? 'mobile' : 'desktop', mobile ? '모바일 실행 결과에 표시' : 'OUTPUT 위에 표시'], ['motion', '자유롭게 움직이기']].map(([key, label]) =>
-          <label key={key}>{label}<input type="checkbox" checked={draft[key]}
+          <label key={key}>{label}<Switch checked={Boolean(draft[key])}
             disabled={key === 'motion' && !draft[mobile ? 'mobile' : 'desktop']}
             onChange={e => setDraft({ ...draft, [key]: e.target.checked })}/></label>)}
       </>}
@@ -279,7 +292,7 @@ export default function EditorPet({ studyDay, external, tools, memberId, profile
     : !state || loadedKey !== refreshKey ? 'checking' : rank ? 'synced' : 'off';
   const detail = autosave.issue ? '더보기 → 에디터 펫에서 저장 문제를 확인하세요.'
     : error || (growthError ? '에디터 펫에서 성장 기록을 다시 확인하세요.'
-      : status === 'off' ? '브론즈부터 이용할 수 있어요.' : '스킨별 이름, 외형, 표시 설정과 성장 기록');
+      : status === 'off' ? '브론즈부터 이용할 수 있어요.' : '');
   useEffect(() => {
     if (memberId) onSyncStatus?.({ kind: 'pet', label: '에디터 펫', status, detail });
   }, [memberId, onSyncStatus, status, detail]);

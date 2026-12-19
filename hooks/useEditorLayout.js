@@ -52,13 +52,13 @@ export function useEditorLayout(initial, guest, files, isInitialized) {
 
     if (collapsed) {
       // 닫힐 때: 현재 높이를 저장하고 헤더 높이로 설정
-      const currentHeight = parseInt(terminal.style.height) || 300;
+      const currentHeight = parseInt(terminal.style.getPropertyValue("--terminal-height"), 10) || 300;
       previousTerminalHeightRef.current = currentHeight;
-      terminal.style.height = "auto";
+      terminal.style.setProperty("--terminal-height", "auto");
     } else {
       // 열릴 때: 저장된 높이로 복원 (없으면 300px)
       const restoredHeight = previousTerminalHeightRef.current || 300;
-      terminal.style.height = restoredHeight + "px";
+      terminal.style.setProperty("--terminal-height", restoredHeight + "px");
     }
   }, []);
 
@@ -78,7 +78,7 @@ export function useEditorLayout(initial, guest, files, isInitialized) {
         newTerminalHeight > 100 &&
         newTerminalHeight < containerHeight - 100
       ) {
-        terminal.style.height = newTerminalHeight + "px";
+        terminal.style.setProperty("--terminal-height", newTerminalHeight + "px");
       }
     };
 

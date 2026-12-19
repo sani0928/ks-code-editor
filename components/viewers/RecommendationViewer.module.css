@@ -1,6 +1,6 @@
 .results {
-  --muted: color-mix(in srgb, var(--color-text-primary) 72%, var(--color-text-secondary));
-  --focus: color-mix(in srgb, var(--color-border-focus, #007acc) 70%, var(--color-text-primary));
+  --muted: var(--ks-muted);
+  --focus: var(--ks-recommend);
   container-type: inline-size;
   white-space: normal;
   word-break: keep-all;
@@ -10,7 +10,7 @@
 
 .scope, .notice {
   margin-top: .4rem;
-  font-size: .82rem;
+  font-size: var(--ks-md);
   color: var(--muted);
 }
 
@@ -36,6 +36,8 @@
   height: 100%;
   text-align: start;
   background: var(--color-bg-sidebar);
+  border-radius: var(--ks-radius-md);
+
   font: inherit;
   word-break: inherit;
   overflow-wrap: inherit;
@@ -61,7 +63,7 @@
 }
 
 .band {
-  --accent: #108a6e;
+  --accent: var(--ks-recommend);
   padding: .1rem .45rem;
   border-radius: .3rem;
   background: color-mix(in srgb, var(--accent) 15%, var(--color-bg-main));
@@ -69,16 +71,16 @@
   font-weight: 700;
 }
 
-.band[data-band="적정"] { --accent: #3184e6; }
-.band[data-band="도전"] { --accent: #a66de5; }
+.band[data-band="적정"] { --accent: var(--ks-hint); }
+.band[data-band="도전"] { --accent: var(--ks-evaluation); }
 
 .cards strong {
-  font-size: .96rem;
+  font-size: var(--ks-lg);
   line-height: 1.4;
 }
 
 .reason {
-  font-size: .85rem;
+  font-size: var(--ks-base);
   color: var(--muted);
 }
 
@@ -88,7 +90,7 @@
 .results .actions button {
   padding: .4rem .7rem;
   min-height: 2.4rem;
-  font-size: .85rem;
+  font-size: var(--ks-base);
 }
 
 .actions button[aria-expanded="true"] svg { transform: rotate(180deg); }

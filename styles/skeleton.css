@@ -1,0 +1,111 @@
+[data-skeleton] {
+  position: relative;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  color: var(--ks-ink);
+  pointer-events: none;
+}
+[data-skeleton] .sk-label, .workspace-loading .sk-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.sk-shape, .sk-lines, .sk-cards, .sk-cards > span, .sk-person, .sk-summary {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+}
+.sk-shape {
+  gap: 24px;
+  padding-block: 12px;
+  opacity: .85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sk-shape { animation: ks-breathe 1.6s ease-in-out infinite alternate; }
+}
+@keyframes ks-breathe { from { opacity: .58; } to { opacity: 1; } }
+.sk-shape i {
+  display: block;
+  height: 10px;
+  background: color-mix(in srgb, var(--ks-ink) 14%, transparent);
+  border-radius: var(--ks-radius-sm);
+}
+.sk-lines i:nth-child(3n + 1) { width: 82%; }
+.sk-lines i:nth-child(3n + 2) { width: 96%; }
+.sk-lines i:last-child { width: 54%; }
+.sk-shape .sk-title { height: 22px; width: min(60%, 17rem); }
+.sk-shape .sk-image { height: clamp(100px, 26vh, 280px); border-radius: var(--ks-radius-lg); }
+.sk-cards { grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(6px, 2vw, 16px); }
+.sk-cards > span {
+  padding: clamp(10px, 2vw, 20px);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-lg);
+  background: var(--ks-panel);
+}
+.sk-cards i:first-child { width: 65%; }
+.sk-cards i:last-child { width: 42%; height: 24px; }
+.sk-person, .sk-summary { grid-template-columns: min(24%, 80px) 1fr; align-items: center; gap: 20px; }
+.sk-person > i, .sk-summary > i { aspect-ratio: 1; height: auto; }
+.sk-person > i { border-radius: 50%; }
+[data-skeleton=inline] { display: inline-block; vertical-align: middle; width: 6em; }
+[data-skeleton=inline] .sk-shape { padding: 0; }
+[data-skeleton=inline] i { height: .85em; }
+[data-skeleton=article] { padding: clamp(18px, 5vw, 48px); overflow: hidden; }
+[data-skeleton=code] { height: 100%; overflow: hidden; }
+[data-skeleton=code] .sk-shape { padding: 0; }
+.sk-editor { padding: 22px 6%; overflow: hidden; }
+.sk-editor .sk-lines { max-width: 36rem; gap: 13px; }
+.sk-editor i { height: 9px; }
+.sk-editor i:nth-child(odd) { width: 39%; }
+.sk-editor i:nth-child(3n) { width: 55%; margin-left: 5%; }
+.sk-editor i:nth-child(4n) { width: 68%; margin-left: 10%; }
+.chat-history [data-skeleton=lines] { max-width: 28rem; width: 75%; margin-block: 12px; }
+.workspace-loading { position: relative; height: 100dvh; overflow: hidden; background: var(--ks-canvas); }
+[data-skeleton=workspace] .sk-shape {
+  grid-template: 52px minmax(0, 1fr) min(30dvh, 300px) / 212px minmax(0, 1fr);
+  gap: 1px;
+  padding: 0;
+  height: 100dvh;
+  background: var(--ks-line);
+}
+.sk-tools, .sk-files, .sk-output { background: var(--ks-panel); padding: 20px; overflow: hidden; }
+.sk-tools { grid-column: 1 / -1; display: flex; gap: 24px; align-items: center; }
+.sk-tools i { width: 9rem; height: 16px; }
+.sk-files { grid-row: 2 / 4; }
+.sk-files .sk-lines { gap: 22px; }
+.sk-output .sk-lines { max-width: 21rem; }
+[data-skeleton=workspace] .sk-editor { background: var(--ks-canvas); }
+.workspace-loading nav {
+  position: absolute;
+  right: 16px;
+  top: 0;
+  padding: 15px 0 15px 12px;
+  color: var(--ks-muted);
+  background: var(--ks-panel);
+  font: var(--ks-md)/22px var(--ks-sans);
+}
+.workspace-loading a { color: inherit; text-underline-offset: 3px; }
+@media (max-width: 768px) {
+  [data-skeleton=workspace] .sk-shape { grid-template-columns: minmax(0, 1fr); }
+  .sk-files, .sk-tools i:not(:first-child) { display: none; }
+  .sk-tools i { width: min(23vw, 8rem); }
+}
+
+[data-skeleton=dashboard] { container-type: inline-size; }
+[data-skeleton=dashboard] .sk-cards { grid-template-columns: 1fr 2fr; }
+.sk-details { display: grid; gap: 16px; grid-template-columns: 4fr 5fr; }
+.sk-details .sk-lines { padding: 18px; border: 1px solid var(--ks-line); border-radius: var(--ks-radius-lg); }
+@container (max-width: 42rem) {
+  [data-skeleton=dashboard] :is(.sk-cards, .sk-details) { grid-template-columns: minmax(0,1fr); }
+}
+.workspace-titlebar form [data-skeleton=inline] { width: 8.5em; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
+  .workspace-titlebar form [data-skeleton=inline] { width: 4em; }
+}

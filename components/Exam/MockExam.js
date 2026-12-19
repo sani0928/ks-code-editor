@@ -1,5 +1,7 @@
 'use client';
 
+import { PiX } from 'react-icons/pi';
+import { dismissDialog } from '../../lib/dialogMotion.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMockExam } from '../../hooks/useMockExam';
@@ -26,7 +28,7 @@ function ExamDialog({ children, close, wide }) {
   }, []);
   return createPortal(
     <dialog ref={dialog} aria-labelledby="exam-title" className={styles.dialog} data-wide={wide}
-      onCancel={event => { event.preventDefault(); close(); }}
+      onCancel={close}
       onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
         event.stopPropagation();
@@ -71,18 +73,23 @@ export default function MockExam({ tools, scope, styleCss, initialProblem }) {
     }
   }
 
-  function leaveReview() {
-    if (dirty && !window.confirm(changed.map(answer => answer.id + '번').join(', ') +
-      ' 복습에서 수정한 코드나 입력이 사라집니다. 확정 답안은 그대로입니다. 나갈까요?')) return false;
-    setReview(null);
-    setCopy(null);
-    return true;
+  function canLeaveReview() {
+    return !dirty || window.confirm(changed.map(answer => answer.id + '번').join(', ') +
+      ' 복습에서 수정한 코드나 입력이 사라집니다. 확정 답안은 그대로입니다. 나갈까요?');
   }
 
-  function close() {
-    if (!leaveReview()) return;
-    setOpen(false);
-    setConfirm(false);
+  function clearReview() {
+    setReview(null);
+    setCopy(null);
+  }
+
+  function close(event) {
+    if (!canLeaveReview()) return event.preventDefault();
+    dismissDialog(event, () => {
+      clearReview();
+      setOpen(false);
+      setConfirm(false);
+    });
   }
 
   function select(index) {
@@ -105,15 +112,16 @@ export default function MockExam({ tools, scope, styleCss, initialProblem }) {
   return <>
     {tools && !active && !failed ? createPortal(trigger, tools) : trigger}
     {open && <ExamDialog close={close} wide={Boolean(exam)}>
-      <div className={styles.header}>
+      <div data-window-head="" className={styles.header}>
         <h2 id="exam-title">{active ? '모의시험' : review ? '답안 복습' : result ? '시험 결과' : '모의시험'}</h2>
         {active && <strong role="timer" aria-label={'남은 시간 ' + timer}
           data-urgent={active.deadline - now <= 60000}>{timer}</strong>}
         <div className={styles.row}>
           {active && <button onClick={() => setConfirm(!confirm)} aria-expanded={confirm}>시험 종료</button>}
-          {!active && review && <button onClick={leaveReview}>결과 보기</button>}
+          {!active && review && <button onClick={() => { if (canLeaveReview()) clearReview(); }}>결과 보기</button>}
           {!active && !review && result && <button onClick={() => setResultId(null)}>목록</button>}
-          <button onClick={close}>{active ? '접기 · 시간 계속' : '닫기'}</button>
+          {active ? <button onClick={close}>접기 · 시간 계속</button> :
+            <button data-window-close="" aria-label="닫기" onClick={close}><PiX aria-hidden="true" /></button>}
         </div>
       </div>
       {failed && <div className={styles.notice} role="alert">

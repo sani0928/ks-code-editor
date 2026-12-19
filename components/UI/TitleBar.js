@@ -1,8 +1,14 @@
 'use client';
 
+import Skeleton from './Skeleton.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, Dropdown, Input } from './Controls';
+import Image from 'next/image';
+import logo from '../../app/icon.png';
+import { PiDotsThreeBold, PiCopy } from 'react-icons/pi';
 import UpdateHistory from './UpdateHistory';
 import SolvedAcLogin from './SolvedAcLogin';
+import CopyButton from './CopyButton';
 import AiDailyUsage from './AiDailyUsage';
 import MockExam from '../Exam/MockExam';
 import { trackSubmission } from '../viewers/ProblemSolveStatus.js';
@@ -17,9 +23,9 @@ const farewells = [
 ];
 
 export default function TitleBar({
-  problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem, setArchiveSlot,
+  problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem, setArchiveSlot, setStatusSlot,
   currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onOpenProfile, onLogout, isLoggingOut,
-  tools, setTools, mobile, onCopyCode, codeAvailable, onOpenLearning, learningPending, styleCss, logoutMessage, setLogoutMessage,
+  tools, setTools, mobile, onCopyCode, copyCount, codeAvailable, onOpenLearning, learningPending, styleCss, logoutMessage, setLogoutMessage,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUpdates, setShowUpdates] = useState(false);
@@ -68,13 +74,15 @@ export default function TitleBar({
   return (
     <header className="workspace-titlebar">
       <button type="button" className="workspace-title" onClick={toggleFullscreen}
-        title={isFullscreen ? '전체화면 종료' : '전체화면'}>KS Code Editor</button>
+        title={isFullscreen ? '전체화면 종료' : '전체화면'}>
+        <Image src={logo} alt="" width={24} height={24} /> KS Code Editor
+      </button>
       <form onSubmit={event => { event.preventDefault(); onLoadProblem(); }}>
-        <input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder={mobile ? "문제 번호" : "백준 문제 번호"}
+        <Input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder={mobile ? "문제 번호" : "백준 문제 번호"}
           value={problemNumber} onChange={event => onProblemNumberChange(event.target.value)} maxLength={9} />
-        <button type="submit" disabled={isLoadingProblem || !problemNumber.trim()}>
-          {isLoadingProblem ? '불러오는 중…' : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
-        </button>
+        <Button type="submit" busy={isLoadingProblem} disabled={!problemNumber.trim()}>
+          {isLoadingProblem ? <Skeleton variant="inline" label="백준 문제 불러오는 중" /> : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
+        </Button>
         <span ref={setArchiveSlot} className="workspace-archive-slot" />
       </form>
       <MockExam tools={tools?.exam} key={account?.id ?? 'guest'} scope={String(account?.id ?? 'guest')}
@@ -90,15 +98,16 @@ export default function TitleBar({
         )}
         {account && <AiDailyUsage dailyUsage={dailyUsage} />}
       </div>
+      <span ref={setStatusSlot} className="workspace-save-slot" />
       <div className="workspace-submit">
 
-        <button className="desktop-copy" type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
+        <CopyButton className="desktop-copy" copied={copyCount} onClick={onCopyCode} disabled={!codeAvailable}><PiCopy aria-hidden="true" /> 코드 복사</CopyButton>
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
           onClick={() => trackSubmission(account?.id, currentProblemNumber)}
           target="_blank" rel="noopener noreferrer">백준 제출</a>}
       </div>
-      <button type="button" ref={moreButton} popoverTarget="workspace-more">더보기</button>
-      <div id="workspace-more" popover="auto" className="workspace-more" ref={registerMenu}
+      <button type="button" ref={moreButton} aria-label="더보기" popoverTarget="workspace-more"><PiDotsThreeBold aria-hidden="true" /><span>더보기</span></button>
+      <Dropdown id="workspace-more" className="workspace-more" ref={registerMenu}
         onBeforeToggle={() => setLogoutMessage('')}
         onClick={event => {
           if (event.target.closest('button')) event.currentTarget.hidePopover();
@@ -116,7 +125,7 @@ export default function TitleBar({
           className={logoutMessage ? 'confirm-logout' : undefined}>
           {isLoggingOut ? '로그아웃 중…' : logoutMessage ? '한 번 더 눌러 로그아웃' : '로그아웃'}
         </button>}
-      </div>
+      </Dropdown>
       {showUpdates && <UpdateHistory onClose={() => {
         setShowUpdates(false);
         moreButton.current?.focus({ preventScroll: true });

@@ -1,0 +1,274 @@
+.workspace {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  height: 100%;
+  overflow: hidden;
+  font: var(--ks-base)/1.5 var(--ks-sans);
+}
+.workspace-body, #editor-container, .workspace-editor-group {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-body, #editor-container { flex: 1; }
+#editor-container, .workspace-editor-group { flex-direction: column; background: var(--ks-canvas); }
+#editor-container { position: relative; }
+.workspace-editor-group { flex: var(--group-size, 1) 1 0px; }
+.workspace-editor-row, .workspace-editor-stack {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+.workspace-editor-row { z-index: 1; }
+.workspace-editor-stack { flex-direction: column; }
+.workspace-editor-panel { position: absolute; inset: 0; flex-direction: column; }
+.workspace-editor-panel:not([hidden]) { display: flex; }
+.workspace-empty-editor { margin: auto; color: var(--empty-editor-text, var(--ks-muted)); }
+.workspace-mobile-file select { flex: 1; min-width: 0; }
+.workspace-tab-slot { position: relative; }
+.workspace-tab-slot[data-drop-before]::before, .workspace-tab-slot[data-drop-after]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: var(--color-tab-drag-indicator-width, 2px);
+  background: var(--color-tab-drag-indicator-color, var(--ks-primary));
+  z-index: var(--ks-layer-tools);
+  pointer-events: none;
+}
+.workspace-tab-slot[data-drop-before]::before { left: 0; }
+.workspace-tab-slot[data-drop-after]::after { right: 0; }
+.workspace-drop-zone {
+  position: absolute;
+  inset: 40px 0 0 50%;
+  z-index: var(--ks-layer-tools);
+  background: color-mix(in srgb, var(--ks-primary) 10%, transparent);
+}
+.workspace-drop-zone[data-over] { background: color-mix(in srgb, var(--ks-primary) 20%, transparent); }
+#resize-handle { position: relative; height: 4px; background: var(--ks-canvas); cursor: ns-resize; }
+#resize-handle[data-collapsed] { cursor: default; pointer-events: none; }
+#terminal-container {
+  height: var(--terminal-height, 300px);
+  display: flex;
+  flex-direction: column;
+  background: var(--ks-canvas);
+  border-top: 1px solid var(--ks-line);
+}
+.workspace-editor-group[data-over] { background: var(--ks-raised); }
+.workspace-sidebar {
+  flex: 0 0 212px;
+  min-width: 0;
+  background: var(--ks-panel);
+  border-right: 1px solid var(--ks-line);
+  display: flex;
+  flex-direction: column;
+}
+.workspace-explorer-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--ks-line);
+  color: var(--ks-muted);
+  font-size: var(--ks-sm);
+  font-weight: 600;
+}
+.workspace-files { flex: 1; overflow-y: auto; padding: 8px; }
+.workspace-files hr { margin: 8px 4px; border: 0; border-top: 1px solid var(--ks-line); }
+.workspace-file {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--ks-radius-sm);
+  font-size: var(--ks-md);
+  min-height: var(--ks-target);
+}
+.workspace-file-button { min-height: var(--ks-tool); gap: 8px; }
+.file-icon { display: grid; flex: 0 0 16px; place-items: center; font-size: var(--ks-lg); }
+.workspace-file[data-special] .file-icon { color: var(--color-accent-file); }
+.workspace-file:hover { background: var(--color-file-item-hover-bg, var(--ks-hover)); }
+.workspace-file:has([aria-current=true]) {
+  background: var(--ks-selected);
+  font-weight: 600;
+}
+.workspace-file[data-dragging], .workspace-tab[data-dragging] { opacity: .5; }
+.theme-toggle {
+  max-width: 5rem;
+  flex: none;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--ks-radius-sm);
+  background: var(--ks-raised);
+  font-size: var(--ks-sm);
+  color: var(--ks-ink);
+  cursor: pointer;
+}
+.theme-toggle:hover { background: var(--ks-selected); }
+.tab-bar-container:not([hidden]) {
+  display: flex;
+  position: relative;
+  flex: none;
+  height: 36px;
+  overflow: auto hidden;
+  background: var(--color-bg-tab);
+  box-shadow: inset 0 -1px var(--ks-line);
+}
+.workspace-tab[data-active=true] [role=tab] { font-weight: 600; }
+.workspace-tab [role=tab] { max-width: 18rem; text-overflow: ellipsis; overflow: hidden; }
+.workspace-status, .workspace-status > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: var(--ks-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.workspace-status {
+  justify-content: space-between;
+  background: var(--ks-panel);
+  color: var(--color-text-statusbar, var(--ks-muted));
+  padding: 0 12px;
+  min-height: 26px;
+  border-top: 1px solid var(--ks-line);
+  overflow-x: auto;
+}
+.workspace-status strong { color: inherit; font-weight: 500; }
+.workspace-status a { font-weight: 400; }
+.workspace-status a { color: inherit; text-decoration: none; }
+.workspace-status a:hover { text-decoration: underline; }
+.workspace-status a span { margin-right: 4px; }
+.workspace .workspace-titlebar {
+  font-size: var(--ks-md);
+  background: var(--color-bg-header, var(--ks-panel));
+  padding: 8px 12px;
+  gap: var(--ks-space-2);
+}
+.workspace-titlebar :is(button, a, input) {
+  min-height: var(--ks-target);
+  border-radius: var(--ks-radius-md);
+  transition: background-color var(--ks-fast);
+}
+.workspace-titlebar button.workspace-title,
+.workspace-titlebar > button[popovertarget] {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.workspace-titlebar button.workspace-title { font-size: .9375rem; letter-spacing: -.025em; padding: 0 12px 0 0; }
+.workspace-titlebar button svg { font-size: var(--ks-lg); }
+.workspace-titlebar form input {
+  color: var(--color-text-input);
+  font-variant-numeric: tabular-nums;
+  border-color: var(--color-border-input);
+}
+.workspace-titlebar form input::placeholder { color: var(--ks-muted); }
+.workspace-titlebar .workspace-more { width: 13rem; padding: 6px; border-radius: var(--ks-radius-lg); background: var(--ks-panel); }
+.workspace-titlebar .workspace-more :is(button, a) { border: 0; background: transparent; }
+.workspace-titlebar :is(button:enabled, a):hover { background-color: var(--ks-hover); }
+.workspace-titlebar .workspace-submit a, .workspace-titlebar button.desktop-copy,
+.workspace-titlebar > button[popovertarget], .workspace-titlebar .workspace-profile button[aria-haspopup],
+.workspace-titlebar form button { border-color: transparent; background: transparent; }
+.workspace-titlebar form button { background: var(--color-button-secondary-bg); }
+.workspace-titlebar :is(.workspace-submit, .workspace-profile, form) button:enabled:hover,
+.workspace-titlebar .workspace-submit a:hover { background: var(--ks-selected); }
+.workspace-titlebar .workspace-submit { gap: 2px; }
+.workspace-titlebar .workspace-title img { border-radius: 5px; }
+.workspace-titlebar .workspace-more :is(button, a):hover { background: var(--ks-raised); }
+.workspace-titlebar .workspace-more button.confirm-logout { color: var(--ks-error); background: color-mix(in srgb,var(--ks-error) 12%,var(--ks-panel)); }
+/* 저장 상태는 헤더 안에서 한 줄로 표시하고, 남는 폭만 사용한다. */
+.workspace-save-slot { display: flex; flex: 1 1 0; min-width: 8rem; color: var(--ks-muted); }
+.workspace-save-slot > div { flex-wrap: nowrap; }
+/* 저장 실패·충돌처럼 행동 버튼이 여러 개면 내용 폭만큼 차지하고 줄바꿈해 다른 헤더 버튼과 겹치지 않게 한다. */
+.workspace-save-slot:has(button + button) { flex: 0 1 auto; min-width: 0; }
+.workspace-save-slot:has(button + button) > div { flex-wrap: wrap; row-gap: 4px; }
+.workspace-titlebar .workspace-save-slot .workspace-download { display: inline-flex; align-items: center; gap: 6px; }
+/* 넓은 화면에서는 버튼 순서를 유지한 채 안내 문구만 말줄임해 헤더를 한 줄로 둔다. 전체 문구는 툴팁과 보조기기로 전달된다. */
+@media (min-width: 1281px) {
+  .workspace-save-slot:has(button + button) { flex: 1 1 0; min-width: auto; }
+  .workspace-save-slot:has(button + button) > div { flex: 1 1 auto; flex-wrap: nowrap; }
+  .workspace-save-slot:has(button + button) [role="status"] { flex: 1 1 auto; min-width: 8rem; }
+  .workspace-save-slot:has(button + button) button { flex: none; padding-inline: 8px; }
+  /* 충돌·실패 중에는 다른 헤더 요소를 조금씩 줄여 '클라우드 저장 충돌'과 세 동작이 같은 줄에 보이게 한다. */
+  .workspace .workspace-titlebar:has(.workspace-save-slot button + button) { gap: 6px; }
+  .workspace-titlebar:has(.workspace-save-slot button + button) form input { width: 6rem; }
+  .workspace-titlebar:has(.workspace-save-slot button + button) > button[popovertarget] span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* 충돌·실패 중에는 로고 옆 제품명 글자를 줄여 안내와 동작 버튼의 자리를 만든다. 버튼 이름은 그대로 읽힌다. */
+  .workspace-titlebar:has(.workspace-save-slot button + button) button.workspace-title { font-size: 0; gap: 0; padding-inline-end: 4px; }
+  /* 충돌·실패 중에는 AI 한도의 글자 표시만 숨기고 막대·잔여 수치·접근 가능한 이름은 유지한다. */
+  .workspace-titlebar:has(.workspace-save-slot button + button) .workspace-ai-usage > span:first-child {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.workspace-save-slot [role="status"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-save-slot:empty { display: none; }
+.workspace-save-slot > div { min-width: 0; font-size: var(--ks-sm); color: inherit; }
+.workspace-save-slot > div:is([data-state="partial"], [data-state="failed"], [data-state="conflict"]) { color: var(--ks-ink); }
+.workspace-titlebar .workspace-save-slot button {
+  min-height: var(--ks-tool);
+  border: 1px solid var(--ks-line);
+  background: var(--color-button-secondary-bg);
+  white-space: nowrap;
+}
+.workspace-cloud[data-empty] { display: contents; }
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
+  .workspace-titlebar button.workspace-title, .workspace-titlebar button.desktop-copy { display: none; }
+  .workspace-status { padding-inline: 6px; gap: 4px; }
+  /* 1행: 문제 번호와 더보기, 2행: 프로필·AI 한도·저장 상태·제출 */
+  .workspace-titlebar > button[popovertarget] { order: -1; justify-content: center; min-width: 44px; padding-inline: 8px; }
+  .workspace-titlebar > button[popovertarget] span { display: none; }
+  .workspace-titlebar > button[popovertarget] svg { display: block; font-size: 20px; }
+  .workspace .workspace-titlebar:has(.workspace-profile > button[aria-haspopup]) form { flex-basis: calc(100% - 52px); }
+  .workspace-titlebar .workspace-profile { order: 1; }
+  .workspace-titlebar .workspace-save-slot { order: 1; flex: 1 1 6rem; min-width: 4.5rem; }
+  .workspace-titlebar .workspace-save-slot:has(button + button) { order: 3; flex: 1 1 100%; }
+  .workspace-titlebar .workspace-submit { order: 2; margin-left: auto; }
+  .workspace .workspace-titlebar .workspace-save-slot button { min-height: 36px; }
+}
+@media (max-width: 350px) {
+  .workspace-status, .workspace-status > div { gap: 4px; }
+  /* 320px에서도 프로필·AI 한도·상태·제출이 한 줄에 들어가도록 상태 칸을 줄인다. */
+  .workspace-titlebar .workspace-save-slot { flex-basis: 4.5rem; }
+  .workspace .workspace-titlebar .workspace-save-slot button { padding-inline: 6px; }
+}
+
+/* 코드 복사: 두 문구를 같은 칸에 겹쳐 버튼 폭을 유지하고, 성공 표시만 잠시 바꾼다. */
+.copy-button { display: inline-grid; align-items: center; justify-items: center; }
+.copy-button > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: opacity var(--ks-expand), transform var(--ks-expand);
+}
+.copy-button-done { opacity: 0; transform: translateY(3px); color: var(--ks-success); font-weight: 600; }
+.copy-button[data-copied] .copy-button-label { opacity: 0; transform: translateY(-3px); }
+.copy-button[data-copied] .copy-button-done { opacity: 1; transform: none; }
+.copy-button-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .copy-button > .copy-button-done,
+  .copy-button[data-copied] > .copy-button-label { transform: none; }
+}

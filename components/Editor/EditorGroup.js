@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { editorTypography, resolveTheme } from '../../lib/theme.js';
+import { useState, useRef, useMemo } from 'react';
 import { useDrop } from 'react-dnd';
 import MonacoEditor from './MonacoEditor';
 import EditorTabs, { editorTabId } from './EditorTabs';
@@ -59,8 +60,10 @@ export default function EditorGroup({
   onExampleAttached,
   currentProblemNumber,
   currentThemeMode,
+  themeCss,
   isNewGroupDropZoneVisible = false,
 }) {
+  const typography = useMemo(() => editorTypography(resolveTheme(themeCss).variables), [themeCss]);
   const [hoverIndex, setHoverIndex] = useState(null);
   const tabBarRef = useRef(null);
 
@@ -166,16 +169,8 @@ export default function EditorGroup({
       className="workspace-editor-group"
       data-active={isActive}
       data-mobile-pane={mobilePane}
-      style={{
-        flex: `${parseFloat(group.width) || 1} 1 0px`,
-        minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        backgroundColor: (isOver || isActive) ? 'var(--color-bg-header)' : 'var(--color-bg-main)',
-        cursor: 'default',
-        overflow: 'hidden'
-      }}
+      data-over={isOver || undefined}
+      style={{ '--group-size': parseFloat(group.width) || 1 }}
     >
       {/* 탭 바 */}
       <div 
@@ -186,16 +181,7 @@ export default function EditorGroup({
         className="tab-bar-container"
         role="tablist"
         aria-label={`편집기 그룹 ${group.id + 1} 탭`}
-        style={{
-          height: '35px',
-          backgroundColor: 'var(--color-bg-tab)',
-          display: singleMobileTab ? 'none' : 'flex',
-          alignItems: 'flex-end',
-          overflowX: 'auto',
-          overflowY: 'hidden',
-          borderBottom: '1px solid var(--color-border-default)',
-          position: 'relative'
-        }}
+        hidden={singleMobileTab}
       >
         {group.tabs.map((filename, index) => {
           const shouldEnableDoubleClick = filename === 'style.css' || filename === problemInfo?.filename;
@@ -205,21 +191,8 @@ export default function EditorGroup({
           const showIndicatorAfter = isOver && isLastTab && hoverIndex === group.tabs.length;
           
           return (
-            <div key={filename} style={{ position: 'relative' }}>
-              {showIndicator && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 'var(--color-tab-drag-indicator-width, 2px)',
-                    backgroundColor: 'var(--color-tab-drag-indicator-color, var(--color-accent-primary))',
-                    zIndex: 10,
-                    pointerEvents: 'none'
-                  }}
-                />
-              )}
+            <div key={filename} className="workspace-tab-slot"
+              data-drop-before={showIndicator || undefined} data-drop-after={showIndicatorAfter || undefined}>
               <EditorTabs
                 filename={filename}
                 groupId={group.id}
@@ -228,20 +201,7 @@ export default function EditorGroup({
                 onClick={() => onTabClick(filename, group.id)}
                 onDoubleClick={shouldEnableDoubleClick ? () => onTabDoubleClick(filename) : undefined}
               />
-              {showIndicatorAfter && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 'var(--color-tab-drag-indicator-width, 2px)',
-                    backgroundColor: 'var(--color-tab-drag-indicator-color, var(--color-accent-primary))',
-                    zIndex: 10,
-                    pointerEvents: 'none'
-                  }}
-                />
-              )}
+
             </div>
           );
         })}
@@ -249,21 +209,17 @@ export default function EditorGroup({
 
       {isProblemHtml && (
         <div className="workspace-preview-controls">
-          <button type="button" onClick={() => onTabDoubleClick(activeFile)}>
+          <button type="button" className="workspace-view-toggle" onClick={() => onTabDoubleClick(activeFile)}>
             {problemHtmlViewMode ? 'HTML 소스 보기' : '미리보기'}
           </button>
+          {/* 추천은 미리보기에서만, 전환 버튼 오른쪽 같은 행에 둔다. */}
+          {problemHtmlViewMode && <button type="button" onClick={() => onAskRecommendation(`백준 ${problemInfo.problemId}번과 비슷한 문제를 추천해줘`)}>
+            비슷한 문제 추천
+          </button>}
         </div>
       )}
       {/* 에디터 영역 */}
-      <div 
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          minHeight: 0,
-          overflow: 'hidden',
-          position: 'relative'
-        }}
+      <div className="workspace-editor-stack"
         onClickCapture={() => {
           if (!mobileSideFile && onEditorClick && group.activeTab && group.activeTab !== adminTabId) {
             onEditorClick(group.activeTab, group.id);
@@ -271,14 +227,7 @@ export default function EditorGroup({
         }}
       >
         {group.tabs.length === 0 ? (
-          <div style={{
-            flex: 1,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--empty-editor-text)',
-            fontSize: '14px'
-          }}>
+          <div className="workspace-empty-editor">
             파일을 열어주세요
           </div>
         ) : (
@@ -291,20 +240,11 @@ export default function EditorGroup({
             const fileIsProblemHtml = filename === problemInfo?.filename;
 
             // 모든 탭의 에디터를 렌더링하되, 활성 탭만 표시 (undo/redo 히스토리 유지)
-            const containerStyle = {
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              display: isActive || sideCode ? 'flex' : 'none',
-              flexDirection: 'column'
-            };
 
             const tabId = editorTabId(group.id, filename);
             const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': singleMobileTab ? undefined : tabId,
               'aria-label': singleMobileTab ? filename : undefined,
-              'data-mobile-code': sideCode || undefined, style: containerStyle };
+              'data-mobile-code': sideCode || undefined, className: 'workspace-editor-panel', hidden: !isActive && !sideCode };
             if (filename === adminTabId) {
               return account?.isAdmin === true ? (
                 <div key={filename} {...panelProps}>
@@ -354,20 +294,16 @@ export default function EditorGroup({
                 <div key={`${group.id}-${filename}-problem`} {...panelProps}>
                   <ProblemViewer 
                     html={files[filename] || ''} 
-                    css={files['style.css'] || ''}
+                    css={themeCss || ''}
                     problemNumber={currentProblemNumber}
                     memberId={account?.id} visible={groupVisible && isActive}
                     themeMode={currentThemeMode}
                   />
-                  <div className="workspace-preview-controls">
-                    <button type="button" onClick={() => onAskRecommendation(`백준 ${problemInfo.problemId}번과 비슷한 문제를 추천해줘`)}>
-                      비슷한 문제 추천
-                    </button>
-                  </div>
                 </div>
               ) : (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    options={typography}
                     memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
                     value={files[filename] || ''}
@@ -381,9 +317,10 @@ export default function EditorGroup({
               return (
                 <div key={`${group.id}-${filename}`} {...panelProps}>
                   <MonacoEditor
+                    options={typography}
                     memberId={account?.id}
                     editorKey={`${group.id}-${filename}`}
-                    value={files[filename] || ''}
+                    value={filename === 'style.css' ? themeCss : files[filename] || ''}
                     language={fileLanguage}
                     onMobileCursorChange={sideCode || (isActive && groupVisible) ? onMobileCursorChange : undefined}
                     onChange={(value) => onEditorChange(value, filename)}

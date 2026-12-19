@@ -1,3 +1,4 @@
+import { invokeWithProgress, withProgress } from '../../../lib/aiProgressServer.js';
 import { ChatOpenAI } from '@langchain/openai';
 import { getAuthConfig, getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { findRecommendations, practiceTags, recentSolves, recommendationContext, recommendationPlan, tagProgress } from '../../../lib/problemRecommendations.js';
@@ -62,7 +63,11 @@ async function loadSolvesData(memberId, config, signal) {
   return { access, progress: await progress.json() };
 }
 
-export async function POST(request) {
+export function POST(request) {
+  return withProgress(request, handlePost);
+}
+
+async function handlePost(request, publish) {
   const config = getAuthConfig();
   if (!isSameOrigin(request, config)) return json({ error: '요청 출처를 확인할 수 없습니다.' }, 403);
   let member;
@@ -129,7 +134,7 @@ export async function POST(request) {
         : { maxTokens: 950 }),
     });
     async function ask(messages, format) {
-      const answer = await metric.measure(() => model.invoke(messages, { signal, ...(format && { response_format: { type: format } }) }));
+      const answer = await metric.measure(() => invokeWithProgress(model, publish, messages, { signal, ...(format && { response_format: { type: format } }) }));
       metric.observe(answer.usage_metadata, answer.response_metadata);
       if (answer.usage_metadata) {
         usage.input_tokens += answer.usage_metadata.input_tokens ?? 0;

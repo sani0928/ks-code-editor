@@ -1,6 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import AiProgress from '../UI/AiProgress.js';
+import { fetchWithProgress } from '../../lib/aiProgress';
+import Skeleton from '../UI/Skeleton.js';
+import { dismissDialog } from '../../lib/dialogMotion';
+import { Dialog, Tabs, Switch, Checkbox, IconButton } from '../UI/Controls.js';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PiCaretRightBold, PiCheckCircleBold, PiPlayBold, PiPlusBold, PiQuestionBold,
@@ -88,6 +93,7 @@ function Counterexample({ view, onAdd, onRun, dailyUsage }) {
   const [proposal, setProposal] = useState(() => items.find(e => initial && duplicateInput(e.input, [initial.input])) ?? initial ?? items[0] ?? null);
   const [addedInputs, setAddedInputs] = useState([]);
   const added = proposal && duplicateInput(proposal.input, addedInputs);
+  const [progress, setProgress] = useState('');
   const [busy, setBusy] = useState('');
   const [outcome, setOutcome] = useState(() => replayCase(proposal, view.codeKey, view.problem, view.references ?? view.rows));
   const [storageError, setStorageError] = useState(view.storageError);
@@ -136,15 +142,16 @@ function Counterexample({ view, onAdd, onRun, dailyUsage }) {
     if (request.current || busy || !onRun || exhausted) return;
     const controller = new AbortController();
     request.current = controller;
+    setProgress('');
     setBusy('search');
     setFeedback('');
     try {
       const known = [...(proposal ? [proposal.input] : []), ...items.map(e => e.input), ...seen.current, ...(view.known ?? [])];
-      const response = await fetch('/api/code-evaluation', {
+      const response = await fetchWithProgress('/api/code-evaluation', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...view.input, mode: 'counterexample', excludeInputs: excludedInputs(known) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)]),
-      });
+      }, setProgress);
       const data = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) {
@@ -204,11 +211,11 @@ function Counterexample({ view, onAdd, onRun, dailyUsage }) {
             {proposal ? '새 반례 탐색' : '옜다반례'}
           </button>}
         <span className="boundary-cost">AI 한도 1회를 사용해요.</span>
-        <label><input type="checkbox" disabled={!!busy} checked={automatic}
+        <label><Switch disabled={!!busy} checked={automatic}
           onChange={event => setAutomatic(event.target.checked)} /> 현재 코드로 자동 실행</label>
       </div>
       {remote && automatic && <p className="evaluation-note">새 입력이 나오면 원격 실행 1회가 집계돼요.</p>}
-      <div role="status">{busy === 'search' ? '중복되지 않는 반례를 찾고 있어요…' : feedback || (exhausted && '오늘의 AI 사용 한도를 모두 사용했어요.')}</div>
+      <div role="status">{busy === 'search' ? <AiProgress kind="counterexample" text={progress}><Skeleton label="중복되지 않는 반례를 찾고 있어요" /></AiProgress> : feedback || (exhausted && '오늘의 AI 사용 한도를 모두 사용했어요.')}</div>
     </div>}
     {storageError && <p role="alert">반례를 저장하거나 불러오지 못했어요. 브라우저 저장 공간을 확인해 주세요.</p>}
     {items.length > 0 && <label className="evaluation-shared">저장된 반례 · {items.length}
@@ -266,7 +273,7 @@ function RunEvidence({ view: { input, rows }, onRecord }) {
         <span>추가 테스트 {extra.passed}/{extra.total} 통과</span>
       </>}
       {failures > 0 && failures < rows.length &&
-        <label><input type="checkbox" checked={failuresOnly} onChange={event => setFailuresOnly(event.target.checked)} />
+        <label><Checkbox checked={failuresOnly} onChange={event => setFailuresOnly(event.target.checked)} />
           실패·오류만 ({failures})</label>}
     </div>
     {input.missingRuns > 0 && <p className="evaluation-note">부분 평가 · 현재 코드에서 평가할 수 있는 실행 결과가 없는 테스트 {input.missingRuns}건을 제외했어요.</p>}
@@ -340,26 +347,8 @@ function EvaluationDetails({ view, onAdd, onRun, onRecord, dailyUsage }) {
     setSelected(index);
   }
 
-  function navigate(event) {
-    const next = { ArrowRight: (selected + 1) % tabs.length, ArrowLeft: (selected + tabs.length - 1) % tabs.length,
-      Home: 0, End: tabs.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    event.currentTarget.children[next].focus();
-    select(next);
-  }
-
   return <div ref={details} className="evaluation-details">
-    <div role="tablist" aria-label="평가 상세" onKeyDown={navigate}>
-      {tabs.map(([label], index) => <button key={label} type="button" role="tab"
-        id={`evaluation-tab-${index}`} aria-controls={`evaluation-panel-${index}`}
-        aria-selected={selected === index} tabIndex={selected === index ? 0 : -1}
-        onClick={() => select(index)}>{label}</button>)}
-    </div>
-    {tabs.map(([label, panel], index) => <div key={label} role="tabpanel" tabIndex={0}
-      id={`evaluation-panel-${index}`} aria-labelledby={`evaluation-tab-${index}`} hidden={selected !== index}>
-      {panel}
-    </div>)}
+    <Tabs prefix="evaluation" label="평가 상세" tabs={tabs} selected={selected} onSelect={select} />
   </div>;
 }
 
@@ -408,14 +397,14 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
   }
   const title = problem.title.replace(/\b([A-Za-z])\s*\+\s*(?=[A-Za-z]\b)/g, '$1 + ');
   return (
-    <dialog ref={dialog} className="code-evaluation-dialog" data-counterexample={view.searchOnly || undefined} aria-labelledby="code-evaluation-title" onClose={close}>
-      <header>
+    <Dialog size="wide" ref={dialog} className="code-evaluation-dialog" data-counterexample={view.searchOnly || undefined} aria-labelledby="code-evaluation-title" onCancel={dismissDialog} onClose={close}>
+      <header data-window-head="">
         <div>
           <h2 id="code-evaluation-title">{view.searchOnly ? '옜다반례' : '옜다평가'}</h2>
           <p>문제 {problem.problemId}번 · {title} / {filename}</p>
         </div>
         {onStopCounterexample && <button type="button" className="boundary-stop" onClick={onStopCounterexample}>실행 중지</button>}
-        <button type="button" aria-label="닫기" onClick={() => dialog.current.close()}><PiXBold aria-hidden="true" /></button>
+        <IconButton data-window-close="" label="닫기" onClick={dismissDialog}><PiXBold aria-hidden="true" /></IconButton>
       </header>
       <div className="code-evaluation-content">
         {codeOnly && <p className="evaluation-note">원격 실행 결과가 없어 문제와 코드만 분석해요. {view.searchOnly
@@ -455,9 +444,10 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
           <p role="alert">{error}</p>
           <ConfirmedFailures view={view} />
           {retry && <button type="button" onClick={retry}>다시 시도</button>}
-        </> : <p role="status">{view.searchOnly ? '저장된 반례를 확인하고 있어요' : codeOnly ? '문제와 코드를 분석하고 있어요' : '코드와 실행 결과를 종합해서 평가중이에요'}<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
+        </> : view.searchOnly ? <Skeleton variant="evaluation" label="저장된 반례 확인 중" />
+          : <AiProgress kind="evaluation" text={view.progress}><Skeleton variant="evaluation" label="코드 평가 중" /></AiProgress>}
       </div>
-    </dialog>
+    </Dialog>
   );
 }
 
@@ -483,6 +473,16 @@ function EvaluationControl({ accountId, problem, execution, recheckTarget, runni
     catch { return false; }
   }, () => false);
   useEffect(() => () => request.current?.abort(), []);
+  const reasonId = useId();
+  const [shownReason, setShownReason] = useState('');
+  useEffect(() => {
+    if (!shownReason) return;
+    const timer = setTimeout(() => setShownReason(''), 4000);
+    return () => clearTimeout(timer);
+  }, [shownReason]);
+  // 비활성 사유는 title 대신 버튼 설명과 눌렀을 때의 안내로 보여 준다.
+  const evaluationReason = unavailable ? unavailableReason || '현재 문제에서 이 코드를 실행한 뒤 평가할 수 있어요.' : '';
+  const caseReason = unavailable && !canRecheck ? evaluationReason.replace('옜다평가', '옜다반례') : '';
 
   async function evaluate(searchOnly = false) {
     const recheckOnly = searchOnly && canRecheck;
@@ -545,10 +545,10 @@ function EvaluationControl({ accountId, problem, execution, recheckTarget, runni
         return;
       }
       contactedServer = true;
-      const response = await fetch('/api/code-evaluation', {
+      const response = await fetchWithProgress('/api/code-evaluation', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)]),
-      });
+      }, progress => setView(previous => ({ ...previous, progress })));
       const result = await response.json().catch(() => null);
       if (controller.signal.aborted) return;
       if (!response.ok) {
@@ -576,14 +576,22 @@ function EvaluationControl({ accountId, problem, execution, recheckTarget, runni
   }
 
   return <>
-    <span className="execution-evaluation-control" title={unavailableReason || (execution?.status === 'unavailable' ? '실행 결과 없이 코드만 평가해요 (75점 만점)' : undefined)}>
-      <button type="button" className="execution-evaluation" disabled={unavailable || pending} onClick={() => evaluate()}>
+    <span className="execution-evaluation-control">
+      <button type="button" className="execution-evaluation" disabled={pending} aria-disabled={Boolean(evaluationReason) || undefined}
+        aria-describedby={evaluationReason ? reasonId + '-evaluation' : undefined}
+        title={evaluationReason || (execution?.status === 'unavailable' ? '실행 결과 없이 코드만 평가해요 (75점 만점)' : '옜다평가 · 실행 근거로 코드 평가')}
+        onClick={() => evaluationReason ? setShownReason(evaluationReason) : evaluate()}>
         옜다평가
       </button>
-      <button type="button" className="execution-find-case" aria-label="옜다반례" title={canRecheck ? '옜다반례 · 저장된 반례 재검증' : unavailableReason?.replace('옜다평가', '옜다반례') || '옜다반례 · 코드가 놓친 입력 탐색'}
-        disabled={(unavailable && !canRecheck) || pending} onClick={() => evaluate(true)}>
+      <button type="button" className="execution-find-case" aria-label="옜다반례" disabled={pending} aria-disabled={Boolean(caseReason) || undefined}
+        aria-describedby={caseReason ? reasonId + '-case' : undefined}
+        title={caseReason || (canRecheck ? '옜다반례 · 저장된 반례 재검증' : '옜다반례 · 코드가 놓친 입력 탐색')}
+        onClick={() => caseReason ? setShownReason(caseReason) : evaluate(true)}>
         옜다반례
       </button>
+      <span hidden id={reasonId + '-evaluation'}>{evaluationReason}</span>
+      <span hidden id={reasonId + '-case'}>{caseReason}</span>
+      <span className="execution-reason" role="status" aria-live="polite">{shownReason}</span>
     </span>
     {/* The terminal is hidden when a narrow viewport switches to the code view. */}
     {open && view && (!view.input || view.input.code === (view.recheckOnly ? recheckTarget : execution?.run)?.code) && createPortal(

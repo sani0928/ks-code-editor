@@ -1,0 +1,39 @@
+:root {
+  --ks-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --ks-mono: Consolas, "Courier New", monospace;
+  --ks-xs: .6875rem;
+  --ks-sm: .75rem;
+  --ks-md: .8125rem;
+  --ks-base: .875rem;
+  --ks-lg: 1rem;
+  --ks-xl: 1.125rem;
+  --ks-2xl: 1.375rem;
+  --ks-3xl: 1.75rem;
+  --ks-space-1: 4px;
+  --ks-space-2: 8px;
+  --ks-space-3: 12px;
+  --ks-space-4: 16px;
+  --ks-space-5: 20px;
+  --ks-space-6: 24px;
+  --ks-space-8: 32px;
+  --ks-radius-sm: 4px;
+  --ks-radius-md: 6px;
+  --ks-radius-lg: 10px;
+  --ks-radius-xl: 16px;
+  --ks-shadow-menu: 0 4px 16px rgb(0 0 0 / 16%);
+  --ks-shadow-dialog: 0 12px 40px rgb(0 0 0 / 28%);
+  --ks-overlay: rgb(0 0 0 / 56%);
+  --ks-fast: 120ms;
+  --ks-expand: 180ms;
+  --ks-layer-tools: 10;
+  --ks-layer-pet: 20;
+  --ks-layer-menu: 30;
+  --ks-target: 32px;
+  --ks-tool: 28px;
+}
+@media (pointer: coarse) {
+  :root { --ks-target: 44px; --ks-tool: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --ks-fast: 0ms; --ks-expand: 0ms; }
+}

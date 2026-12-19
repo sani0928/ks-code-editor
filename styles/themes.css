@@ -1,0 +1,60 @@
+:root {
+  color-scheme: dark;
+  --ks-canvas: var(--color-bg-main, #1e1e1e);
+  --ks-panel: var(--color-bg-sidebar, #252526);
+  --ks-raised: var(--color-bg-header, #303031);
+  --ks-line: var(--color-border-default, #3b3b3d);
+  --ks-ink: var(--color-text-primary, #cccccc);
+  --ks-muted: var(--color-text-secondary, #a4a4a8);
+  /* Neutral emphasis is separate from the action button fill. */
+  --ks-primary: var(--color-accent-primary, #c8c8ca);
+  --ks-action: var(--color-button-primary-bg, #34669d);
+  --ks-on-primary: var(--color-text-button, #ffffff);
+  --ks-hint-icon: var(--color-ai-hint, #8cbcff);
+  --ks-recommend-icon: var(--color-ai-recommend, #85d89c);
+  --ks-evaluation-button: var(--color-ai-evaluation, #7048c3);
+  --ks-counterexample-button: var(--color-ai-counterexample, #ac5137);
+  --ks-hint: #a6b8cf;
+  --ks-recommend: #a1beaa;
+  --ks-evaluation: #bfb1cf;
+  --ks-counterexample: #d0aa9b;
+  --ks-success: var(--color-success, #8cbea0);
+  --ks-warning: var(--color-warning, #cfb47f);
+  --ks-error: var(--color-error, #d99999);
+  --ks-focus: var(--color-border-focus, #ababaf);
+}
+
+html[data-ks-theme="light"] {
+  color-scheme: light;
+  --ks-canvas: var(--color-bg-main, #f4f6f8);
+  --ks-panel: var(--color-bg-sidebar, #ffffff);
+  --ks-raised: var(--color-bg-header, #edf0f4);
+  --ks-line: var(--color-border-default, #d4d9e1);
+  --ks-ink: var(--color-text-primary, #1f2733);
+  --ks-muted: var(--color-text-secondary, #526073);
+  --ks-primary: var(--color-accent-primary, #37373b);
+  --ks-action: var(--color-button-primary-bg, #34669d);
+  --ks-on-primary: var(--color-text-button, #ffffff);
+  --ks-hint-icon: var(--color-ai-hint, #1958a8);
+  --ks-recommend-icon: var(--color-ai-recommend, #256837);
+  --ks-hint: #1958a8;
+  --ks-recommend: #256837;
+  --ks-evaluation: #6937a7;
+  --ks-counterexample: #993f25;
+  --ks-success: var(--color-success, #11653e);
+  --ks-warning: var(--color-warning, #875100);
+  --ks-error: var(--color-error, #b12639);
+  --ks-focus: var(--color-border-focus, #616167);
+}
+
+:root {
+  --color-output-success: var(--ks-success);
+  --color-output-error: var(--ks-error);
+  --color-accent-error: var(--ks-error);
+}
+
+:root {
+  --ks-selected: var(--color-bg-selected, color-mix(in srgb, var(--ks-ink) 12%, var(--ks-panel)));
+  --ks-hover: var(--color-bg-hover, color-mix(in srgb, var(--ks-ink) 6%, var(--ks-panel)));
+  --ks-separator: color-mix(in srgb, var(--ks-line) 78%, transparent);
+}

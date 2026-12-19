@@ -1,0 +1,26 @@
+/* Keep keyboard navigation visible without restyling the editor's own controls. */
+:where(.workspace, dialog) :where(button, input, textarea, select, summary, a, [tabindex]):not(:where(.monaco-editor *)):focus-visible {
+  outline: 2px solid var(--ks-focus);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .workspace :where(dialog, .workspace-more) :is(button, select):not(:where(.monaco-editor *)) { min-height: 44px; }
+  .workspace dialog :is(select, textarea, input:not([type=checkbox], [type=radio])):not(:where(.monaco-editor *)) {
+    font-size: max(1rem, 16px);
+  }
+  .workspace .workspace-tab .workspace-tab-close { min-width: 36px; height: 100%; }
+  .workspace .tab-bar-container { height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.workspace-titlebar, .workspace-sidebar, .execution-panel, dialog) :is(button, input, a, [role=tab]) {
+    transition-duration: 0s;
+  }
+}
+@media (forced-colors: active) {
+  .workspace :is([aria-selected=true], [aria-current=true], [aria-pressed=true], .workspace-tab[data-active=true]) {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+  .workspace :focus-visible { outline: 2px solid Highlight; }
+}

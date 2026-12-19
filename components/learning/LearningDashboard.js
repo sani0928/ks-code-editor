@@ -136,14 +136,11 @@ function MemberDashboard({ member, activities, solves, coverage, onOpenProblem, 
     <div className={styles.dashboard} role="region" aria-labelledby={`${id}-title`}>
       <div className={styles.content}>
         <header className={styles.header}>
+          {/* 창 제목(내 학습)과 탭(대시보드)을 반복하지 않고 집계 기간을 제목으로 쓴다. */}
           <div>
-            <h1 id={`${id}-title`}>학습 대시보드</h1>
-            {member.handle && <p className={styles.smallPrint}>{member.handle}님의 학습 기록</p>}
+            <h1 id={`${id}-title`}>{period.year}년 {period.month}월 기록</h1>
+            <p className={styles.smallPrint}>{dateRange(period)} · 한국 시간{member.handle && ` · ${member.handle}`}</p>
           </div>
-          <p className={styles.period}>
-            <strong>{period.year}년 {period.month}월</strong>
-            <span>{dateRange(period)} · 한국 시간</span>
-          </p>
         </header>
 
         {goals}
@@ -161,12 +158,17 @@ function MemberDashboard({ member, activities, solves, coverage, onOpenProblem, 
 
           <section className={styles.editorPanel} aria-labelledby={`${id}-editor`}>
             <h2 id={`${id}-editor`}>에디터 학습 기록</h2>
-            <dl className={styles.metrics}>
-              <Metric label="이번 달 학습" count={studyDayCount} unit="일" />
-              <Metric label="현재 연속" count={streaks.current} unit="일" />
-              <Metric label="최장 연속" count={streaks.longest} unit="일" />
-            </dl>
-            <p className={styles.smallPrint}>테스트를 끝내거나 복습을 완료한 날을 세어요. 연속일은 저장된 전체 기록을 기준으로 해요.</p>
+            {studyDayCount || streaks.longest ? <>
+              <dl className={styles.metrics}>
+                <Metric label="이번 달 학습" count={studyDayCount} unit="일" />
+                <Metric label="현재 연속" count={streaks.current} unit="일" />
+                <Metric label="최장 연속" count={streaks.longest} unit="일" />
+              </dl>
+              <p className={styles.smallPrint}>테스트를 끝내거나 복습을 완료한 날을 세어요. 연속일은 저장된 전체 기록을 기준으로 해요.</p>
+            </> : <div className={styles.firstRecord}>
+              <p>아직 이번 달 학습 기록이 없어요.</p>
+              <p className={styles.smallPrint}>문제를 가져와 OUTPUT에서 예제를 모두 실행하거나 오답노트 복습을 완료하면 그날이 학습일로 기록돼요.</p>
+            </div>}
           </section>
         </div>
 
@@ -187,7 +189,6 @@ export default function LearningDashboard(props) {
   return (
     <div className={styles.dashboard}>
       <div className={styles.content}>
-        <h1>학습 대시보드</h1>
         <p className={styles.empty}>solved.ac로 로그인하면 내 학습 기록을 볼 수 있어요.</p>
       </div>
     </div>

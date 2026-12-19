@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from './Skeleton.js';
 import { useId, useRef, useState } from 'react';
 import styles from './MemberSyncPanel.module.css';
 
@@ -56,7 +57,7 @@ export default function MemberSyncPanel({
               <li key={kind} className={styles.row}>
                 <div className={styles.rowHeading}>
                   <strong>{label}</strong>
-                  <span className={styles.status} data-state={status} role="status">{statusLabels[status]}</span>
+                  <span className={styles.status} data-state={status} role="status">{status === 'checking' ? <Skeleton variant="inline" label={statusLabels[status]} /> : statusLabels[status]}</span>
                 </div>
                 {detail && <p>{detail}</p>}
                 {status === 'conflict' && (

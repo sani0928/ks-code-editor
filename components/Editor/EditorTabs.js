@@ -43,8 +43,8 @@ export default function DraggableTab({ filename, groupId, isActive, onClose, onC
   }
 
   return (
-    <div ref={drag} className="workspace-tab" data-active={isActive} style={{ opacity: isDragging ? .5 : 1 }}>
-      <button type="button" role="tab" id={id} aria-controls={`${id}-panel`} aria-selected={isActive}
+    <div ref={drag} className="workspace-tab" data-active={isActive} data-dragging={isDragging || undefined}>
+      <button type="button" role="tab" title={label} id={id} aria-controls={`${id}-panel`} aria-selected={isActive}
         tabIndex={isActive ? 0 : -1} onClick={onClick} onDoubleClick={onDoubleClick} onKeyDown={navigate}>
         {label}
       </button>
