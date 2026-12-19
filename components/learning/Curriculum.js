@@ -83,6 +83,7 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
   const usesAi = prepared.request.slots.some(Boolean);
   const [check, setCheck] = useState({ statuses: {} });
   const [refresh, setRefresh] = useState(0);
+  const forceLookup = useRef(false);
   const showProgress = Boolean(plan && !past && !preview);
   const needsLookup = showProgress && weeks.some(week => week.tasks.some(task => task.kind === 'problem'));
   const progress = weeks.map(week => weekProgress(week, check.statuses, activities, reviews));
@@ -96,7 +97,9 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
       request = current;
       setCheck(previous => ({ ...previous, checking: true }));
       try {
-        const response = await fetch('/api/curriculum', { cache: 'no-store',
+        const url = forceLookup.current ? '/api/curriculum?refresh=1' : '/api/curriculum';
+        forceLookup.current = false;
+        const response = await fetch(url, { cache: 'no-store',
           signal: AbortSignal.any([current.signal, AbortSignal.timeout(13000)]) });
         const result = await response.json();
         if (current.signal.aborted) return;
@@ -104,7 +107,7 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
         if (!response.ok || result.memberId !== memberId || !result.statuses) throw new Error();
         setCheck({ statuses: result.statuses });
       } catch {
-        if (!current.signal.aborted) setCheck({ statuses: {} });
+        if (!current.signal.aborted) setCheck(previous => ({ ...previous, checking: false }));
       } finally {
         request = null;
       }
@@ -289,7 +292,7 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
         </div>}
       </div>
       {error && <p role="alert" className={styles.error}>{error.error}
-        {error.code === 'SOLVES_REQUIRED' && <a href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>}
+        {error.code === 'SOLVES_REQUIRED' && <a href="/api/auth/solved-ac">다시 로그인</a>}
       </p>}
 
       {!scheduled && <div className={styles.empty}>
@@ -302,11 +305,11 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
       </>}
       {showProgress && next >= 0 && <div className={styles.tracking}>
         <span>새 문제는 solved.ac 해결, 복습은 오답노트 재도전 통과로 집계해요.</span>
-        {needsLookup && <button type="button" disabled={check.checking || !!busy} onClick={() => setRefresh(n => n + 1)}>
+        {needsLookup && <button type="button" disabled={check.checking || !!busy} onClick={() => { forceLookup.current = true; setRefresh(n => n + 1); }}>
           <FiRefreshCw aria-hidden />{check.checking ? '확인 중…' : '진행률 새로고침'}
         </button>}
         {needsLookup && !check.checking && progress.some(item => item.unknown) &&
-          <span role="status">{check.connect ? <a href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
+          <span role="status">{check.connect ? <a href="/api/auth/solved-ac">다시 로그인</a>
             : '확인하지 못한 문제가 있어요. 잠시 후 진행률을 새로고침해 주세요.'}</span>}
       </div>}
       {(past || scheduled) && <ol className={styles.weeks}>

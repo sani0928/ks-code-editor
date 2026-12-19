@@ -18,7 +18,7 @@ export async function POST(request) {
       return Response.json({ error: '올바른 백준 문제 번호를 입력하세요.' }, { status: 400 });
     }
 
-    const url = `https://www.acmicpc.net/problem/${problemId}`;
+    const url = `https://acmicpc.net/problem/${problemId}`;
     started = performance.now();
     const [response, solvedProblem, catalog] = await Promise.all([
       fetch(url, {

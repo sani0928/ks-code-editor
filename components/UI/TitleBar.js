@@ -5,6 +5,7 @@ import UpdateHistory from './UpdateHistory';
 import SolvedAcLogin from './SolvedAcLogin';
 import AiDailyUsage from './AiDailyUsage';
 import MockExam from '../Exam/MockExam';
+import { trackSubmission } from '../viewers/ProblemSolveStatus.js';
 import { getTierColor } from '../../lib/utils';
 
 const farewells = [
@@ -93,6 +94,7 @@ export default function TitleBar({
 
         <button className="desktop-copy" type="button" onClick={onCopyCode} disabled={!codeAvailable}>코드 복사</button>
         {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
+          onClick={() => trackSubmission(account?.id, currentProblemNumber)}
           target="_blank" rel="noopener noreferrer">백준 제출</a>}
       </div>
       <button type="button" ref={moreButton} popoverTarget="workspace-more">더보기</button>

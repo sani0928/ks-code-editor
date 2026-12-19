@@ -91,61 +91,49 @@ test('solves authorization keeps the login and prevents another solved.ac accoun
 
 test('login and recommendation share solves consent but keep their return destinations and session', async t => {
   configure(t);
-  let signedIn = false;
-  let saved;
+  let writes = 0;
   let saveFails = false;
   let scope = 'profile solves offline.access';
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
-    if (sql.includes('INSERT INTO members')) {
-      assert.deepEqual(values.slice(0, 2), [5, 'member']);
-      signedIn = true;
-      return { rows: [{ registered: false }] };
-    }
+    assert.match(sql, /INSERT INTO members/);
     assert.match(sql, /INSERT INTO solved_ac_solves_grants/);
-    assert.equal(signedIn, true);
+    assert.match(sql, /INSERT INTO member_sessions/);
+    assert.deepEqual(values.slice(0, 2), [5, 'member']);
+    assert.doesNotMatch(JSON.stringify(values), /fixture-access|fixture-refresh/);
     if (saveFails) throw new Error('fixture storage unavailable');
-    saved = values;
+    writes++;
+    return { rows: [{ registered: false }] };
   });
   t.mock.method(globalThis, 'fetch', async url => url.endsWith('/oauth/token') ? Response.json({
     access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600, scope,
   }) : Response.json({ id: 5, handle: 'member' }));
 
   async function complete(purpose = 'recommendation') {
-    signedIn = false;
     const start = await startOAuth(new Request(`${origin}/api/auth/solved-ac${purpose ? '?purpose=' + purpose : ''}`));
     const authorization = new URL(start.headers.get('location'));
-    assert.equal(authorization.searchParams.get('scope'), purpose === 'profile' ? 'profile' : 'profile solves offline.access');
+    assert.equal(authorization.searchParams.get('scope'), 'profile solves offline.access');
     const flowCookie = start.headers.get('set-cookie').split(';')[0];
     const callback = await completeOAuth(new Request(
       `${process.env.SOLVED_AC_REDIRECT_URI}?code=fixture&state=${authorization.searchParams.get('state')}`,
       { headers: { cookie: flowCookie } },
     ));
-    assert.equal(signedIn, true);
-    assert.match(callback.headers.getSetCookie()[1], /^__Host-ksc-session-\d{13}-[a-f0-9]{16}=/);
     const params = new URL(callback.headers.get('location')).searchParams;
-    if (purpose === 'recommendation') return params.get('recommendation');
-    assert.equal(params.has('recommendation'), false);
-    assert.equal(params.get('auth'), 'success');
-    return params.get('solves');
+    const result = params.get(purpose === 'recommendation' ? 'recommendation' : 'auth');
+    assert.equal(callback.headers.getSetCookie().length, ['success', 'connected'].includes(result) ? 2 : 1);
+    return result;
   }
-
-  assert.equal(await complete('profile'), null);
-  assert.equal(saved, undefined);
-  assert.equal(await complete(''), null);
-  assert.equal(saved[0], '5');
-  saved = undefined;
+  assert.equal(await complete('profile'), 'success');
+  assert.equal(await complete(''), 'success');
   assert.equal(await complete(), 'connected');
-  assert.equal(saved[0], '5');
-  assert.doesNotMatch(JSON.stringify(saved), /fixture-access|fixture-refresh/);
-  saved = undefined;
+  assert.equal(writes, 3);
   scope = 'profile';
   assert.equal(await complete(''), 'missing-scope');
   assert.equal(await complete(), 'missing-scope');
-  assert.equal(saved, undefined);
+  assert.equal(writes, 3);
   scope = 'profile solves offline.access';
   saveFails = true;
-  assert.equal(await complete(''), 'connection-failed');
-  assert.equal(await complete(), 'connection-failed');
+  assert.equal(await complete(''), 'failed');
+  assert.equal(await complete(), 'failed');
 });
 
 test('recommendations require a valid solves grant and honor the solved-problem filter', async t => {
@@ -170,6 +158,7 @@ test('recommendations require a valid solves grant and honor the solved-problem 
       grant = undefined;
       return {};
     }
+    if (sql.includes('member_problem_status')) return { rows: [] };
     if (sql.includes('FROM solved_ac_solves_grants')) return { rows: grant ? [grant] : [] };
     if (sql.includes('INSERT INTO member_daily_recommendation_token_usage')) {
       usageEntries.push(values);
