@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FiArrowRight, FiCalendar, FiCheck, FiChevronRight, FiRefreshCw } from 'react-icons/fi';
+import { FiArrowRight, FiCalendar, FiCheck, FiChevronRight, FiRefreshCw, FiRotateCcw } from 'react-icons/fi';
 import {
-  addDays, assemblePlan, changeStart, isCurriculum, kstDate, learningSummary, preparePlan, WEEK_COUNT,
+  addDays, assemblePlan, changeStart, isCurriculum, kstDate, learningSummary, preparePlan, reopenLastWeek, WEEK_COUNT,
 } from '../../lib/curriculum.js';
 import { convertTierLevel } from '../../lib/utils.js';
 import styles from './Curriculum.module.css';
@@ -51,7 +51,11 @@ function Task({ task, reviews, onRetry, onOpenProblem }) {
   );
 }
 
-function Planner({ memberId, plan, activities, solves, coverage, reviews = [], onOpenProblem, onRetry, onSavePlan, dailyUsage }) {
+function Planner({ memberId, plan: saved, planHistory = [], activities, solves, coverage, reviews = [], onOpenProblem, onRetry, onSavePlan, dailyUsage, recent }) {
+  const [starting, setStarting] = useState(false);
+  const [archive, setArchive] = useState(-1);
+  const past = planHistory[archive];
+  const plan = starting ? null : saved;
   const [weeks, setWeeks] = useState(() => plan?.weeks ?? defaultWeeks());
   const [goal, setGoal] = useState(plan?.goal ?? 11);
   const [minutes, setMinutes] = useState(plan?.minutes ?? 90);
@@ -63,10 +67,12 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
   const summary = learningSummary({ activities, solves, reviews, coverage });
   const { counts } = summary;
   const next = weeks.findIndex(week => !week.done);
+  const last = weeks.findLastIndex(week => week.done);
   const scheduled = preview || plan;
   const changed = plan && (minutes !== plan.minutes || goal !== plan.goal);
   const moved = plan && weeks.some((week, i) => week.start !== plan.weeks[i].start);
   const scheduleOnly = moved && !changed;
+  const canEdit = !past && !preview && !changed && !moved;
   const settings = { goal, minutes, weeks, reviews, summary };
   const prepared = preparePlan(settings);
   const usesAi = prepared.request.slots.some(Boolean);
@@ -122,12 +128,12 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
     }
   }
 
-  async function save(value) {
+  async function save(value, action = starting ? 'restart' : undefined) {
     if (busy) return;
     setBusy('save');
     setError(null);
     try {
-      await onSavePlan(value);
+      await onSavePlan(value, action);
       setPreview(null);
       setNotice('저장했어요.');
     } catch {
@@ -139,11 +145,27 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
 
   function complete() {
     const updated = weeks.map((week, i) => i === next ? { ...week, done: true } : week);
-    save({ ...plan, weeks: updated });
+    save({ ...plan, weeks: updated }, 'complete');
   }
 
   return (
     <section className={styles.root} aria-label="AI 커리큘럼">
+      {!!planHistory.length && <div className={styles.history}>
+        <button type="button" aria-expanded={!!past} disabled={!!busy}
+          onClick={() => setArchive(past ? -1 : 0)}><FiCalendar aria-hidden />
+          {past ? '현재 계획으로 돌아가기' : '이전 계획 보기 · ' + planHistory.length}
+        </button>
+        {past && <select aria-label="이전 계획 선택" value={archive} onChange={e => setArchive(Number(e.target.value))}>
+          {planHistory.map((item, i) => <option key={i} value={i}>
+            {planHistory.length - i}회차 · {item.weeks[0].start} · {convertTierLevel(item.goal)}
+          </option>)}
+        </select>}
+      </div>}
+      {past ? <header className={styles.heading}>
+        <div><h3>이전 계획 · 읽기 전용</h3>
+          <p>{past.weeks[0].start} – {addDays(past.weeks.at(-1).start, 6)} · 목표 {convertTierLevel(past.goal)} · 주 {past.minutes}분</p>
+        </div>
+      </header> : <>
       <header className={styles.heading}>
         <div>
           <h3>{next < 0 ? '4주 계획을 마쳤어요' : plan ? '나의 4주 계획' : '4주 학습 계획 만들기'}</h3>
@@ -151,6 +173,20 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
         </div>
         {plan && <span className={styles.progress}>{next < 0 ? WEEK_COUNT : next} / {WEEK_COUNT}주 완료</span>}
       </header>
+
+      {next < 0 && <div className={styles.history}>
+        <button type="button" className={styles.primary} disabled={!!busy}
+          onClick={() => { reset(); setWeeks(defaultWeeks()); setStarting(true); }}>
+          <FiArrowRight aria-hidden />새 커리큘럼 시작
+        </button>
+        <p className={styles.hint}>새 계획을 저장하면 이 계획은 이전 계획에서 볼 수 있어요.</p>
+      </div>}
+      {starting && <div className={styles.history}>
+        <button type="button" disabled={!!busy} onClick={() => {
+          reset(); setWeeks(saved.weeks); setGoal(saved.goal); setMinutes(saved.minutes); setStarting(false);
+        }}>새 계획 취소</button>
+        <p className={styles.hint}>저장 전까지 기존 4주 계획이 유지돼요.</p>
+      </div>}
 
       {next >= 0 && <>
         <div className={styles.summary}>
@@ -220,21 +256,28 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
         <p>기록이 적으면 기준 난이도부터 시작해요.</p>
       </div>}
 
-      {scheduled && <ol className={styles.weeks}>
-        {(preview?.weeks ?? weeks).map((week, index) => (
-          <li key={index} className={styles.week} data-current={index === next}>
+      </>}
+      {(past || scheduled) && <ol className={styles.weeks}>
+        {(past?.weeks ?? preview?.weeks ?? weeks).map((week, index) => (
+          <li key={index} className={styles.week} data-current={!past && index === next}>
             <div className={styles.weekTitle}>
               <span className={styles.number}>{index + 1}주차</span>
               <h4>{week.topic}</h4>
-              {week.done && <span className={styles.complete}><FiCheck aria-hidden />완료</span>}
+              {week.done && <span className={styles.complete}>{week.tasks.length ? <><FiCheck aria-hidden />완료</> : '건너뜀'}</span>}
             </div>
             <p className={styles.date}>{range(week)} · 예상 {time(week)}분</p>
-            {preview && plan && !week.done && <Difference before={plan.weeks[index]} after={week} />}
+            {!past && preview && plan && !week.done && <Difference before={plan.weeks[index]} after={week} />}
             {week.reason && <p className={styles.reason}>{week.reason}</p>}
             {!!week.tasks.length && <ul>
               {week.tasks.map(task => <Task key={taskKey(task)} {...{ task, reviews, onRetry, onOpenProblem }} />)}
             </ul>}
-            {index === next && !preview && !changed && !moved && <button type="button" className={styles.finish}
+            {index === last && canEdit && <div className={styles.undo} data-recent={recent === index}>
+              <span role="status">{recent === index && (index + 1) + (week.tasks.length ? '주차를 완료했어요.' : '주차를 건너뛰었어요.')}</span>
+              <button type="button" disabled={!!busy} onClick={() => save(reopenLastWeek(plan), 'undo')}>
+                <FiRotateCcw aria-hidden />{recent === index ? '실행 취소' : week.tasks.length ? '완료 취소' : '건너뛰기 취소'}
+              </button>
+            </div>}
+            {index === next && canEdit && <button type="button" className={styles.finish}
               disabled={!!busy} onClick={complete}><FiCheck aria-hidden />
               {week.tasks.length ? (index + 1) + '주차 완료' : '빈 주차 건너뛰기'}
             </button>}
@@ -245,8 +288,24 @@ function Planner({ memberId, plan, activities, solves, coverage, reviews = [], o
   );
 }
 
+function Course({ plan, onSavePlan, ...props }) {
+  // The editor remounts when a save commits. Keep the short undo notice above it.
+  const [recent, setRecent] = useState(null);
+  useEffect(() => {
+    if (!recent) return;
+    const timer = setTimeout(() => setRecent(null), 5000);
+    return () => clearTimeout(timer);
+  }, [recent]);
+  async function save(value, action) {
+    const complete = action === 'complete';
+    await onSavePlan(value, complete ? undefined : action);
+    setRecent(complete ? { index: value.weeks.findLastIndex(week => week.done) } : null);
+  }
+  return <Planner key={JSON.stringify(plan)} plan={plan} onSavePlan={save} recent={recent?.index} {...props} />;
+}
+
 export default function Curriculum({ member, plan, ...props }) {
   if (!member) return <p className={styles.empty}>로그인하면 나만의 4주 계획을 만들 수 있어요.</p>;
   if (plan && !isCurriculum(plan)) return <p role="alert">저장된 계획을 읽을 수 없어요. 새로고침해서 다시 확인해 주세요.</p>;
-  return <Planner key={member.id + ':' + JSON.stringify(plan)} memberId={member.id} plan={plan} {...props} />;
+  return <Course key={member.id} memberId={member.id} plan={plan} {...props} />;
 }
