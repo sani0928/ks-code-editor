@@ -13,7 +13,7 @@ const hooks = registerHooks({
     if (/\/(TestCasePanel|ExecutionNotice)\.module\.css$/.test(url)) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!/\/(TestCasePanel|ExecutionNotice)\.js$/.test(url)) return nextLoad(url, context);
+    if (!/\/(TestCasePanel|ExecutionNotice|Controls)\.js$/.test(url)) return nextLoad(url, context);
 
     const source = readFileSync(new URL(url), 'utf8');
     const { outputText } = ts.transpileModule(source, {
@@ -50,7 +50,7 @@ test('empty code blocks retry without blocking case edits and restoring code all
 
 test('empty and single-case lists show the correct actions and totals', () => {
   const empty = render([], []);
-  assert.equal(passCount(empty), '미실행 · 0개');
+  assert.equal(passCount(empty), '미실행 0개');
   assert.match(empty('section').text(), /테스트케이스가 없습니다/);
   assert.doesNotMatch(empty('section').text(), /전체 테스트 실행|현재 입력으로 추가/);
   assert.ok(button(empty, '실패만 다시 실행').is(':disabled'));
@@ -58,7 +58,7 @@ test('empty and single-case lists show the correct actions and totals', () => {
 
   const sample = phase2EvaluationCases[0];
   const pending = render([sample], []);
-  assert.equal(passCount(pending), '미실행 · 1개');
+  assert.equal(passCount(pending), '미실행 1개');
   assert.match(pending('summary').text(), /백준 예제 1.*대기/);
   assert.equal(pending('textarea').length, 0);
   assert.equal(button(pending, '삭제').length, 0);
@@ -71,7 +71,8 @@ test('partial totals count current runs and disclose untouched or stale examples
   for (const previous of [[], [result(a, { stale: true })], [result(a, { status: 'cancelled' })]]) {
     const $ = render([a, b], [...previous, result(b)]);
     assert.equal(passCount($), '1/1 통과');
-    assert.match($('[role="status"]').text(), /부분 실행 · 미실행 1개/);
+    assert.match($('[role="status"]').text(), /미실행 1개/);
+    assert.doesNotMatch($('[role="status"]').text(), /·|부분 실행|백준 예제/);
     assert.match($('summary').last().text(), /백준 예제 2.*통과/);
   }
   const all = render([a, b], [result(a), result(b)]);
@@ -119,7 +120,7 @@ test('stale evidence remains visible while only matching current cases contribut
   assert.match($('section > p').text(), /최신 통과 수를 확인하려면 전체 테스트를 다시 실행하세요/);
 
   const restored = render([user], []);
-  assert.equal(passCount(restored), '미실행 · 1개');
+  assert.equal(passCount(restored), '미실행 1개');
   assert.match(restored('summary').text(), /사용자 테스트 1.*대기/);
   assert.doesNotMatch(restored('section').text(), /백준 예제 1|이전 코드/);
 });
@@ -181,4 +182,17 @@ test('only eligible current failures offer a row-specific review action', () => 
   assert.deepEqual($('li button').filter((_, el) => $(el).text() === '오답 기록').map((_, el) => $(el).attr('aria-label')).get(),
     ['사용자 테스트 1 오답 기록']);
   assert.equal(button(render(cases, results), '오답 기록').length, 0);
+});
+
+test('the overview shows only the title, state and counts without file name or source totals', () => {
+  const [example, user] = phase2EvaluationCases;
+  const ai = { id: 'ai-1', source: 'ai', input: '1', expected: '2', verified: true };
+  for (const results of [[], [result(example)], [result(example), result(user, { status: 'failed' }), result(ai)]]) {
+    const $ = render([example, user, ai], results);
+    assert.equal($('h3').first().text(), '전체테스트');
+    const overview = $('h3').first().parent().text();
+    assert.doesNotMatch(overview, /·|백준 예제 \d|사용자 테스트 \d|AI 반례 \d|\.py/);
+  }
+  assert.equal(passCount(render([example, user, ai], [])), '미실행 3개');
+  assert.match(render([example, user, ai], [])('section').text(), /백준 예제 1[^]*사용자 테스트 1[^]*AI 반례 1/);
 });

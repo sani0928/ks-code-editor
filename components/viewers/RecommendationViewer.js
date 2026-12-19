@@ -1,5 +1,8 @@
 'use client';
 
+import AiProgress from '../UI/AiProgress.js';
+import { fetchWithProgress } from '../../lib/aiProgress.js';
+import Skeleton from '../UI/Skeleton.js';
 import { clearSolveStatus } from './ProblemSolveStatus.js';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -80,6 +83,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const [excludeSolved, setExcludeSolved] = useState(true);
   const [feedback, setFeedback] = useState(() => Object.hasOwn(results, connectionResult) ? results[connectionResult] : null);
+  const [progress, setProgress] = useState('');
   const [pending, setPending] = useState(false);
   const [typingAnswer, setTypingAnswer] = useState('');
   const request = useRef(null);
@@ -181,6 +185,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
     request.current = controller;
     followsLatest.current = true;
     setFeedback(null);
+    setProgress('');
     setPending(true);
     const userMessage = { role: 'user', text: question };
     setMessages([...messages, userMessage]);
@@ -195,12 +200,12 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
         text: message.problems?.length ? `${message.text}\n추천 목록: ${message.problems.map(
           item => `${item.id}번 ${item.title} (${item.tier})`).join(', ')}` : message.text,
       }));
-      const response = await fetch('/api/recommendation', {
+      const response = await fetchWithProgress('/api/recommendation', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
           question, history, seen, search, change, excludeSolved,
         }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
-      });
+      }, setProgress);
       const data = await response.json();
       if (controller.signal.aborted) return;
       if (!response.ok) {
@@ -265,7 +270,8 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
           const { clientHeight, scrollHeight, scrollTop } = event.currentTarget;
           if (clientHeight) followsLatest.current = scrollHeight - clientHeight - scrollTop <= 40;
         }}>
-          {(!canRecommend || !messages.length) && <div className="chat-welcome">
+          {account && connection === 'checking' ? <Skeleton /> :
+            (!canRecommend || !messages.length) && <div className="chat-welcome">
             <h2>다음에 풀 백준 문제를 찾아보세요</h2>
             <p>내 티어에 맞는 문제, 더 연습하고 싶은 알고리즘, 지금 푸는 문제와 비슷한 문제를 추천해요.</p>
             {canRecommend && <div className="chat-prompt-examples">
@@ -297,6 +303,7 @@ export default function RecommendationViewer({ account, loginAvailable, dailyUsa
               onSearch={index === messages.length - 1 || (pending && index === messages.length - 2) ? propose : null}
               disabled={pending || quotaExhausted} />}
           </article>)}
+          {canRecommend && pending && !typingAnswer && <AiProgress kind="recommend" text={progress}><Skeleton /></AiProgress>}
           {canRecommend && pending && typingAnswer && (
             <article className="chat-message" data-role="assistant" aria-busy="true">
               <strong>옜다추천 AI</strong>

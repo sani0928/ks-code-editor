@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from '../UI/Skeleton.js';
 import { useEffect, useId, useState } from 'react';
 import { GoArrowDown, GoArrowUp, GoCheck, GoChevronLeft, GoChevronRight, GoSearch, GoSync } from 'react-icons/go';
 import { convertTierLevel } from '../../lib/utils';
@@ -314,7 +315,7 @@ function MemberUsage({ active, onAccessDenied }) {
         </div>
       </div>
       {error && <p className="admin-message" role="alert">{error}</p>}
-      {!data && loading && <p className="admin-message" role="status">회원과 사용량을 불러오는 중…</p>}
+      {!data && loading && <Skeleton variant="report" label="회원과 사용량을 불러오는 중" />}
       {data && (
         <dl className="admin-summary" aria-label="전체 지표" aria-busy={loading}>
           <div><dt>회원 AI 요청</dt><dd>{number.format(totalOf(data.aiRequests))}<span>회</span></dd></div>
@@ -334,7 +335,7 @@ function MemberUsage({ active, onAccessDenied }) {
         <section className="admin-members" aria-labelledby="members-heading">
           <div className="admin-member-heading">
             <h2 id="members-heading">회원</h2>
-            <small role="status">{data && (loading ? '갱신 중…' : `${number.format(data.matches)}명`)}</small>
+            <small role="status">{data && (loading ? <Skeleton variant="inline" label="갱신 중" /> : `${number.format(data.matches)}명`)}</small>
           </div>
           <div className="admin-member-controls">
             <form className="admin-search" role="search" aria-label="회원" onSubmit={event => {

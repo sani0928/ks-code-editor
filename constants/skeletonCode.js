@@ -8,318 +8,154 @@ export const solvedAcLoginColors = {
   light: { 'color-button-solved-ac-bg': '#17CE3A', 'color-button-solved-ac-text': '#102015' },
 };
 
-/**
- * 테마 템플릿 정의 (Dark, Light)
- */
-export const themeTemplates = {
-  dark: `/* ============================================
-   테마 설정 파일
-   ============================================
-   
-   📌 색상 변경 방법:
-   아래 :root 블록에서 CSS 변수의 색상 값을 직접 수정하세요.
-   
-   🎨 CSS 변수 명명 규칙:
-   - color-{타입}-{컴포넌트}-{속성}-{상태} 형식
-   - 예: --color-bg-main, --color-text-button, --color-tab-hover-bg
-   
-   ============================================
-   배경색 그룹
-   ============================================
-   - --color-bg-main: 메인 애플리케이션 배경색
-   - --color-bg-sidebar: 사이드바 배경색
-   - --color-bg-header: 헤더/타이틀바 배경색
-   - --color-bg-tab: 탭 바 배경색
-   - --color-bg-editor: 에디터 내부 배경색
-   - --color-bg-input: 입력 폼 배경색
-   - --color-bg-card: 카드/메시지 배경색 (챗봇 메시지 등)
-   
-   ============================================
-   텍스트 색상 그룹
-   ============================================
-   - --color-text-primary: 주요 텍스트 색상
-   - --color-text-secondary: 보조 텍스트 색상 (비활성 탭 등)
-   - --color-text-editor: 에디터 텍스트 색상
-   - --color-text-input: 입력 폼 텍스트 색상
-   - --color-text-button: 버튼 텍스트 색상
-   - --color-text-statusbar: 상태바 텍스트 색상
-   
-   ============================================
-   테두리 및 구분선 그룹
-   ============================================
-   - --color-border-default: 기본 테두리 색상
-   - --color-border-input: 입력 폼 테두리 색상
-   - --color-border-focus: 포커스 상태 테두리 색상
-   
-   ============================================
-   강조 색상 그룹
-   ============================================
-   - --color-accent-primary: 주요 강조 색상 (버튼, 링크 등)
-   - --color-accent-file: 특수 파일 색상 (problem.html, input.txt, style.css, 옜다힌트.ai)
-   
-   ============================================
-   탭 컴포넌트 색상
-   ============================================
-   - --color-tab-active-bg: 활성 탭 배경색
-   - --color-tab-hover-bg: 탭 호버 배경색
-   - --color-tab-close-hover-bg: 탭 닫기 버튼 호버 배경색
-   - --color-tab-close-hover-text: 탭 닫기 버튼 호버 텍스트 색상
-   - --color-tab-drag-indicator-color: 탭 드래그 시 표시되는 인디케이터 색상
-   - --color-tab-drag-indicator-width: 탭 드래그 인디케이터 너비 (기본값: 2px)
-   
-   ============================================
-   버튼 컴포넌트 색상
-   ============================================
-   - --color-button-primary-bg: 주요 버튼 배경색
-   - --color-button-secondary-bg: 보조 버튼 배경색
-   - --color-button-solved-ac-bg: solved.ac 로그인 버튼 배경색
-   - --color-button-solved-ac-text: solved.ac 로그인 버튼 글자색
-   
-   ============================================
-   파일 탐색기 색상
-   ============================================
-   - --color-file-item-hover-bg: 파일 아이템 호버 배경색
-   
-   ============================================
-   스크롤바 색상
-   ============================================
-   - --color-scrollbar-track: 스크롤바 트랙 배경색
-   - --color-scrollbar-thumb: 스크롤바 썸 색상
-   - --color-scrollbar-thumb-hover: 스크롤바 썸 호버 색상
-   
-   ============================================
-   슬라이더 색상
-   ============================================
-   - --color-slider-indicator-color: 그룹 너비 슬라이드 호버 시 인디케이터 색상
-   
-   💡 팁: 테마 토글 시 기존 테마로 돌아갈 수 있습니다!
-   ============================================ */
-
-  :root {
-      /* ============================================
-         배경색 그룹
-         ============================================ */
-      --color-bg-main: #1e1e1e;
-      --color-bg-sidebar: #252526;
-      --color-bg-header: #2d2d30;
-      --color-bg-tab: #2d2d30;
-      --color-bg-editor: #1e1e1e;
-      --color-bg-input: #1e1e1e;
-      --color-bg-card: #252526;
-      
-      /* ============================================
-         텍스트 색상 그룹
-         ============================================ */
-      --color-text-primary: #cccccc;
-      --color-text-secondary: #858585;
-      --color-text-editor: #cccccc;
-      --color-text-input: #cccccc;
-      --color-text-button: #ffffff;
-      --color-text-statusbar: #ffffff;
-      
-      /* ============================================
-         테두리 및 구분선 그룹
-         ============================================ */
-      --color-border-default: #3e3e42;
-      --color-border-input: #3e3e42;
-      --color-border-focus: #007acc;
-      
-      /* ============================================
-         강조 색상 그룹
-         ============================================ */
-      --color-accent-primary: #007acc;
-      --color-accent-file: #4ec9b0;
-      
-      /* ============================================
-         탭 컴포넌트 색상
-         ============================================ */
-      --color-tab-active-bg: #1e1e1e;
-      --color-tab-hover-bg: #2a2d2e;
-      --color-tab-close-hover-bg: #3e3e42;
-      --color-tab-close-hover-text: #cccccc;
-      --color-tab-drag-indicator-color: #007acc;
-      --color-tab-drag-indicator-width: 2px;
-      
-      /* ============================================
-         버튼 컴포넌트 색상
-         ============================================ */
-      --color-button-primary-bg: #007acc;
-      --color-button-secondary-bg: #2d8474;
-      --color-button-solved-ac-bg: ${solvedAcLoginColors.dark['color-button-solved-ac-bg']};
-      --color-button-solved-ac-text: ${solvedAcLoginColors.dark['color-button-solved-ac-text']};
-      
-      /* ============================================
-         파일 탐색기 색상
-         ============================================ */
-      --color-file-item-hover-bg: #2a2d2e;
-      
-      /* ============================================
-         스크롤바 색상
-         ============================================ */
-      --color-scrollbar-track: #252526;
-      --color-scrollbar-thumb: #424242;
-      --color-scrollbar-thumb-hover: #4e4e4e;
-      
-      /* ============================================
-         슬라이더 색상
-         ============================================ */
-      --color-slider-indicator-color: #007acc;
-  }`,
-
-  light: `/* ============================================
-   테마 설정 파일
-   ============================================
-   
-   📌 색상 변경 방법:
-   아래 :root 블록에서 CSS 변수의 색상 값을 직접 수정하세요.
-   
-   🎨 CSS 변수 명명 규칙:
-   - color-{타입}-{컴포넌트}-{속성}-{상태} 형식
-   - 예: --color-bg-main, --color-text-button, --color-tab-hover-bg
-   
-   ============================================
-   📦 배경색 그룹
-   ============================================
-   - --color-bg-main: 메인 애플리케이션 배경색
-   - --color-bg-sidebar: 사이드바 배경색
-   - --color-bg-header: 헤더/타이틀바 배경색
-   - --color-bg-tab: 탭 바 배경색
-   - --color-bg-editor: 에디터 내부 배경색
-   - --color-bg-input: 입력 폼 배경색
-   - --color-bg-card: 카드/메시지 배경색 (챗봇 메시지 등)
-   
-   ============================================
-   📝 텍스트 색상 그룹
-   ============================================
-   - --color-text-primary: 주요 텍스트 색상
-   - --color-text-secondary: 보조 텍스트 색상 (비활성 탭 등)
-   - --color-text-editor: 에디터 텍스트 색상
-   - --color-text-input: 입력 폼 텍스트 색상
-   - --color-text-button: 버튼 텍스트 색상
-   - --color-text-statusbar: 상태바 텍스트 색상
-   
-   ============================================
-   🔲 테두리 및 구분선 그룹
-   ============================================
-   - --color-border-default: 기본 테두리 색상
-   - --color-border-input: 입력 폼 테두리 색상
-   - --color-border-focus: 포커스 상태 테두리 색상
-   
-   ============================================
-   ⭐ 강조 색상 그룹
-   ============================================
-   - --color-accent-primary: 주요 강조 색상 (버튼, 링크 등)
-   - --color-accent-file: 특수 파일 색상 (problem.html, input.txt, style.css, 옜다힌트.ai)
-   
-   ============================================
-   📑 탭 컴포넌트 색상
-   ============================================
-   - --color-tab-active-bg: 활성 탭 배경색
-   - --color-tab-hover-bg: 탭 호버 배경색
-   - --color-tab-close-hover-bg: 탭 닫기 버튼 호버 배경색
-   - --color-tab-close-hover-text: 탭 닫기 버튼 호버 텍스트 색상
-   - --color-tab-drag-indicator-color: 탭 드래그 시 표시되는 인디케이터 색상
-   - --color-tab-drag-indicator-width: 탭 드래그 인디케이터 너비 (기본값: 2px)
-   
-   ============================================
-   🔘 버튼 컴포넌트 색상
-   ============================================
-   - --color-button-primary-bg: 주요 버튼 배경색
-   - --color-button-secondary-bg: 보조 버튼 배경색
-   - --color-button-solved-ac-bg: solved.ac 로그인 버튼 배경색
-   - --color-button-solved-ac-text: solved.ac 로그인 버튼 글자색
-   
-   ============================================
-   📁 파일 탐색기 색상
-   ============================================
-   - --color-file-item-hover-bg: 파일 아이템 호버 배경색
-   
-   ============================================
-   📊 스크롤바 색상
-   ============================================
-   - --color-scrollbar-track: 스크롤바 트랙 배경색
-   - --color-scrollbar-thumb: 스크롤바 썸 색상
-   - --color-scrollbar-thumb-hover: 스크롤바 썸 호버 색상
-   
-   ============================================
-   🎚️ 슬라이더 색상
-   ============================================
-   - --color-slider-indicator-color: 그룹 너비 슬라이드 호버 시 인디케이터 색상
-   
-   💡 팁: 테마 토글 시 기존 테마로 돌아갈 수 있습니다!
-   ============================================ */
-
-  :root {
-      /* ============================================
-         배경색 그룹
-         ============================================ */
-      --color-bg-main: #ffffff;
-      --color-bg-sidebar: #f3f3f3;
-      --color-bg-header: #e8e8e8;
-      --color-bg-tab: #e8e8e8;
-      --color-bg-editor: #ffffff;
-      --color-bg-input: #ffffff;
-      --color-bg-card: #f3f3f3;
-      
-      /* ============================================
-         텍스트 색상 그룹
-         ============================================ */
-      --color-text-primary: #333333;
-      --color-text-secondary: #666666;
-      --color-text-editor: #333333;
-      --color-text-input: #333333;
-      --color-text-button: #ffffff;
-      --color-text-statusbar: #ffffff;
-      
-      /* ============================================
-         테두리 및 구분선 그룹
-         ============================================ */
-      --color-border-default: #d4d4d4;
-      --color-border-input: #d4d4d4;
-      --color-border-focus: #007acc;
-      
-      /* ============================================
-         강조 색상 그룹
-         ============================================ */
-      --color-accent-primary: #007acc;
-      --color-accent-file: #4ec9b0;
-      
-      /* ============================================
-         탭 컴포넌트 색상
-         ============================================ */
-      --color-tab-active-bg: #ffffff;
-      --color-tab-hover-bg: #f0f0f0;
-      --color-tab-close-hover-bg: #d4d4d4;
-      --color-tab-close-hover-text: #333333;
-      --color-tab-drag-indicator-color: #007acc;
-      --color-tab-drag-indicator-width: 2px;
-      
-      /* ============================================
-         버튼 컴포넌트 색상
-         ============================================ */
-      --color-button-primary-bg: #007acc;
-      --color-button-secondary-bg: #2d8474;
-      --color-button-solved-ac-bg: ${solvedAcLoginColors.light['color-button-solved-ac-bg']};
-      --color-button-solved-ac-text: ${solvedAcLoginColors.light['color-button-solved-ac-text']};
-      
-      /* ============================================
-         파일 탐색기 색상
-         ============================================ */
-      --color-file-item-hover-bg: #f0f0f0;
-      
-      /* ============================================
-         스크롤바 색상
-         ============================================ */
-      --color-scrollbar-track: #f3f3f3;
-      --color-scrollbar-thumb: #cccccc;
-      --color-scrollbar-thumb-hover: #b3b3b3;
-      
-      /* ============================================
-         슬라이더 색상
-         ============================================ */
-      --color-slider-indicator-color: #007acc;
-  }`,
+// 2.3 이전의 33개 키를 그대로 비교해 저장된 기본 파일을 구분한다.
+export const previousPalette = {
+  "dark": {
+    "color-bg-main": "#1e1e1e",
+    "color-bg-sidebar": "#252526",
+    "color-bg-header": "#303031",
+    "color-bg-tab": "#29292a",
+    "color-bg-editor": "#1e1e1e",
+    "color-bg-input": "#1e1e1e",
+    "color-bg-card": "#252526",
+    "color-text-primary": "#cccccc",
+    "color-text-secondary": "#a4a4a8",
+    "color-text-editor": "#cccccc",
+    "color-text-input": "#cccccc",
+    "color-text-button": "#ffffff",
+    "color-text-statusbar": "#a4a4a8",
+    "color-border-default": "#3b3b3d",
+    "color-border-input": "#49494b",
+    "color-border-focus": "#ababaf",
+    "color-accent-primary": "#c8c8ca",
+    "color-accent-file": "#acacb0",
+    "color-tab-active-bg": "#1e1e1e",
+    "color-tab-hover-bg": "#323233",
+    "color-tab-close-hover-bg": "#3b3b3d",
+    "color-tab-close-hover-text": "#cccccc",
+    "color-tab-drag-indicator-color": "#c8c8ca",
+    "color-tab-drag-indicator-width": "2px",
+    "color-button-primary-bg": "#34669d",
+    "color-button-secondary-bg": "#39393b",
+    "color-button-solved-ac-bg": "#36784d",
+    "color-button-solved-ac-text": "#ffffff",
+    "color-file-item-hover-bg": "#303031",
+    "color-scrollbar-track": "#252526",
+    "color-scrollbar-thumb": "#565e6c",
+    "color-scrollbar-thumb-hover": "#7a869a",
+    "color-slider-indicator-color": "#c8c8ca"
+  },
+  "light": {
+    "color-bg-main": "#f4f6f8",
+    "color-bg-sidebar": "#ffffff",
+    "color-bg-header": "#edf0f4",
+    "color-bg-tab": "#edf0f4",
+    "color-bg-editor": "#f4f6f8",
+    "color-bg-input": "#f4f6f8",
+    "color-bg-card": "#ffffff",
+    "color-text-primary": "#1f2733",
+    "color-text-secondary": "#526073",
+    "color-text-editor": "#1f2733",
+    "color-text-input": "#1f2733",
+    "color-text-button": "#ffffff",
+    "color-text-statusbar": "#526073",
+    "color-border-default": "#d4d9e1",
+    "color-border-input": "#c6c6c9",
+    "color-border-focus": "#616167",
+    "color-accent-primary": "#37373b",
+    "color-accent-file": "#58585d",
+    "color-tab-active-bg": "#f4f6f8",
+    "color-tab-hover-bg": "#e7e7e9",
+    "color-tab-close-hover-bg": "#d4d9e1",
+    "color-tab-close-hover-text": "#1f2733",
+    "color-tab-drag-indicator-color": "#37373b",
+    "color-tab-drag-indicator-width": "2px",
+    "color-button-primary-bg": "#2f639d",
+    "color-button-secondary-bg": "#e7e7ea",
+    "color-button-solved-ac-bg": "#17CE3A",
+    "color-button-solved-ac-text": "#102015",
+    "color-file-item-hover-bg": "#edf0f4",
+    "color-scrollbar-track": "#ffffff",
+    "color-scrollbar-thumb": "#a1aab6",
+    "color-scrollbar-thumb-hover": "#758193",
+    "color-slider-indicator-color": "#37373b"
+  }
 };
+
+const groups = [
+  ['코드 에디터', {
+    'editor-font-size': ['14px', '14px', '글자 크기 10~32px'],
+    'editor-line-height': ['19px', '19px', '줄 높이 14~64px, 글자보다 최소 2px 크게'],
+    'editor-font-family': ["'Consolas', 'Courier New', monospace", "'Consolas', 'Courier New', monospace", '설치된 글꼴을 우선순위대로 입력'],
+    'color-bg-editor': '코드 배경', 'color-text-editor': '기본 글자',
+    'editor-cursor-color': ['#c8c8ca', '#37373b', '커서'],
+    'editor-selection-bg': ['#49494a', '#c4c6ca', '선택 영역'],
+    'editor-line-highlight': ['#303031', '#edf0f4', '현재 줄'],
+    'editor-line-number': ['#a4a4a8', '#526073', '줄 번호'],
+  }],
+  ['작업공간', {
+    'color-bg-main': '기본 배경', 'color-bg-sidebar': '사이드바',
+    'color-bg-header': ['#252526', '#ffffff', '상단 헤더'],
+    'color-bg-output': ['#1e1e1e', '#f4f6f8', 'OUTPUT'],
+    'color-bg-dialog': ['#1e1e1e', '#f4f6f8', '대화 상자'],
+    'color-bg-card': '대화 카드', 'color-bg-input': '입력란',
+    'color-bg-hover': ['#2f2f30', '#f2f2f3', '마우스를 올린 항목'],
+    'color-bg-selected': ['#39393a', '#e4e5e7', '선택한 항목'],
+    'color-bg-tab': '탭 영역', 'color-tab-active-bg': '활성 탭',
+  }],
+  ['글자와 버튼', {
+    'color-text-primary': '본문', 'color-text-secondary': '보조 문구',
+    'color-text-input': '입력란 글자', 'color-text-statusbar': '하단 상태 표시줄',
+    'color-accent-primary': '강조와 드래그 표시', 'color-accent-file': '문제 파일 아이콘',
+    'color-button-primary-bg': '주요 버튼', 'color-button-secondary-bg': ['#252526', '#ffffff', '가져오기와 문제 보관함 버튼'],
+    'color-text-button': '주요 버튼 글자',
+  }],
+  ['옜다 시리즈', {
+    'color-ai-hint': ['#8cbcff', '#1958a8', '옜다힌트 아이콘'],
+    'color-ai-recommend': ['#85d89c', '#256837', '옜다추천 아이콘'],
+    'color-ai-evaluation': ['#7048c3', '#7048c3', '옜다평가 버튼'],
+    'color-ai-counterexample': ['#ac5137', '#ac5137', '옜다반례 버튼'],
+  }],
+  ['상태와 테두리', {
+    'color-success': ['#8cbea0', '#11653e', '성공'],
+    'color-warning': ['#cfb47f', '#875100', '주의'],
+    'color-error': ['#d99999', '#b12639', '오류'],
+    'color-border-default': '구분선', 'color-border-input': '입력란 테두리',
+    'color-border-focus': '포커스 테두리',
+    'color-scrollbar-track': '스크롤바 배경', 'color-scrollbar-thumb': '스크롤바 손잡이',
+  }],
+];
+
+export function themeFile(mode, custom) {
+  const name = mode === 'dark' ? 'Dark' : 'Light';
+  const extra = new Map(Object.entries(custom ?? {}));
+  extra.delete('custom-theme'); // 이전 Custom 구분용 변수
+
+  const lines = [
+    '/* KS Code Editor · ' + (custom ? 'Custom (' + name + ')' : name) + ' */',
+    '/* 색상은 #RGB, #RRGGBB 또는 rgb(0, 0, 0) 형식으로 입력하세요. */',
+    '/* 잘못된 값은 기본값으로 표시해요. Custom은 테마 전환 시 이 기기에 보관돼요. */',
+    ':root {',
+  ];
+  for (const [section, fields] of groups) {
+    lines.push('  /* ' + section + ' */');
+    for (const [key, entry] of Object.entries(fields)) {
+      const [value, label] = typeof entry === 'string'
+        ? [previousPalette[mode][key], entry] : [entry[mode === 'dark' ? 0 : 1], entry[2]];
+      const field = extra.get(key) ?? value;
+      extra.delete(key);
+      lines.push(('  --' + key + ': ' + field + ';').padEnd(47) + ' /* ' + label + ' */');
+    }
+    lines.push('');
+  }
+  if (extra.size) {
+    lines.push('  /* 이전 설정과 사용자 추가 변수 */');
+    for (const [key, value] of extra) lines.push('  --' + key + ': ' + value + ';');
+  } else lines.pop();
+  return [...lines, '}'].join('\n');
+}
+
+export const themeTemplates = { dark: themeFile('dark'), light: themeFile('light') };
 
 export const skeletonCodes = {
   '파이쑝.py': `# Python 예제 코드
@@ -486,7 +322,7 @@ solved.ac로 로그인하세요. 왼쪽 탐색기에서 **옜다추천**과 **�
 ## 8. 편집기 설정과 단축키
 
 - **더보기 → 편집기 설정**에서 자동완성, 코드 템플릿, 사용자 스니펫, Vim 모드를 설정합니다.
-- **style.css** 옆의 **Dark / Light**로 테마를 바꾸거나 파일을 열어 색상을 조정하세요.
+- **style.css** 옆의 **Dark / Light / Custom**으로 테마를 선택하세요. 파일에서 색상·글꼴·줄 높이를 바꾸면 바로 적용되며, 전환 전 Custom은 이 브라우저에 계정별로 보관됩니다.
 - 모바일에서는 **문제 · 코드 · 실행 결과 · 힌트 · 추천** 탭을 전환하고 코드 화면의 편집 보조 키를 사용하세요.
 - **Ctrl+Enter / ⌘+Enter**로 전체 테스트를 실행하거나 중지합니다.
 - **Ctrl+S**는 현재 코드 파일만 내려받습니다. 전체 작업은 **데이터 관리 → 백업·복원**을 사용하세요.

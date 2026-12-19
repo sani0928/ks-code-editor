@@ -1,0 +1,181 @@
+/* 출력 스타일 */
+.output-error {
+  color: var(--color-output-error);
+}
+
+.output-success {
+  color: var(--color-output-success);
+}
+
+
+.execution-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--color-text-primary);
+  --ks-canvas: var(--color-bg-output, var(--color-bg-main));
+  background: var(--ks-canvas);
+}
+
+.execution-toolbar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--ks-space-3);
+  padding: 6px 12px;
+  background: var(--ks-panel);
+  border-bottom: 1px solid var(--ks-line);
+  font-size: var(--ks-sm);
+}
+.execution-toolbar button {
+  min-height: var(--ks-tool);
+  border: 1px solid transparent;
+  border-radius: var(--ks-radius-md);
+  background: transparent;
+  color: var(--ks-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.execution-actions, .execution-evaluation-control {
+  display: flex;
+  align-items: center;
+  gap: var(--ks-space-2);
+}
+.execution-actions button {
+  min-width: 4rem;
+  padding: 4px 10px;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.execution-toolbar .execution-run {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 5.25rem;
+  background: var(--color-button-primary-bg);
+  color: var(--ks-on-primary);
+  font-weight: 700;
+}
+.execution-toolbar .execution-run svg { flex: none; font-size: .875rem; }
+/* 평가·반례는 기능색을 옅게 깔아 실행보다 한 단계 낮게 보이게 한다. Custom 색상은 --color-ai-* 로 반영된다. */
+.execution-evaluation { --feature-fill: var(--ks-evaluation-button); }
+.execution-find-case { --feature-fill: var(--ks-counterexample-button); }
+.execution-evaluation-control { position: relative; }
+.execution-evaluation-control button {
+  border: 1px solid color-mix(in srgb, var(--feature-fill) 60%, transparent);
+  background: color-mix(in srgb, var(--feature-fill) 26%, var(--ks-panel));
+  color: var(--ks-ink);
+}
+.execution-toolbar button:enabled:hover { background: var(--ks-selected); }
+.execution-toolbar .execution-evaluation-control button:enabled:not([aria-disabled=true]):hover { background: color-mix(in srgb, var(--feature-fill) 40%, var(--ks-panel)); }
+.execution-toolbar .execution-run:enabled:hover { background: color-mix(in srgb, var(--ks-action) 90%, black); }
+.execution-toolbar button:disabled { color: var(--ks-muted); opacity: .7; cursor: default; }
+.execution-toolbar .execution-evaluation-control button:is([aria-disabled=true], :disabled) {
+  border-style: dashed;
+  border-color: var(--ks-line);
+  background: transparent;
+  color: var(--ks-muted);
+  opacity: 1;
+  cursor: help;
+}
+.execution-reason:empty { display: none; }
+.execution-reason {
+  position: absolute;
+  inset: calc(100% + 6px) auto auto 0;
+  z-index: var(--ks-layer-menu);
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 24px));
+  padding: 6px 10px;
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  background: var(--ks-raised);
+  color: var(--ks-ink);
+  font: 500 var(--ks-sm)/1.5 var(--ks-sans);
+  white-space: normal;
+  box-shadow: var(--ks-shadow-menu);
+}
+.execution-toolbar .execution-file { font: 600 var(--ks-sm) var(--ks-mono); color: var(--ks-muted); }
+.execution-toolbar .execution-file::before { content: 'OUTPUT'; color: var(--ks-muted); font: 500 var(--ks-xs) var(--ks-sans); letter-spacing: .06em; margin-right: 12px; }
+.execution-clock {
+  box-sizing: content-box;
+  width: 11ch;
+  flex: none;
+  padding-inline-end: 12px;
+  margin-inline-end: 4px;
+  border-inline-end: 1px solid var(--ks-line);
+  color: var(--ks-ink);
+  font: 500 var(--ks-md)/1.4 var(--ks-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.execution-music {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  gap: .2rem;
+}
+.execution-music span { margin-inline-end: .4rem; }
+.execution-music button, .execution-tools > button {
+  display: grid;
+  place-items: center;
+  min-width: var(--ks-tool);
+  min-height: var(--ks-tool);
+  font-size: 1rem;
+}
+.execution-music button:is(:hover, :focus-visible) { color: var(--ks-ink); }
+.execution-tools {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: .45rem;
+}
+
+.execution-content {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+  font: var(--ks-md)/1.5 var(--ks-sans);
+}
+
+.execution-content h3 { margin: 0; font-size: var(--ks-base); }
+
+.execution-content > small {
+  margin-right: .75rem;
+}
+
+.execution-content pre {
+  font-family: var(--ks-mono);
+  margin: 0 0 .5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.execution-file { max-width: 28%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@container (max-width: 750px) {
+  .execution-music span { display: none; }
+  .execution-file { max-width: calc(100% - 490px); }
+}
+@container (max-width: 580px) {
+  .execution-clock { padding-inline-end: 8px; margin-inline-end: 6px; }
+  .execution-file { display: none; }
+  .execution-toolbar, .execution-tools, .execution-music { gap: 0; }
+  .execution-toolbar { padding: 4px; }
+  .execution-actions, .execution-evaluation-control { gap: 4px; }
+  .execution-actions :is(.execution-run, .execution-evaluation, .execution-find-case) { min-height: 40px; min-width: 44px; padding-inline: 3px; }
+  .execution-music button, .execution-tools > button { min-width: 36px; min-height: 40px; }
+}
+@container (max-width: 414px) {
+  .execution-actions, .execution-tools { width: 100%; }
+  .execution-actions { padding-bottom: 3px; }
+  .execution-actions .execution-run { flex: 1; }
+  .execution-actions .execution-evaluation-control { flex: 2; }
+  .execution-evaluation-control button { flex: 1; }
+  .execution-clock { margin-inline: 8px auto; padding: 0; border: 0; }
+  .execution-music span { display: inline; }
+  .execution-music:has(small) span { display: none; }
+  .execution-tools > button { margin-left: 8px; }
+}

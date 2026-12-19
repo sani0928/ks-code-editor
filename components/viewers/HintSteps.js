@@ -1,3 +1,5 @@
+import { dismissDialog } from '../../lib/dialogMotion.js';
+import { Dialog } from '../UI/Controls';
 import { useId } from 'react';
 import { GoLock } from 'react-icons/go';
 import { hintStages } from '../../lib/chatHints';
@@ -28,17 +30,17 @@ export default function HintSteps({ stage, locked, reviewLabel, dialogRef, onSel
         정답 공개 중 <button type="button" onClick={onLock}>다시 가리기</button>
       </div>}
       {locked && <p className={styles.notice}>지난번 5단계까지 봤어요. 정답은 다시 열 때까지 가려져요.</p>}
-      <dialog ref={dialogRef} aria-labelledby={titleId} aria-describedby={descriptionId} className={styles.dialog}>
+      <Dialog size="small" ref={dialogRef} onCancel={dismissDialog} aria-labelledby={titleId} aria-describedby={descriptionId} className={styles.dialog}>
         <h2 id={titleId}>정답을 열까요?</h2>
         <p id={descriptionId}>이 대화의 완성 코드와 가려진 이전 답변을 볼 수 있어요.</p>
         <div>
-          <button type="button" onClick={() => dialogRef.current.close()}>취소</button>
+          <button type="button" onClick={dismissDialog}>취소</button>
           <button type="button" className={styles.confirm} onClick={() => {
             dialogRef.current.close();
             onSelect(5);
           }}>정답 열기</button>
         </div>
-      </dialog>
+      </Dialog>
     </div>
   );
 }

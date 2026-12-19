@@ -3,19 +3,19 @@
   width: min(37rem, 100% - 1.5rem);
   max-height: calc(100dvh - 2rem);
   margin: auto;
-  padding: clamp(.875rem, 3vw, 1.25rem);
-  border: 1px solid var(--color-border-default);
-  border-radius: .75rem;
-  color: var(--color-text-primary);
-  background: var(--color-bg-main);
-  box-shadow: 0 .75rem 2.5rem rgb(0 0 0 / 28%);
+  padding: var(--window-gutter);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-lg);
+  color: var(--ks-ink);
+  background: var(--ks-canvas);
+  box-shadow: var(--ks-shadow-dialog);
   white-space: normal;
   word-break: keep-all;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
 
-.dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.dialog::backdrop { background: var(--ks-overlay); }
 
 .header,
 .toolbar,
@@ -25,7 +25,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: .625rem;
+  gap: var(--ks-space-2);
 }
 
 .header h2,
@@ -34,13 +34,13 @@
   margin: 0;
 }
 
-.header h2 { font-size: 1.125rem; }
+.header h2 { font-size: var(--ks-2xl); }
 .form h3 { font-size: 1rem; }
 
 .header p,
 .help,
 .entry small {
-  color: color-mix(in srgb, var(--color-text-secondary) 75%, var(--color-text-primary));
+  color: color-mix(in srgb, var(--ks-muted) 75%, var(--ks-ink));
   font-size: .8125rem;
   line-height: 1.5;
 }
@@ -48,20 +48,15 @@
 .header p { margin-top: .25rem; }
 .help { margin: 0; }
 .help:empty { display: none; }
-.dialog section > .help { margin-top: .625rem; }
+.dialog section > .help { margin-block: .625rem 12px; }
 
 .sections {
   display: flex;
-  gap: .25rem;
-  margin: 1rem 0;
-  padding: .25rem;
-  border: 1px solid var(--color-border-default);
-  border-radius: .5rem;
-  background: var(--color-bg-sidebar);
+  margin: 0;
 }
 
 .dialog button {
-  min-height: 2.625rem;
+  min-height: max(36px, var(--ks-target));
   margin: 0;
   padding: .375rem .625rem;
   font-size: .875rem;
@@ -73,31 +68,36 @@
   flex: 1;
   min-width: 0;
   padding-inline: .25rem;
+  /* 좁은 화면에서는 탭 이름을 자르지 않고 어절 단위로 두 줄까지 표시한다. */
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  text-align: center;
   border-color: transparent;
   background: transparent;
 }
 
 .dialog .sections button[aria-pressed="true"] {
-  border-color: var(--color-border-default);
-  background: var(--color-bg-main);
-  box-shadow: inset 0 -2px var(--color-accent-primary);
-  font-weight: 700;
+  background: var(--window-tint);
+  color: var(--ks-ink);
+  font-weight: 600;
 }
 
-.dialog .sections button:hover { text-decoration: underline; }
+.dialog .sections button:hover { border-color: var(--ks-line); }
 
 .dialog button.primary {
   border-color: transparent;
-  color: var(--color-text-button);
+  color: var(--ks-on-primary);
   background: var(--color-button-primary-bg);
 }
 
 .dialog button.primary:hover { filter: brightness(1.1); }
-.dialog button.danger { color: var(--color-output-error); }
+.dialog button.danger { color: var(--ks-error); }
 .header button, .list button, .toolbar button { flex: none; }
 
 .dialog :is(button, input, select, textarea):focus-visible {
-  outline: 2px solid var(--color-border-focus);
+  outline: 2px solid var(--ks-focus);
   outline-offset: 2px;
 }
 
@@ -106,7 +106,7 @@
 .filter {
   display: flex;
   align-items: center;
-  gap: .625rem;
+  gap: var(--ks-space-2);
   font-size: .875rem;
 }
 
@@ -115,11 +115,11 @@
 .form textarea {
   box-sizing: border-box;
   min-width: 0;
-  min-height: 2.625rem;
+  min-height: max(36px, var(--ks-target));
   padding: .4rem .5rem;
-  color: var(--color-text-primary);
-  background: var(--color-bg-input, var(--color-bg-sidebar));
-  border: 1px solid var(--color-border-default);
+  color: var(--ks-ink);
+  background: var(--color-bg-input, var(--ks-panel));
+  border: 1px solid var(--ks-line);
   border-radius: .35rem;
   font: inherit;
   font-size: 1rem;
@@ -128,15 +128,15 @@
 .empty,
 .list {
   margin: .75rem 0 0;
-  border: 1px solid var(--color-border-default);
-  border-radius: .5rem;
-  background: var(--color-bg-sidebar);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  background: var(--ks-panel);
 }
 
 .empty { padding: .875rem; font-size: .875rem; }
 .list { padding: 0; list-style: none; }
 .list li { padding: .625rem .75rem; }
-.list li + li { border-top: 1px solid var(--color-border-default); }
+.list li + li { border-top: 1px solid var(--ks-line); }
 .entry { display: grid; gap: .25rem; }
 
 .form,
@@ -154,16 +154,33 @@
   width: 100%;
   min-height: 8rem;
   resize: vertical;
-  font-family: Consolas, monospace;
+  font-family: var(--ks-mono);
   line-height: 1.5;
   tab-size: 4;
 }
 
-.error { margin: 0; color: var(--color-output-error); font-weight: 600; }
+.error { margin: 0; color: var(--ks-error); font-weight: 600; }
 .trailing { margin-inline-start: auto; }
 
 @media (max-width: 30rem) {
   .dialog button,
   .dialog select,
   .form input { min-height: 2.75rem; }
+}
+
+
+.dialog .sections button { border-radius: var(--ks-radius-md); font-weight: 600; }
+.keymap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--ks-line);
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.keymap [role=status] { flex-basis: 100%; }
+@media (max-width: 440px) {
+  .dialog .sections button { font-size: var(--ks-md); padding-inline: 2px; word-break: keep-all; }
 }

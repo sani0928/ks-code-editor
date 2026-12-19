@@ -10,16 +10,18 @@
   height: 26px;
   border: 0;
   background: transparent;
-  color: var(--color-text-primary);
-  border-radius: 5px;
+  color: var(--ks-ink);
+  border-radius: var(--ks-radius-sm);
   cursor: pointer;
 }
+.actions button[data-action='delete']:hover { color: var(--ks-error); }
 .actions button:hover,
 .actions button:focus-visible {
-  background: color-mix(in srgb, var(--color-accent-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--ks-primary) 22%, transparent);
 }
 @media (hover: hover) and (pointer: fine) {
-  :global(.workspace-sidebar) div[data-code-file]:not(:hover, :focus-within) .actions {
+  /* 선택된 파일은 항상 관리 버튼을 보여 주고, 나머지는 호버·포커스 때 보여 준다. */
+  :global(.workspace-sidebar) div[data-code-file]:not(:hover, :focus-within, :has([aria-current=true])) .actions {
     width: 0;
     overflow: hidden;
   }
@@ -31,38 +33,42 @@
   width: min(410px, calc(100vw - 28px));
   max-height: calc(var(--mobile-height, 100dvh) - 28px);
   padding: clamp(16px, 4vw, 24px);
-  border-radius: 12px;
-  border: 1px solid var(--color-border-default);
-  color: var(--color-text-primary);
-  background: var(--color-bg-sidebar);
-  box-shadow: 0 16px 55px #0004;
+  border-radius: var(--ks-radius-lg);
+  border: 1px solid var(--ks-line);
+  color: var(--ks-ink);
+  background: var(--ks-canvas);
+  box-shadow: var(--ks-shadow-dialog);
   margin: auto;
-  font-size: 14px;
+  font-size: var(--ks-base);
   line-height: 1.55;
   overflow-wrap: anywhere;
   word-break: keep-all;
 }
-.dialog::backdrop { background: #080c1566; }
+.dialog::backdrop { background: var(--ks-overlay); }
 .dialog form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
-.dialog h2 { font-size: 18px; }
+.dialog h2 { font-size: var(--ks-xl); }
 .dialog label { display: grid; gap: 6px; font-weight: 600; }
 .dialog :is(input, select, button) {
-  background: var(--color-bg-input, var(--color-bg-main));
+  background: var(--color-bg-input, var(--ks-canvas));
   color: inherit;
-  border: 1px solid var(--color-border-default);
-  border-radius: 6px;
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
   padding: 9px 12px;
   font: inherit;
   font-weight: 400;
   min-width: 0;
 }
-.dialog :is(input, select) { width: 100%; font-size: 16px; }
+.dialog :is(input, select) { width: 100%; font-size: var(--ks-lg); }
 .dialog :is(input, select, button):focus-visible,
-.actions button:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: 1px; }
-.dialog p { font-size: 13px; }
-.dialog pre { background: var(--color-bg-main); padding: 10px; overflow: auto; max-height: 18dvh; }
-.dialog footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.actions button:focus-visible { outline: 2px solid var(--ks-focus); outline-offset: 1px; }
+.dialog p { font-size: var(--ks-md); color: var(--ks-muted); }
+.dialog pre { background: var(--ks-panel); border-radius: var(--ks-radius-md); padding: 10px; overflow: auto; max-height: 18dvh; }
+.dialog footer { display: flex; gap: 8px; justify-content: flex-end; padding-top: 14px; border-top: 1px solid var(--ks-line); }
 .dialog button { cursor: pointer; min-width: 74px; }
-.dialog button[type=submit] { background: var(--color-button-primary-bg); color: var(--color-text-button); }
+.dialog button[type=submit] { background: var(--ks-action); color: var(--ks-on-primary); }
 .dialog button[data-danger=true] { background: #b52c41; color: white; }
 .dialog [role=alert] { border-left: 3px solid #d45555; padding-left: 8px; }
+
+.dialog button { min-height: max(40px, var(--ks-target)); }
+.dialog :is(input,select) { background: var(--ks-panel); }
+.dialog p[role=alert] { color: var(--ks-error); padding-left: 8px; }

@@ -13,7 +13,7 @@ const hooks = registerHooks({
     if (url.endsWith('/LearningGoals.module.css')) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!url.endsWith('/LearningGoals.js')) return nextLoad(url, context);
+    if (!url.endsWith('/Skeleton.js') && !url.endsWith('/LearningGoals.js')) return nextLoad(url, context);
     const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
       compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });
@@ -100,7 +100,8 @@ test('widget and in-app notices have independent opt-ins and settings stay avail
 
 test('an account with no loaded progress keeps settings and exposes the loading state', () => {
   const $ = render(null, activeSettings, true);
-  assert.match($('[role=status]').text(), /학습 기록을 불러오는 중/);
+  assert.match($('[role=status] .sk-label').text(), /학습 기록을 불러오는 중/);
+  assert.equal($('[data-skeleton=lines] [aria-hidden=true] .sk-lines').length, 1);
   assert.equal($('meter').length, 0);
   assert.ok($('fieldset').first().is('[disabled]'));
   assert.equal($('button[type=submit]').attr('aria-disabled'), 'true');

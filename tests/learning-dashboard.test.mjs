@@ -141,7 +141,9 @@ test('new account, partial coverage and missing permissions have distinct dashbo
   const member = { id: 'new', handle: 'learner' };
   const empty = renderDashboard({ member, coverage: fullMonth });
   assert.match(empty.text(), /아직 해결한 문제가 없어요/);
-  assert.deepEqual(empty('dd').map((_, node) => empty(node).text()).get(), ['0 문제', '0 일', '0 일', '0 일']);
+  assert.deepEqual(empty('dd').map((_, node) => empty(node).text()).get(), ['0 문제']);
+  assert.match(empty.text(), /아직 이번 달 학습 기록이 없어요.*예제를 모두 실행/);
+  assert.equal(empty('h1').text(), '2026년 12월 기록');
   assert.match(empty.text(), /이번 달에 알고리즘 태그가 있는 기록이 없어요/);
   const partial = renderDashboard({ member, coverage: { ...fullMonth, status: 'partial' } });
   assert.equal(partial('dd').first().text(), '미확인');
@@ -175,10 +177,10 @@ test('the dashboard uses each member’s supplied records and hides records on l
   mock.timers.enable({ apis: ['Date'], now });
   const records = { activities: [makeActivity('a', '2026-12-02', { problemId: '1337' })], coverage: fullMonth };
   const first = renderDashboard({ ...records, member: { id: 'one', handle: 'first-user' } });
-  assert.match(first.text(), /first-user님의 학습 기록/);
+  assert.match(first.text(), /한국 시간 · first-user/);
   assert.match(first.text(), /1337번/);
   const second = renderDashboard({ member: { id: 'two', handle: 'second-user' } });
-  assert.match(second.text(), /second-user님의 학습 기록/);
+  assert.match(second.text(), /한국 시간 · second-user/);
   assert.doesNotMatch(second.text(), /1337번|first-user/);
   const guest = renderDashboard({ ...records, member: null });
   assert.match(guest.text(), /solved\.ac로 로그인하면/);

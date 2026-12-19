@@ -1,27 +1,27 @@
 .dialog, .zoom {
-  --accent: var(--color-accent-primary, #007acc);
-  --line: var(--color-border-default, #3e3e42);
-  --inset: var(--color-bg-sidebar, #252526);
+  --accent: var(--ks-primary);
+  --line: var(--ks-line);
+  --inset: var(--ks-panel);
   --highlight: color-mix(in srgb, var(--accent) 54%, currentColor);
-  --muted: color-mix(in srgb, var(--color-text-secondary, #888) 45%, currentColor);
+  --muted: color-mix(in srgb, var(--ks-muted) 45%, currentColor);
   margin: auto;
   width: min(870px, 94vw);
   height: min(940px, 91dvh);
   max-width: 100vw;
   max-height: 100dvh;
   overflow: hidden;
-  background: var(--color-bg-editor, #1e1e1e);
-  color: var(--color-text-primary, #ccc);
+  background: var(--color-bg-dialog, var(--ks-canvas));
+  color: var(--ks-ink);
   border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: 0 24px 80px #0006;
+  border-radius: var(--ks-radius-lg);
+  box-shadow: var(--ks-shadow-dialog);
   font: inherit;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .dialog[open], .zoom[open] { display: flex; flex-direction: column; }
-.dialog::backdrop, .zoom::backdrop { background: rgb(0 0 0 / 62%); }
-.dialog :focus-visible, .zoom :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dialog::backdrop, .zoom::backdrop { background: var(--ks-overlay); }
+.dialog :focus-visible, .zoom :focus-visible { outline: 2px solid var(--ks-focus); outline-offset: -2px; }
 .toolbar {
   display: flex;
   align-items: center;
@@ -29,14 +29,14 @@
   padding: 10px 16px 10px 24px;
   background: var(--inset);
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--ks-base);
 }
-.toolbar h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; }
+.toolbar h2 { display: flex; align-items: center; gap: 9px; font-size: var(--ks-xl); }
 .toolbar h2 svg { color: var(--highlight); font-size: 23px; }
 .toolbar time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .toolbar select, .version, .status button {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
   background: var(--color-bg-input);
   color: inherit;
   font: inherit;
@@ -55,11 +55,11 @@
   place-items: center;
   flex: 0 0 42px;
   height: 42px;
-  font-size: 22px;
+  font-size: var(--ks-2xl);
   color: inherit;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
 }
 .toolbar button:hover, .status button:hover { background: var(--line); }
 .toolbar button, .status button, .toolbar select { cursor: pointer; }
@@ -67,20 +67,22 @@
 .status button { display: block; margin: 16px auto 0; }
 .scroll { overflow: auto; overscroll-behavior: contain; flex: 1; min-height: 0; }
 .article {
-  padding: clamp(26px, 5vw, 52px) clamp(18px, 5vw, 62px) 64px;
-  font-size: 16px;
+  padding: 20px clamp(18px, 5vw, 54px) 64px;
+  max-width: 52rem;
+  margin-inline: auto;
+  font-size: var(--ks-lg);
   line-height: 1.85;
 }
 .article h1, .article h2 { text-wrap: balance; line-height: 1.42; letter-spacing: -.035em; }
-.article h1 { font-size: clamp(24px, 4.5vw, 34px); }
+.article h1 { font-size: clamp(1.5rem, 4.5vw, 2.125rem); }
 .article h1 + p { color: var(--highlight); font-weight: 600; margin: 8px 0 28px; }
-.article h2 { font-size: clamp(21px, 3.4vw, 25px); padding-top: 32px; border-top: 1px solid var(--line); margin: 42px 0 16px; }
+.article h2 { font-size: clamp(1.3125rem, 3.4vw, 1.5625rem); padding-top: 32px; border-top: 1px solid var(--line); margin: 42px 0 16px; }
 .article p, .article li { margin-block: 16px; }
 .article ul { padding-left: 1.3em; }
 .article li::marker, .article a { color: var(--highlight); }
-.article code { padding: 2px 5px; background: var(--inset); border-radius: 4px; }
+.article code { padding: 2px 5px; background: var(--inset); border-radius: var(--ks-radius-sm); }
 .article aside {
-  font-size: 14px;
+  font-size: var(--ks-base);
   margin: 24px 0;
   border-left: 3px solid var(--accent);
   padding: 12px 16px;
@@ -93,7 +95,7 @@
   display: block;
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--ks-radius-md);
   overflow: hidden;
   background: var(--inset);
 }
@@ -107,20 +109,20 @@
   font-size: 32px;
   color: white;
   background: #111c;
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
 }
-.article figcaption { text-align: center; text-wrap: pretty; color: var(--muted); font-size: 14px; margin-top: 9px; line-height: 1.6; }
+.article figcaption { text-align: center; text-wrap: pretty; color: var(--muted); font-size: var(--ks-base); margin-top: 9px; line-height: 1.6; }
 .zoom { width: 96vw; height: 94dvh; }
 .zoom .scroll { display: flex; }
 .zoom img { flex: none; margin: auto; height: auto; align-self: flex-start; }
 .zoom .preview { max-width: 1100px; }
 .zoom .toolbar { flex-wrap: nowrap; }
 .zoom .toolbar span { max-height: 25dvh; overflow: auto; line-height: 1.5; flex: 1; }
-.toolbar .scale { flex-basis: auto; padding: 0 10px; font-size: 14px; border: 1px solid var(--line); }
+.toolbar .scale { flex-basis: auto; padding: 0 10px; font-size: var(--ks-base); border: 1px solid var(--line); }
 @media (max-width: 600px) {
   .dialog, .zoom { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
-  .toolbar { padding: 6px 6px 6px 16px; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-  .toolbar h2 { font-size: 16px; }
+  .toolbar { padding: 6px 6px 6px 16px; gap: 8px; flex-wrap: wrap; font-size: var(--ks-md); }
+  .toolbar h2 { font-size: var(--ks-lg); }
   .toolbar h2 svg { display: none; }
   .toolbar select { padding: 6px; }
   .article { padding-bottom: calc(36px + env(safe-area-inset-bottom)); }
@@ -128,4 +130,19 @@
   .article figure { margin-inline: -6px; }
   .article figcaption { padding: 0 6px; }
 }
-.permalink { display: inline-block; margin: .8rem; color: inherit; text-underline-offset: .2em; }
+.permalink {
+  display: block;
+  width: fit-content;
+  margin: 18px clamp(18px, 5vw, 54px) 0 auto;
+  color: var(--ks-muted);
+  font-size: var(--ks-md);
+  text-underline-offset: .22em;
+}
+.permalink:hover { color: var(--ks-ink); }
+.toolbar select { min-height: var(--ks-target); }
+@media (max-width: 460px) {
+  .dialog .toolbar time { order: 1; flex-basis: 100%; padding-bottom: 4px; }
+  .dialog .toolbar select { margin-left: auto; }
+  .dialog .toolbar:has(select) button[data-window-close] { margin-left: 0; }
+  .article { padding-top: 14px; }
+}

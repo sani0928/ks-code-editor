@@ -1,5 +1,7 @@
 'use client';
 
+import { PiX } from 'react-icons/pi';
+import { dismissDialog } from '../../lib/dialogMotion.js';
 import { createPortal } from 'react-dom';
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { editorPreferences, sharedPreferences } from '../../lib/completionPreferences';
@@ -32,21 +34,22 @@ export default function CompletionDialog({ scope, memberId, tools }) {
     </button>;
   return <>
     {tools ? createPortal(trigger, tools) : trigger}
-    <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}>
-      <header className={styles.header}>
-        <div>
-          <h2 id={titleId}>편집기 설정</h2>
-          <p>{scope === 'guest' ? '비회원 · 이 브라우저에 저장' : '현재 계정 · 설정과 프리셋 동기화'}</p>
+    <dialog ref={dialog} onCancel={dismissDialog} className={styles.dialog} aria-labelledby={titleId}>
+      <div data-window-sticky="">
+        <header data-window-head="" className={styles.header}>
+          <div>
+            <h2 id={titleId}>편집기 설정</h2>
+            <p>{scope === 'guest' ? '비회원 · 이 브라우저에 저장' : '현재 계정 · 설정과 프리셋 동기화'}</p>
+          </div>
+          <button type="button" data-window-close="" aria-label="닫기" autoFocus onClick={dismissDialog}><PiX aria-hidden="true" /></button>
+        </header>
+        <div data-window-nav="" className={styles.sections} role="group" aria-label="설정 항목">
+          {sections.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={value === section} onClick={() => setSection(value)}>
+              {label}
+            </button>
+          ))}
         </div>
-        <button type="button" autoFocus onClick={() => dialog.current.close()}>닫기</button>
-      </header>
-      <VimToggle memberId={memberId} />
-      <div className={styles.sections} role="group" aria-label="설정 항목">
-        {sections.map(([value, label]) => (
-          <button key={value} type="button" aria-pressed={value === section} onClick={() => setSection(value)}>
-            {label}
-          </button>
-        ))}
       </div>
       <section hidden={section !== 'completion'} aria-label="자동완성 설정">
         <CompletionSettings enabled={enabled} snippetsEnabled={snippetsEnabled} onChange={preferences.save} />
@@ -60,6 +63,7 @@ export default function CompletionDialog({ scope, memberId, tools }) {
         <button type="button" onClick={() => setSection('completion')}>스니펫 제안이 꺼져 있어요 · 자동완성 설정</button>}
       <PresetSettings key={scope + ':snippets'} scope={scope} kind="snippets" entries={presets.snippets}
         hidden={section !== 'snippets'} />
+      <div className={styles.keymap}><strong>키 바인딩</strong><VimToggle memberId={memberId} /></div>
     </dialog>
   </>;
 }

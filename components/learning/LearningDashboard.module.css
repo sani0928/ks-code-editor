@@ -1,11 +1,11 @@
 .dashboard {
-  --background: var(--color-bg-main, #1e1e1e);
-  --panel: var(--color-bg-sidebar, #252526);
-  --text: var(--color-text-primary, #ccc);
-  --muted: color-mix(in srgb, var(--text) 72%, var(--color-text-secondary, #929292));
-  --border: var(--color-border-default, #3e3e42);
-  --accent: var(--color-accent-primary, #007acc);
-  --editor-accent: #2ba58b;
+  --background: var(--ks-canvas);
+  --panel: var(--ks-panel);
+  --text: var(--ks-ink);
+  --muted: color-mix(in srgb, var(--text) 72%, var(--ks-muted));
+  --border: var(--ks-line);
+  --accent: var(--ks-primary);
+  --editor-accent: var(--study-blue);
   --editor-ink: color-mix(in srgb, var(--editor-accent) 35%, var(--text));
   --editor-tint: color-mix(in srgb, var(--editor-accent) 22%, var(--panel));
   container-type: inline-size;
@@ -13,8 +13,7 @@
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: 0;
-  block-size: 100%;
-  overflow: auto;
+  block-size: auto;
   color: var(--text);
   background: var(--background);
   font: .9rem/1.55 system-ui, sans-serif;
@@ -25,7 +24,7 @@
 .content {
   max-inline-size: 69rem;
   margin-inline: auto;
-  padding: clamp(.875rem, 4cqi, 2rem);
+  padding: 0;
 }
 
 .header {
@@ -34,14 +33,14 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: .75rem 1.25rem;
-  padding-block-end: 1.125rem;
+  padding-block-end: .75rem;
   margin-block-end: 1rem;
   border-block-end: 1px solid var(--border);
 }
 
 .content h1 {
   margin-block: 0 .25rem;
-  font-size: clamp(1.4rem, 4cqi, 1.9rem);
+  font-size: clamp(1.15rem, 3cqi, 1.4rem);
   line-height: 1.2;
   letter-spacing: -.035em;
 }
@@ -52,14 +51,7 @@
   font-weight: 680;
 }
 
-.period {
-  display: grid;
-  gap: .12rem;
-  text-align: end;
-}
-
-.period strong { font-size: .98rem; }
-.smallPrint, .period span { color: var(--muted); font-size: .82rem; }
+.smallPrint { color: var(--muted); font-size: .82rem; }
 
 .overview, .details, .activityDetails {
   display: grid;
@@ -77,8 +69,13 @@
   background: var(--panel);
 }
 
-.solvePanel { border-block-start: 3px solid var(--accent); }
-.editorPanel { border-block-start: 3px solid var(--editor-accent); }
+.solvePanel { --record-color: var(--study-mint); }
+.editorPanel { --record-color: var(--editor-accent); }
+.solvePanel, .editorPanel {
+  background: color-mix(in srgb, var(--record-color) 6%, var(--panel));
+  border-color: color-mix(in srgb, var(--record-color) 20%, var(--border));
+}
+.overview h2, .overview .metric dd:not(.unknownMetric) { color: var(--record-color); }
 
 .metrics {
   display: grid;
@@ -93,7 +90,7 @@
 .metric dd {
   margin: 0;
   color: var(--text);
-  font-weight: 720;
+  font-weight: 600;
   font-size: clamp(1.65rem, 4cqi, 2.25rem);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
@@ -101,6 +98,7 @@
 }
 
 .metric dd span {
+  color: var(--muted);
   font-size: .85rem;
   font-weight: 550;
   letter-spacing: normal;
@@ -114,7 +112,7 @@
 
 .notice {
   margin-block-start: .25rem;
-  color: color-mix(in srgb, #b78732 34%, var(--text));
+  color: var(--ks-warning);
   font-size: .84rem;
 }
 
@@ -159,6 +157,7 @@
 .days { list-style: none; }
 
 .days li {
+  position: relative;
   display: grid;
   place-items: center;
   min-block-size: 1.9rem;
@@ -255,7 +254,10 @@
 }
 
 .solveStatus { color: var(--muted); font-size: .82rem; }
-.solveStatus[data-confirmed='true'] { color: var(--editor-ink); }
+.solveStatus[data-confirmed='true'] { color: var(--study-mint); }
+.firstRecord { display: grid; gap: .35rem; margin-block-start: .65rem; }
+.firstRecord > p:first-child { margin: 0; font-weight: 600; font-size: var(--ks-base); }
+.firstRecord > p { margin: 0; }
 .empty { margin-block-start: .65rem; color: var(--muted); font-size: .86rem; }
 
 @container (max-width: 42rem) {
@@ -264,6 +266,11 @@
 
 @container (max-width: 30rem) {
   .header { align-items: flex-start; flex-direction: column; gap: .55rem; }
-  .period { text-align: start; }
   .days li { min-block-size: 2.1rem; }
+}
+
+@container (max-width: 19rem) {
+  .editorPanel .metrics { grid-template-columns: 1fr; gap: 4px; }
+  .editorPanel .metric { display: flex; align-items: baseline; justify-content: space-between; }
+  .editorPanel .metric dd { font-size: var(--ks-xl); white-space: nowrap; }
 }

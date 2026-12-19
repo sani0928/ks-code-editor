@@ -36,65 +36,65 @@
   margin-top: 7px;
   max-width: 100%;
   color: inherit;
-  background: var(--color-bg-main);
+  background: var(--ks-canvas);
   border: 1px solid var(--edge);
   padding: 5px;
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--ks-sm);
 }
 .scene > div { min-width: 0; }
 .scene > button:has([viewBox="0 0 32 32"]) { margin-right: 12px; }
 .scene .sprite { width: 82%; margin: 9%; }
 .scene .sprite[data-mood="happy"][viewBox="0 0 32 32"] { translate: -10% 0; }
 .dialog {
-  --edge: var(--color-border-default);
-  --accent: color-mix(in srgb, #24ba98 66%, var(--color-text-primary));
-  --surface: var(--color-bg-sidebar);
+  --edge: var(--ks-line);
+  --accent: var(--ks-primary);
+  --surface: var(--ks-panel);
   width: min(570px, 95vw);
-  max-width: 95vw;
+  max-width: calc(100vw - 24px);
   max-height: 92dvh;
   margin: auto;
   padding: 0;
   border: 1px solid var(--edge);
-  background: var(--color-bg-main);
-  color: var(--color-text-primary);
-  border-radius: 15px;
-  box-shadow: 0 20px 70px #0005;
-  font-size: 14px;
+  background: var(--ks-canvas);
+  color: var(--ks-ink);
+  border-radius: var(--ks-radius-lg);
+  box-shadow: var(--ks-shadow-dialog);
+  font-size: var(--ks-base);
   line-height: 1.45;
   overflow: auto;
-  &::backdrop { background: #080e19a8; }
+  &::backdrop { background: var(--ks-overlay); }
   & header, & label { display: flex; align-items: center; justify-content: space-between; }
-  & header { padding: 11px 18px; background: var(--surface); border-bottom: 1px solid var(--edge); }
-  & strong { font-size: 17px; }
-  & fieldset { display: grid; gap: 12px; padding: 16px; min-width: 0; margin: 0; border: none; }
-  & p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  & header { position: sticky; top: 0; z-index: 2; }
+  & strong { font-size: var(--ks-xl); }
+  & fieldset { display: grid; gap: 12px; padding: var(--window-gutter); min-width: 0; margin: 0; border: none; }
+  & p { margin: 0; font-size: var(--ks-md); overflow-wrap: anywhere; }
   & b { color: var(--accent); letter-spacing: 1px; }
   & button {
     background: var(--surface);
-    border: 1px solid var(--edge);
+    border: 1px solid transparent;
     padding: 7px 10px;
-    border-radius: 8px;
+    border-radius: var(--ks-radius-md);
     color: inherit;
     font: inherit;
     cursor: pointer;
   }
-  & button:is(:hover:enabled:not(:where(.scene > button)),[aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); border-color: var(--accent); }
+  & button:is(:hover:enabled:not(:where(.scene > button)),[aria-pressed="true"]) { background: var(--ks-hover); border-color: transparent; }
   & button:disabled { cursor: default; }
-  & label { cursor: pointer; min-height: 30px; }
+  & label { cursor: pointer; min-height: var(--ks-target); }
   & label:has(input[type="checkbox"]:disabled) { cursor: default; opacity: .6; }
-  & input[type="checkbox"] { width: 19px; height: 19px; accent-color: #178265; }
+  & input[type="checkbox"]:not([role="switch"]) { width: 19px; height: 19px; accent-color: var(--ks-primary); }
 }
-.skins, .ranks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
-.skins button:disabled { opacity: .7; }
+.kinds, .wear, .ranks { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.wear button:disabled { opacity: .7; }
 .scene {
   display: flex;
   gap: 16px;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 30% 90%, #39c7ad26, transparent 75%), var(--surface);
-  border-radius: 12px;
+  background: var(--surface);
+  border-radius: var(--ks-radius-lg);
   padding: 12px;
   & button { width: 96px; position: relative; flex: none; padding: 0; background: transparent; border-color: transparent; }
 
@@ -102,17 +102,17 @@
 }
 .ranks {
   grid-template-columns: repeat(7,minmax(0,1fr));
-  & button { display: grid; grid-template-rows: 40px auto 16px; place-items: center; padding: 6px 0; gap: 3px; font-size: 12px; }
+  & button { display: grid; grid-template-rows: 40px auto 16px; place-items: center; padding: 6px 0; gap: 3px; font-size: var(--ks-sm); }
   & .sprite { width: 40px; }
   & svg[role="img"] { opacity: .82; }
-  & small { font-size: 11px; opacity: .82; }
+  & small { font-size: var(--ks-xs); opacity: .82; }
 }
 @media (max-width: 550px) {
   .ranks { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .scene { gap: 8px; padding: 8px; }
   .scene button { width: 70px; }
   .dialog fieldset { padding: 10px; gap: 8px; }
-  .skins button { padding-inline: 3px; }
+  :is(.kinds, .wear) button { padding-inline: 3px; }
 }
 
 .rail .ornament, .scene .ornament {
@@ -128,7 +128,7 @@
   filter: drop-shadow(0 1px 1px #13183480);
 }
 .scene strong { overflow-wrap: anywhere; }
-.scene strong small { white-space: nowrap; font-size: 13px; color: var(--accent); }
+.scene strong small { white-space: nowrap; font-size: var(--ks-md); color: var(--accent); }
 .growth {
   display: grid;
   gap: 12px;
@@ -137,7 +137,7 @@
     border: 1px solid var(--edge);
     background: var(--surface);
     color: inherit;
-    border-radius: 7px;
+    border-radius: var(--ks-radius-md);
     padding: 8px;
     width: 68%;
     font: inherit;
@@ -147,9 +147,9 @@
   & :is(details, section) > div, & .meter > div {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding-block: 5px;
-    font-size: 13px;
+    font-size: var(--ks-md);
   }
   & :is(details, section) > div { border-top: 1px solid var(--edge); }
   & time { opacity: .78; font-variant-numeric: tabular-nums; }
@@ -158,7 +158,7 @@
 }
 .meter {
   background: var(--surface);
-  border-radius: 10px;
+  border-radius: var(--ks-radius-lg);
   padding: 6px 14px;
   & progress { display: block; height: 10px; width: 100%; accent-color: var(--accent); }
 }
@@ -168,7 +168,7 @@
   gap: 5px;
   & button { display: grid; place-items: center; padding: 6px 1px; gap: 3px; }
   & button:disabled { opacity: .72; }
-  & small { font-size: 11px; }
+  & small { font-size: var(--ks-xs); }
 }
 .rail[data-mobile="true"]:has(.bubble) { flex-basis: 94px; }
 .bubble {
@@ -182,15 +182,15 @@
   box-sizing: border-box;
   padding: 7px 12px;
   border: 1px solid #6bdabc;
-  border-radius: 14px;
+  border-radius: var(--ks-radius-lg);
   background: #e3fff5;
   color: #13483c;
-  font-size: 13px;
+  font-size: var(--ks-md);
   font-weight: 600;
   line-height: 1.4;
   text-align: center;
   word-break: keep-all;
-  box-shadow: 0 3px 12px #0003;
+  box-shadow: var(--ks-shadow-dialog);
 }
 .rail:has(.bubble)::after {
   content: '';
@@ -209,13 +209,43 @@
   left: 50%;
   bottom: 3rem;
   translate: -50% 0;
-  background: var(--color-bg-sidebar);
-  color: var(--color-text-primary);
+  background: var(--ks-panel);
+  color: var(--ks-ink);
   border: 1px solid #37ae93;
-  border-radius: 12px;
+  border-radius: var(--ks-radius-lg);
   padding: 12px 16px;
   width: max-content;
   max-width: 90vw;
   pointer-events: none;
   z-index: 20;
 }
+
+.dialog :focus-visible { outline: 2px solid var(--ks-focus); outline-offset: 2px; }
+.dialog button[aria-pressed=true] { background: var(--ks-selected); color: var(--ks-ink); font-weight: 600; }
+.dialog :is(header button, .kinds button, .wear button, select) { min-height: var(--ks-target); }
+.scene { border: 1px solid var(--edge); }
+.scene p { color: var(--ks-muted); }
+.scene select { border-radius: var(--ks-radius-md); }
+
+.views {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+  padding: 3px;
+  background: var(--ks-panel);
+  border-radius: var(--ks-radius-lg);
+}
+.views button { min-height: var(--ks-target); color: var(--ks-muted); }
+.dialog .views button[aria-selected=true] { background: var(--window-tint); color: var(--ks-ink); font-weight: 600; }
+/* 종류 선택은 세그먼트, 착용은 테두리가 있는 행동 버튼으로 구분한다. */
+.kinds { gap: 4px; padding: 3px; background: var(--ks-panel); border: 1px solid var(--edge); border-radius: var(--ks-radius-lg); }
+.dialog .kinds button { background: transparent; color: var(--ks-muted); }
+.dialog .kinds button[aria-pressed=true] { background: var(--ks-selected); color: var(--ks-ink); }
+.dialog .wear button { background: transparent; border: 1px solid var(--ks-line); }
+.dialog .wear button[aria-pressed=true] { border-color: var(--ks-primary); background: var(--ks-hover); }
+.dialog .saveState { color: var(--ks-muted); font-size: var(--ks-sm); }
+.dialog .saveState[data-state=saved]::before { content: "✓ "; color: var(--ks-success); }
+.dialog .ranks button[aria-pressed=true] { background: var(--window-tint); border-color: var(--ks-hint); }
+.dialog fieldset > label + label { margin-top: -6px; border-top: 1px solid var(--edge); padding-top: 6px; }
+.scene strong small { color: var(--ks-hint); }
+.scene select { margin-top: 6px; }

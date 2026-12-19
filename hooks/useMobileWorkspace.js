@@ -22,8 +22,11 @@ export function fitMobileViewport(root, viewport, fallbackHeight) {
   const height = Math.round(viewport?.height || fallbackHeight);
   root.style.setProperty('--mobile-height', `${height}px`);
   root.style.setProperty('--mobile-top', `${Math.max(0, viewport?.offsetTop || 0)}px`);
-  root.toggleAttribute('data-compact', height < 560);
+  // 화면 키보드가 열리면 visualViewport만 줄어든다. 편집 영역을 위해 상단 도구를 접는다.
+  const keyboard = Math.round(fallbackHeight) - height > 120;
+  root.toggleAttribute('data-compact', height < 560 || keyboard);
   root.toggleAttribute('data-short', height < 350);
+  root.toggleAttribute('data-keyboard', keyboard);
 }
 
 // Keep Monaco's own model, selections and undo stack. A hidden automaticLayout
@@ -86,6 +89,7 @@ export function useMobileWorkspace() {
       root.style.removeProperty('--mobile-top');
       root.removeAttribute('data-compact');
       root.removeAttribute('data-short');
+      root.removeAttribute('data-keyboard');
     };
   }, [isMobile]);
 

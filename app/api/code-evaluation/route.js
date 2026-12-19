@@ -1,3 +1,4 @@
+import { invokeWithProgress, withProgress } from '../../../lib/aiProgressServer.js';
 import { ChatOpenAI } from '@langchain/openai';
 import { codeEvaluationModel, duplicateInput, excludedInputs, parseEvaluationInput, scoreEvaluation, suggestedCase } from '../../../lib/codeEvaluation.js';
 import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
@@ -96,7 +97,11 @@ function finishReason(error) {
   return null;
 }
 
-export async function POST(request) {
+export function POST(request) {
+  return withProgress(request, handlePost);
+}
+
+async function handlePost(request, publish) {
   if (!isSameOrigin(request)) return json({ error: '요청 출처를 확인할 수 없습니다.' }, 403);
   let member;
   try {
@@ -149,7 +154,7 @@ export async function POST(request) {
       });
       const images = input.problem.images;
       const text = JSON.stringify(input);
-      return model.invoke([
+      return invokeWithProgress(model, publish, [
         { role: 'system', content: search ? searchInstructions : instructions },
         { role: 'user', content: images.length ? [
           { type: 'text', text },

@@ -1,3 +1,4 @@
+import { hintPrefix, hintProgressPrompt, wantsProgress } from '../../../lib/aiProgressServer.js';
 import { ChatOpenAI } from '@langchain/openai';
 import { getSessionUser, isSameOrigin } from '../../../lib/memberAuth.js';
 import { convertTierLevel } from '../../../lib/utils.js';
@@ -168,7 +169,18 @@ export async function POST(request) {
         let usage, metadata;
         let buffered = '';
         async function consume() {
-          const chunks = await model.stream(input, { signal });
+          const enabled = wantsProgress(request);
+          const extract = enabled ? hintPrefix(text => send({ type: 'progress', text })) : text => text;
+          const messages = enabled ? [{ ...input[0], content: input[0].content + hintProgressPrompt }, ...input.slice(1)] : input;
+          function output(text) {
+            if (!text) return;
+            if (hideAnswer) buffered += text;
+            else {
+              emittedText = true;
+              send({ type: 'delta', text });
+            }
+          }
+          const chunks = await model.stream(messages, { signal });
           for await (const chunk of chunks) {
             if (chunk.usage_metadata) {
               usage = chunk.usage_metadata;
@@ -176,14 +188,9 @@ export async function POST(request) {
             }
             const text = typeof chunk.content === 'string' ? chunk.content
               : (Array.isArray(chunk.content) ? chunk.content : []).filter(part => part.type === 'text').map(part => part.text).join('');
-            if (text) {
-              if (hideAnswer) buffered += text;
-              else {
-                emittedText = true;
-                send({ type: 'delta', text });
-              }
-            }
+            output(extract(text));
           }
+          output(extract('', true));
           return buffered;
         }
         try {

@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from '../UI/Skeleton.js';
 import { useState } from 'react';
 import { PiArrowClockwise, PiArrowSquareOut, PiCaretRight, PiMedal, PiSparkle } from 'react-icons/pi';
 import { getTierColor } from '../../lib/utils.js';
@@ -40,7 +41,7 @@ function Activity({ days }) {
   const peak = Math.max(1, ...(days ?? []).map(day => day.count ?? 0));
   return (
     <section className={styles.card}>
-      <div className={styles.row}><h3>최근 7일 활동</h3><small>해결 수 · 한국 시간</small></div>
+      <div className={styles.row}><h3>최근 7일 활동</h3><small>해결 수</small></div>
       {days?.length && days.some(day => day.count != null) ? (
         <>
           <ol className={styles.days}>
@@ -52,7 +53,7 @@ function Activity({ days }) {
               </li>
             ))}
           </ol>
-          {days.some(day => day.count == null) && <small>– 표시는 확인되지 않은 날짜입니다.</small>}
+          {days.some(day => day.count == null) && <small>일일 초기화 시점: 오전 6시</small>}
         </>
       ) : <p>공개된 일별 활동을 확인할 수 없습니다.</p>}
     </section>
@@ -60,7 +61,7 @@ function Activity({ days }) {
 }
 
 export default function LearningProfile({ loading, error, info, retry, onOpenProblem, onRecommend }) {
-  if (loading) return <p role="status">solved.ac 프로필을 불러오는 중…</p>;
+  if (loading && !info) return <Skeleton variant="profile" label="solved.ac 프로필을 불러오는 중" />;
   if (!info) return (
     <div className={styles.profile}>
       <section className={styles.card} role="alert">

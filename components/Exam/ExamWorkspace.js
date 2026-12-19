@@ -1,16 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Skeleton from '../UI/Skeleton.js';
+import { useEffect, useMemo, useState } from 'react';
 import { useCodeExecution } from '../../hooks/useCodeExecution';
 import { executionNotice } from '../../lib/execution';
 import { loadExamProblem, written } from '../../lib/mockExam';
-import { detectThemeMode } from '../../lib/theme';
+import { detectThemeMode, editorTypography, resolveTheme } from '../../lib/theme';
 import MonacoEditor from '../Editor/MonacoEditor';
 import ProblemViewer from '../viewers/ProblemViewer';
 import { languages } from './ExamSetup';
 import styles from './MockExam.module.css';
 
-function Answer({ answer, language, scope, edit, problem }) {
+function Answer({ answer, language, scope, edit, problem, typography }) {
   const [plain, setPlain] = useState(false);
   const { id, code, input } = answer;
   const remote = language !== 'python';
@@ -32,7 +33,7 @@ function Answer({ answer, language, scope, edit, problem }) {
     <div className={styles.editor}>
       {plain ? <textarea spellCheck="false" aria-label={label} value={code} onChange={e => edit({ code: e.target.value })} />
         : <MonacoEditor value={code} language={language} editorKey={'exam-' + id} memberId={scope === 'guest' ? null : scope}
-          options={{ minimap: { enabled: false }, ariaLabel: label, tabFocusMode: true }}
+          options={{ ...typography, minimap: { enabled: false }, ariaLabel: label, tabFocusMode: true }}
           onChange={value => edit({ code: value ?? '' })} />}
     </div>
     <div className={styles.io}>
@@ -60,6 +61,7 @@ function Answer({ answer, language, scope, edit, problem }) {
 }
 
 export default function ExamWorkspace({ exam, scope, styleCss, problems, edit, select }) {
+  const typography = useMemo(() => editorTypography(resolveTheme(styleCss).variables), [styleCss]);
   const [cache, setCache] = useState(problems);
   const [error, setError] = useState(null);
   const [pane, setPane] = useState('problem');
@@ -102,9 +104,9 @@ export default function ExamWorkspace({ exam, scope, styleCss, problems, edit, s
         {data ? <ProblemViewer key={id} html={data.problemHtml} css={styleCss} problemNumber={id}
           themeMode={styleCss ? detectThemeMode(styleCss) : 'dark'} />
           : failed ? <p role="alert">문제 조회에 실패했습니다. 답안은 유지됩니다. <button onClick={() => setError(null)}>다시 시도</button></p>
-            : <p role="status">문제 불러오는 중…</p>}
+            : <Skeleton variant="article" label="문제 불러오는 중" />}
       </section>
-      <Answer key={id} scope={scope} language={exam.language} answer={answer} edit={edit} problem={data?.problemInfo} />
+      <Answer typography={typography} key={id} scope={scope} language={exam.language} answer={answer} edit={edit} problem={data?.problemInfo} />
     </div>
   </>;
 }

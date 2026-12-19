@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from '../UI/Skeleton.js';
 import { useId, useRef, useState } from 'react';
 import { PiArrowRight, PiBell, PiCheckCircle, PiFlag, PiGear, PiTrophy } from 'react-icons/pi';
 import styles from './LearningGoals.module.css';
@@ -216,7 +217,7 @@ export default function LearningGoals({ settings = defaultSettings, progress, on
               {progress ? <WeeklyProgress progress={progress} target={settings.weeklyTarget} headingId={`${id}-week`} /> : (
                 <section className={styles.weekly} aria-labelledby={`${id}-week`}>
                   <h2 id={`${id}-week`}>이번 주 진행률</h2>
-                  <p className={styles.detail} role="status">{busy ? '학습 기록을 불러오는 중이에요.' : '이번 주 학습 기록을 확인할 수 없어요.'}</p>
+                  <p className={styles.detail} role="status">{busy ? <Skeleton label="학습 기록을 불러오는 중이에요." /> : '이번 주 학습 기록을 확인할 수 없어요.'}</p>
                 </section>
               )}
               {nextAction && (
@@ -251,9 +252,10 @@ export function goalLabel(settings, progress) {
 export function GoalWidget({ settings, progress, onOpen }) {
   if (!settings?.enabled || !settings.showWidget) return null;
   return (
-    <button className={styles.widget} type="button" onClick={onOpen} aria-label={`이번 주 학습 목표 · ${goalLabel(settings, progress)}`}>
+    <button className={styles.widget} type="button" onClick={onOpen} aria-label={`이번 주 학습 목표 ${goalLabel(settings, progress)}`}>
       <PiFlag aria-hidden="true" />
-      <span className={styles.widgetText}>이번 주 · {goalLabel(settings, progress)}</span>
+      <span className={styles.widgetLabel}>이번 주</span>
+      <span className={styles.widgetCount}>{goalLabel(settings, progress)}</span>
     </button>
   );
 }

@@ -11,16 +11,19 @@ test('mobile viewport follows keyboard resize and pan and clears compact mode on
   };
   fitMobileViewport(root, { height: 202.1, offsetTop: 47 }, 390);
   assert.deepEqual(state, {
-    '--mobile-height': '202px', '--mobile-top': '47px', 'data-compact': true, 'data-short': true,
+    '--mobile-height': '202px', '--mobile-top': '47px', 'data-compact': true, 'data-short': true, 'data-keyboard': true,
   });
   fitMobileViewport(root, { height: 405, offsetTop: -2 }, 844);
   assert.deepEqual(state, {
-    '--mobile-height': '405px', '--mobile-top': '0px', 'data-compact': true, 'data-short': false,
+    '--mobile-height': '405px', '--mobile-top': '0px', 'data-compact': true, 'data-short': false, 'data-keyboard': true,
   });
   fitMobileViewport(root, null, 844);
   assert.deepEqual(state, {
-    '--mobile-height': '844px', '--mobile-top': '0px', 'data-compact': false, 'data-short': false,
+    '--mobile-height': '844px', '--mobile-top': '0px', 'data-compact': false, 'data-short': false, 'data-keyboard': false,
   });
+  fitMobileViewport(root, { height: 520, offsetTop: 0 }, 560);
+  assert.equal(state['data-compact'], true);
+  assert.equal(state['data-keyboard'], false);
 });
 
 test('mobile Monaco restores each editor scroll and waits for Korean composition before revealing a cursor', t => {
