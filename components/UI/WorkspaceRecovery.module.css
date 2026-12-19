@@ -1,3 +1,13 @@
+.solved {
+  display: inline-block;
+  min-height: 1px;
+  color: color-mix(in srgb, var(--color-output-success, #12a16b) 75%, var(--color-text-primary));
+  font-size: .85em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.solved:not(:empty) { margin-inline-start: .55em; }
+
 .dialog {
   box-sizing: border-box;
   white-space: normal;

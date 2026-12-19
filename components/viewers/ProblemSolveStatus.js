@@ -4,6 +4,21 @@ import { useEffect, useState } from 'react';
 
 const labels = { solved: '해결', partial: '부분 해결', tried: '시도함' };
 
+// The archive may show many problems at once. Drop queued work when a row leaves view.
+const pending = [];
+let active = 0;
+function schedule(check) {
+  if (active >= 4) {
+    pending.push(check);
+    return;
+  }
+  active++;
+  check().finally(() => {
+    active--;
+    if (pending.length) schedule(pending.shift());
+  });
+}
+
 export function useProblemSolveStatus(problemId, memberId, visible) {
   const [result, setResult] = useState(null);
   useEffect(() => {
@@ -24,13 +39,18 @@ export function useProblemSolveStatus(problemId, memberId, visible) {
         if (!controller.signal.aborted) setResult(null);
       } finally { request = null; }
     }
-    void check();
-    window.addEventListener('focus', check);
-    document.addEventListener('visibilitychange', check);
+    function refresh() {
+      if (!document.hidden && !request && !pending.includes(check)) schedule(check);
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
     return () => {
+      const index = pending.indexOf(check);
+      if (index !== -1) pending.splice(index, 1);
       request?.abort();
-      window.removeEventListener('focus', check);
-      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, [problemId, memberId, visible]);
 

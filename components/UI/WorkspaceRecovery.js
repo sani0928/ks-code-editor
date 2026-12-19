@@ -10,7 +10,23 @@ import SolvedAcLogin from './SolvedAcLogin';
 import WorkspaceFileImport from './WorkspaceFileImport';
 import SaveStatusNotice from './SaveStatusNotice';
 import CompletionDialog from '../Editor/CompletionDialog';
+import { useProblemSolveStatus } from '../viewers/ProblemSolveStatus.js';
 import styles from './WorkspaceRecovery.module.css';
+
+function ArchiveSolveBadge({ id, memberId }) {
+  const marker = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const status = useProblemSolveStatus(id, memberId, visible);
+  useEffect(() => {
+    if (!memberId) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(marker.current);
+    return () => observer.disconnect();
+  }, [memberId]);
+  return memberId && <span ref={marker} className={styles.solved}>
+    {status === '해결' && '✓ 해결'}
+  </span>;
+}
 
 function content(snapshot, file) {
   return file === 'problem' ? snapshot.problem?.previewHtml : snapshot.files[file];
@@ -313,10 +329,12 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
         remote={remote} onDownload={onDownload} close={() => dialog.current.close()} restoring={restoring} apply={apply} error={error} />}
       {archive && <>
         <p>문제를 다시 열면 보관한 코드와 입력을 가져옵니다.</p>
-        {snapshot.problem && <p>현재 작업 · {snapshot.problem.problemId}번 {snapshot.problem.title}</p>}
+        {snapshot.problem && <p>현재 작업 · {snapshot.problem.problemId}번 {snapshot.problem.title}
+          <ArchiveSolveBadge id={snapshot.problem.problemId} memberId={memberId} />
+        </p>}
         {!solutions.length && <p>다른 문제로 이동하면 이전 풀이가 여기에 남아요.</p>}
         {solutions.map(([id, solution]) => <details key={id}>
-          <summary>{id}번 {solution.title}</summary>
+          <summary>{id}번 {solution.title}<ArchiveSolveBadge id={id} memberId={memberId} /></summary>
           <button type="button" disabled={loading} onClick={() => apply(() => onProblem(id))}>문제와 풀이 열기</button>
           {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{displayName(name)}</strong><pre>{text}</pre></div>)}
         </details>)}
