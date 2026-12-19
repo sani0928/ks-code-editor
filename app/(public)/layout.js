@@ -16,7 +16,7 @@ export default async function PublicLayout({ children }) {
         <nav aria-label="주요 메뉴">
           <a href="/about#features">기능 소개</a>
           <a href="/guide">시작 가이드</a>
-          {versions.length > 0 && <a href={'/updates/' + versions[0].version}>업데이트</a>}
+          <a href="/updates">업데이트</a>
         </nav>
         <a className={styles.enter} href="/">에디터 열기 ↗</a>
       </header>

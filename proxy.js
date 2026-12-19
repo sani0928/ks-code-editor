@@ -7,5 +7,5 @@ export function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/about', '/features/:slug', '/guide', '/updates/:version'],
+  matcher: ['/about', '/features/:slug', '/guide', '/updates', '/updates/:version'],
 };

@@ -7,7 +7,8 @@ import { listUpdates } from '../lib/updateDocs.js';
 test('sitemap includes published versions automatically and excludes private endpoints', async () => {
   const versions = await listUpdates();
   const paths = publicPaths(versions);
-  assert.equal(paths.length, 9 + versions.length);
+  assert.equal(paths.length, 10 + versions.length);
+  assert.ok(paths.includes('/updates'));
   assert.ok(paths.includes('/updates/2.1'));
   assert.equal(new Set(paths).size, paths.length);
   assert.ok(!paths.some(path => path.includes('/api/') || path.includes('/admin')));
