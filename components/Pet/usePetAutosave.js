@@ -22,7 +22,7 @@ export function usePetAutosave(memberId, state, setState) {
     try {
       while (q.latest) {
         const settings = q.latest;
-        if (/[\p{Cc}\p{Cf}]/u.test(settings.name ?? '')) {
+        if ([settings.name, ...Object.values(settings.names ?? {})].some(name => /[\p{Cc}\p{Cf}]/u.test(name ?? ''))) {
           setIssue('펫 이름에 보이지 않는 제어 문자를 사용할 수 없어요.');
           return;
         }
@@ -60,7 +60,7 @@ export function usePetAutosave(memberId, state, setState) {
     q.latest = next;
     setPending(next);
     clearTimeout(q.timer);
-    if (next.name !== previous.name) q.timer = setTimeout(flush, 350);
+    if (next.skin === previous.skin && next.name !== previous.name) q.timer = setTimeout(flush, 350);
     else void flush();
   }
 
@@ -71,5 +71,5 @@ export function usePetAutosave(memberId, state, setState) {
     setIssue('');
   }
 
-  return { settings: pending ?? state?.settings, change, flush, issue, conflict: issue === conflictMessage, discard };
+  return { settings: pending ?? state?.settings, saving: Boolean(pending), change, flush, issue, conflict: issue === conflictMessage, discard };
 }

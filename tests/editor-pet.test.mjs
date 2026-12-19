@@ -79,7 +79,7 @@ test('015 backfill, promotion, demotion, conflict and account isolation', { skip
   assert.equal((await get()).peak, 6);
   memberId = '2';
   assert.equal((await get()).peak, 1);
-  assert.deepEqual((await get()).settings, { ...defaults, name: '', accessory: 'none' });
+  assert.deepEqual((await get()).settings, { ...defaults, name: '', names: { dragon: '', cat: '' }, accessory: 'none' });
   assert.equal((await put(1)).status, 403);
   memberId = '1';
   await db.exec('UPDATE members SET tier=31 WHERE solved_ac_id=1');
@@ -96,6 +96,13 @@ test('015 backfill, promotion, demotion, conflict and account isolation', { skip
   assert.equal((await get()).growth.bond, 1);
   assert.equal((await customize('sprout')).status, 200);
   assert.equal((await get()).settings.name, '별이');
+  const changeSkin = (revision, settings) => PUT(request({ memberId, revision, settings: { ...defaults, ...settings } }));
+  assert.equal((await changeSkin(3, { skin: 'cat', name: '나비' })).status, 200);
+  assert.deepEqual((await get()).settings.names, { dragon: '별이', cat: '나비' });
+  assert.equal((await changeSkin(4, { name: '별이', names: { cat: 'a'.repeat(13) } })).status, 400);
+  assert.equal((await changeSkin(4, { name: '', names: { cat: '나비' } })).status, 200);
+  assert.deepEqual((await get()).settings.names, { dragon: '', cat: '나비' });
+  assert.equal((await changeSkin(4, { name: '충돌' })).status, 409);
   memberId = '2';
   assert.equal((await get()).growth.bond, 0);
   assert.equal((await get()).settings.name, '');
