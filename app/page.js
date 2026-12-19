@@ -801,7 +801,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           <EditorPet key={account?.id ?? "guest"} memberId={account?.id} tools={tools} profile={profile}
             studyDay={learning.studyDay} external={learning.external}
             mobile={isMobile} visible={!adminVisible && !isTerminalCollapsed && (!isMobile || mobileView === "output")}
-            running={activeRun?.kind === "batch"} results={tests.panel.results} code={target.code} />
+            running={activeRun?.kind === "batch"} results={tests.panel.results} target={target} />
 
           <div
             id="terminal-container"

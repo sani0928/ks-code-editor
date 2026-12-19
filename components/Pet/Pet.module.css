@@ -3,7 +3,7 @@
   z-index: 2;
   pointer-events: none;
   flex: 0 0 0;
-  margin-inline: 5px;
+  margin-inline: 16px;
 }
 .rail[data-mobile="true"] { flex-basis: 47px; }
 .rail > button {
@@ -21,44 +21,26 @@
   cursor: grab;
 }
 .rail > button:active { cursor: grabbing; }
-.rail span, .scene span {
-  position: absolute;
-  top: -3px;
-  right: 0;
-  color: #ff688e;
-  font: bold 14px/1 monospace;
-  text-shadow: 0 1px 2px #34142a;
-  z-index: 1;
-}
+
 .sprite { display: block; width: 100%; height: auto; pointer-events: none; filter: drop-shadow(0 0 1px #ffffff88); }
 .rail .sprite { transform: scaleX(var(--face, -1)); }
-.tail { transform-origin: 7px 19px; }
-.head { transform-origin: 13px 16px; }
-@media (prefers-reduced-motion: no-preference) {
-  .rail[data-motion="true"] {
-    & .sprite[data-mood="walk"] .foot { animation: step .45s steps(2) infinite alternate; }
-    & .foot:last-of-type { animation-delay: -.45s !important; }
-    & .sprite[data-mood="walk"] .tail, & .sprite[data-mood="running"] .tail { animation: wag .48s steps(3) infinite alternate; }
-    & .sprite[data-mood="happy"] .head { animation: bounce .32s steps(3) 4 alternate; }
-    & .sprite[data-mood="typing"] .head { animation: nod .25s steps(2) 2 alternate; }
-    & .sprite[data-mood="miss"] .head { transform: rotate(9deg); }
-    & .sprite[data-mood="rest"] .head { transform: translateY(1px); }
-  }
+.rail .sprite, .scene .sprite { overflow: visible; }
+.scene select {
+  display: block;
+  margin-top: 7px;
+  max-width: 100%;
+  color: inherit;
+  background: var(--color-bg-main);
+  border: 1px solid var(--edge);
+  padding: 5px;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
 }
-.dragon .head { transform-origin: 17px 20px; }
-.dragon .tail { transform-origin: 10px 27px; }
-.dragon .wing { transform-origin: 12px 20px; }
-@media (prefers-reduced-motion: no-preference) {
-  .rail[data-motion="true"] .dragon:is([data-mood="running"], [data-mood="happy"]) .wing {
-    animation: flutter .24s steps(3) infinite alternate;
-  }
-}
-@keyframes flutter { to { transform: rotate(17deg); } }
-@keyframes step { to { transform: translate(-1px,-2px); } }
-@keyframes wag { to { transform: rotate(-14deg); } }
-@keyframes bounce { to { transform: translateY(-2px); } }
-@keyframes nod { to { transform: rotate(-7deg); } }
-
+.scene > div { min-width: 0; }
+.scene > button:has([viewBox="0 0 32 32"]) { margin-right: 12px; }
+.scene .sprite { width: 82%; margin: 9%; }
+.scene .sprite[data-mood="happy"][viewBox="0 0 32 32"] { translate: -10% 0; }
 .dialog {
   --edge: var(--color-border-default);
   --accent: color-mix(in srgb, #24ba98 66%, var(--color-text-primary));
@@ -110,7 +92,7 @@
   border-radius: 12px;
   padding: 12px;
   & button { width: 96px; position: relative; flex: none; padding: 0; background: transparent; border-color: transparent; }
-  & span { font-size: 22px; }
+
   & p { margin-top: 4px; }
 }
 .ranks {
