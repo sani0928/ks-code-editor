@@ -70,4 +70,27 @@ test('009 migration, per-account GET/PUT, duplicate delivery and concurrent edit
   assert.deepEqual((await get()).reviews, []);
   memberId = '1';
   assert.deepEqual(await get(), saved);
+  const writePlan = (value, revision, planAction) => PUT(request({ version: 1, memberId, kind: 'plan', value, revision, planAction }));
+  const finished = { ...saved.plan, weeks: saved.plan.weeks.map(week => ({ ...week, done: true })) };
+  const opened = { ...finished, weeks: finished.weeks.map((week, i) => ({ ...week, done: i < 3 })) };
+  const fresh = { ...plan, weeks: plan.weeks.map((week, i) => ({ ...week, done: false,
+    tasks: i ? [] : [{ kind: 'review', topic: '복습', minutes: 15, problemId: '1000' }] })) };
+  assert.equal((await writePlan(fresh, 2, 'restart')).status, 409);
+  assert.equal((await put('plan', finished, 2)).status, 200);
+  assert.equal((await writePlan({ ...opened, goal: 18 }, 3, 'undo')).status, 409);
+  assert.equal((await writePlan(fresh, 3, 'undo')).status, 409);
+  assert.equal((await writePlan(opened, 3, 'undo')).status, 200);
+  assert.deepEqual((await get()).plan, opened);
+  assert.equal((await put('plan', finished, 4)).status, 200);
+  assert.equal((await writePlan(fresh, 3, 'restart')).status, 409);
+  for (let i = 0; i < 2; i++) {
+    const result = await (await writePlan(fresh, 5, 'restart')).json();
+    assert.equal(result.revision, 6);
+    assert.deepEqual(result.planHistory, [finished]);
+  }
+  assert.equal((await put('plan', { ...fresh, history: [] }, 6)).status, 400);
+  assert.equal((await put('plan', { ...fresh, goal: 15 }, 6)).status, 200);
+  assert.deepEqual((await get()).planHistory, [finished]);
+  memberId = '3';
+  assert.equal((await get()).planHistory, undefined);
 });

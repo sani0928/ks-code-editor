@@ -8,7 +8,7 @@ import MockExam from '../Exam/MockExam';
 import { getTierColor } from '../../lib/utils';
 
 export default function TitleBar({
-  problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem,
+  problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem, setArchiveSlot,
   currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onOpenProfile, onLogout, isLoggingOut,
   tools, setTools, mobile, onCopyCode, codeAvailable, onOpenLearning, learningPending, styleCss,
 }) {
@@ -41,6 +41,7 @@ export default function TitleBar({
         <button type="submit" disabled={isLoadingProblem || !problemNumber.trim()}>
           {isLoadingProblem ? '불러오는 중…' : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
         </button>
+        <span ref={setArchiveSlot} className="workspace-archive-slot" />
       </form>
       <MockExam tools={tools} key={account?.id ?? 'guest'} scope={String(account?.id ?? 'guest')}
         styleCss={styleCss} initialProblem={currentProblemNumber} />

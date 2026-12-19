@@ -111,6 +111,23 @@
 .review { color: var(--green); }
 .level { color: var(--blue); }
 .root .finish { margin-top: .5rem; font-size: .8125rem; }
+.history, .undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+.history select { max-width: 100%; }
+.history .hint { margin: 0; }
+.undo { justify-content: space-between; margin-bottom: 0; font-size: .8125rem; }
+.undo button { min-height: 2.25rem; padding: .35rem .625rem; }
+.undo[data-recent="true"] {
+  background: var(--tint);
+  padding: .5rem .75rem;
+  border-radius: .5rem;
+  color: var(--green);
+}
 
 @container (max-width: 32rem) {
   .controls, .week { padding: .8rem; }

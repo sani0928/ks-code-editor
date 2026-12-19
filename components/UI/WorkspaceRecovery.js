@@ -76,7 +76,7 @@ function Comparison({ current, other, label, showOriginals = false }) {
   </>;
 }
 
-export default function WorkspaceRecovery({ tools, storage, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
+export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberId, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
   const dialog = useRef(null);
   const [panel, setPanel] = useState(null);
   const [versions, setVersions] = useState([]);
@@ -124,7 +124,10 @@ export default function WorkspaceRecovery({ tools, storage, memberId, snapshot, 
       <span>이 계정의 첫 작업공간입니다.</span>
       <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
     </>}
-    {snapshot && <button type="button" onClick={() => open('문제 보관함')}>문제 보관함</button>}
+    {snapshot && archiveSlot && createPortal(
+      <button type="button" aria-label="문제 보관함" aria-haspopup="dialog" onClick={() => open('문제 보관함')}>
+        <span className="workspace-problem-prefix">문제 </span>보관함
+      </button>, archiveSlot)}
     {tools ? createPortal(backupButton, tools) : backupButton}
     <CompletionDialog tools={tools} scope={String(memberId ?? 'guest')} memberId={memberId} />
     <VimToggle memberId={memberId} quick />

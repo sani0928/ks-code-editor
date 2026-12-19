@@ -944,6 +944,7 @@ body {
 }
 
 .workspace-titlebar input { width: 8rem; min-width: 0; }
+.workspace-archive-slot { display: contents; }
 .workspace-titlebar .workspace-title { font-weight: 700; border-color: transparent; background: transparent; }
 .workspace-submit { margin-left: auto; flex-wrap: wrap; }
 .workspace-profile a,
@@ -1431,7 +1432,7 @@ body {
   }
   .workspace-titlebar .workspace-title, .workspace-titlebar .desktop-copy,
   .workspace-titlebar .workspace-problem-prefix, .workspace-submit:not(:has(a)) { display: none; }
-  .workspace .workspace-titlebar form { flex: 1 1 9rem; min-width: 0; gap: .2rem; }
+  .workspace .workspace-titlebar form { flex: 1 1 14rem; min-width: 0; gap: .2rem; }
   .workspace .workspace-titlebar input { flex: 1; min-width: 3.5rem; width: 0; padding-inline: .3rem; }
   .workspace .workspace-titlebar :is(button, a, input) { min-height: 2.3rem; padding-inline: .4rem; }
   .workspace .workspace-profile button:first-child { max-width: 5.5rem; }

@@ -166,9 +166,9 @@ export function useLearning(memberId, onExpired) {
     }
   }
 
-  function saveDocument(kind, value) {
+  function saveDocument(kind, value, planAction) {
     const key = kind === 'plan' ? 'plan' : value.problemId;
-    return save({ kind, value, revision: data?.revisions[key] ?? 0 });
+    return save({ kind, value, planAction, revision: data?.revisions[key] ?? 0 });
   }
 
   return {
@@ -177,7 +177,9 @@ export function useLearning(memberId, onExpired) {
     discard: () => { remember(null); setDraft(null); void refresh(); },
     screenProps: {
       draftAttempt, onClearDraft: () => setDraft(null),
-      onSaveReview: value => saveDocument('review', value), onSavePlan: value => saveDocument('plan', value),
+      onSaveReview: value => saveDocument('review', value),
+      planHistory: data?.planHistory ?? [],
+      onSavePlan: (value, action) => saveDocument('plan', value, action),
     },
   };
 }

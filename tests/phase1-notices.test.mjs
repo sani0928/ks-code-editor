@@ -51,7 +51,8 @@ test('integrated recovery offers scoped retry and conflict resolution', () => {
     const html = renderToStaticMarkup(createElement(WorkspaceRecovery, { storage, snapshot: {}, memberId: '42' }));
     assert.ok(html.includes(label + ' · 클라우드'));
     assert.ok(html.includes('>' + button + '</button>'));
-    assert.match(html, /저장 이력|문제 보관함/);
+    assert.doesNotMatch(html, />문제 보관함<\/button>/);
+    assert.match(html, /백업·복원/);
     assert.match(html, /자동완성 설정/);
     assert.match(html, /aria-label="Vim 키 바인딩"/);
     assert.match(html, /코드 템플릿/);

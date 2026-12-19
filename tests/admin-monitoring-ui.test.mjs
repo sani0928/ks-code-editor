@@ -50,9 +50,9 @@ test('execution success rates exclude cancellation and preserve local, remote, a
 
 test('feature-level errors and USD estimates preserve unknown usage, missing rates, and price date', () => {
   const $ = render();
-  assert.equal(metrics($, '옜다정답')['오류율'], '10%오류 1건');
-  assert.equal(metrics($, '옜다정답')['캐시 읽기 토큰'], '200');
-  assert.match(metrics($, '옜다정답')['추정 비용'], /0\.0026/);
+  assert.equal(metrics($, '옜다힌트')['오류율'], '10%오류 1건');
+  assert.equal(metrics($, '옜다힌트')['캐시 읽기 토큰'], '200');
+  assert.match(metrics($, '옜다힌트')['추정 비용'], /0\.0026/);
   assert.equal(metrics($, '옜다평가')['추정 비용'], '단가 미설정');
   assert.equal(metrics($, '옜다추천')['추정 비용'], '미확인');
   assert.match($('body').text(), /단가 기준일 2026-12-01/);
