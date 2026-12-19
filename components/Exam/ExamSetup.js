@@ -79,7 +79,7 @@ export default function ExamSetup({ initialProblem, scope, onStart, blocked }) {
       </fieldset>
       {scope === 'guest' && language !== 'python' && <p>비회원은 Python만 실행할 수 있습니다. 선택한 언어로 답안 작성은 가능합니다.</p>}
       <p>문제를 모두 불러오면 시험이 시작됩니다. 창을 닫아도 시간은 계속 흐릅니다.</p>
-      <p>일반 풀이와 별도로 이 브라우저에 진행 중인 시험과 최근 결과 {historyLimit}개를 저장합니다.</p>
+      <p>진행 중인 시험과 최근 결과 {historyLimit}개를 {scope === 'guest' ? '이 브라우저에 저장합니다.' : '계정에 동기화합니다. 다른 기기에서 열어도 마감 시각은 같아요.'}</p>
       {error && <p role="alert">{error}</p>}
       <div className={styles.row}>
         <button className={styles.primary} disabled={Boolean(progress) || blocked} type="submit" aria-live="polite">

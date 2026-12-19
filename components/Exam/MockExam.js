@@ -166,7 +166,7 @@ export default function MockExam({ tools, scope, styleCss, initialProblem }) {
             </section>
           </div>}
       <footer className={styles.footer}>
-        {active ? (failed ? '저장 대기' : '이 브라우저에 자동 저장 · 닫아도 시간은 계속 흐릅니다.')
+        {active ? (failed ? '저장 대기' : '자동 저장 · 닫아도 시간은 계속 흐릅니다.')
           : review ? '복습 수정본은 확정 답안에 저장되지 않습니다.' : null}
         {' '}백준에 제출하거나 채점하지 않습니다.
       </footer>

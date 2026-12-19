@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import katex from 'katex';
 import { GoArrowDown, GoArrowLeft, GoHistory } from 'react-icons/go';
 import { chatRunEvidence, clipForContext, finishTurn, hintStages, interruptTurn, resumeHintThread, visibleHistory } from '../../lib/chatHints';
@@ -9,7 +9,8 @@ import { readChatStream } from '../../lib/chatStream';
 import { createChatTyping } from '../../lib/chatTyping';
 import { getLanguageFromFile } from '../../lib/fileManager';
 import { imagesFromProblem } from '../../lib/problemImages';
-import { listChatbotThreads, loadChatbotSettings, loadChatbotThread, saveChatbotSettings, saveChatbotThread } from '../../lib/storage';
+import { listChatbotThreads, loadChatbotThread, saveChatbotThread, watchChat } from '../../lib/storage';
+import { editorPreferences } from '../../lib/completionPreferences.js';
 import ChatHeaderStatus from './ChatHeaderStatus';
 import ChatPromptResizer from './ChatPromptResizer';
 import ChatbotTranscript from './ChatbotTranscript';
@@ -72,7 +73,8 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
   const problemId = String(problem?.problemId || 'general');
   const [thread, setThread] = useState(() => restoreThread(memberId, problemId));
   const { messages, hintStage } = thread;
-  const [languageOverride, setLanguageOverride] = useState('');
+  const preferences = editorPreferences(memberId);
+  const { language: languageOverride } = useSyncExternalStore(preferences.subscribe, preferences.read, preferences.server);
   const [counterexample, setCounterexample] = useState(false);
   const revealDialog = useRef(null);
   const previousStage = useRef(hintStage);
@@ -164,9 +166,23 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
     // The editor keys this component by member and problem.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecentThreads(listChatbotThreads(memberId).filter(thread => thread.id !== problemId));
-    const settings = loadChatbotSettings();
-    if (languageOptions.includes(settings?.language)) setLanguageOverride(settings.language);
+    const unsubscribe = watchChat(memberId, 'hints', 'restore', changedId => {
+      setRecentThreads(listChatbotThreads(memberId).filter(thread => thread.id !== problemId));
+      if (changedId && changedId !== problemId) {
+        setReview(current => current?.id === changedId ? null : current);
+        return;
+      }
+      requestRef.current?.controller.abort();
+      requestRef.current = null;
+      revealDialog.current?.close();
+      setPending(null);
+      setReview(null);
+      setError('');
+      setStatus('');
+      setThread(restoreThread(memberId, problemId));
+    });
     return () => {
+      unsubscribe();
       const request = requestRef.current;
       requestRef.current = null;
       if (request) saveChatbotThread(memberId, problemId, interruptTurn(request));
@@ -455,8 +471,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
               <option value="counterexample">반례 찾기</option>
             </select>
             <select aria-label="답변 언어" value={languageOverride} onChange={event => {
-              setLanguageOverride(event.target.value);
-              saveChatbotSettings({ language: event.target.value });
+              preferences.save({ language: event.target.value });
             }}>
               <option value="">자동({autoLanguage})</option>
               {languageOptions.map(value => <option key={value}>{value}</option>)}

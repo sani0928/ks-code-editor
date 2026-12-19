@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   createDraft, describeChanges, pendingWorkspace, prepareRestore, preserveConflict, rememberConfirmed, rememberVersion,
-  readEmergencyBackup, saveCloud, saveEmergencyBackup, saveGuest, storageError,
+  readEmergencyBackup, saveCloud, saveEmergencyBackup, saveGuest, storageError, cloudVersion,
 } from '../lib/workspaceRecovery.js';
 import { fitsWorkspaceFiles } from '../lib/workspaceSnapshot.js';
 
@@ -145,6 +145,11 @@ export function useCloudWorkspace(id, initial, snapshot, ready, onExpired, onOpe
     const restored = prepareRestore(next, id, imported ? null : verify ? next : snapshot);
     if (legacy) rememberConfirmed(id, confirmed.current, '복원 직전');
     else rememberVersion(id, snapshot, '복원 직전');
+    // The local checkpoint remains available even if archiving is offline.
+    if (id && !pending && !failure && !saving && !missingSolutions && !conflict) {
+      void cloudVersion(id, null, { snapshot, beforeRestore: true, restoreProof: confirmed.current?.restoreProof })
+        .catch(() => {});
+    }
     if (verify) {
       // Do not mount an untrusted oversized history entry or let early edits
       // change its contents before the server has verified the original.

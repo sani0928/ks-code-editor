@@ -1,27 +1,11 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { restoreProof, matchesProof } from '../../../lib/workspaceProof.js';
 import { getDb } from '../../../lib/db.js';
-import { getAuthConfig, getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
+import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { readJson } from '../../../lib/requestJson.js';
 import { fitsWorkspaceFiles, normalizeWorkspace, workspaceMaxBytes, workspaceMaxFiles } from '../../../lib/workspaceSnapshot.js';
 
 function reply(payload, status = 200) {
   return Response.json(payload, { status, headers: privateHeaders });
-}
-
-// Only the exact legacy snapshot previously stored for this account may
-// cross the new-file limit after replacement. Revision checks still apply.
-function restoreProof(id, snapshot) {
-  if (!snapshot || fitsWorkspaceFiles(snapshot)) return undefined;
-  // Preserve proofs for pre-batch history, which had no empty test collection.
-  const { testCases, ...legacy } = snapshot;
-  return createHmac('sha256', getAuthConfig().clientSecret)
-    .update(JSON.stringify(['ks-code-editor:workspace-restore:v1', id, Object.keys(testCases).length ? snapshot : legacy]))
-    .digest('base64url');
-}
-
-function matchesProof(expected, supplied) {
-  return expected && typeof supplied === 'string' && /^[\w-]{43}$/.test(supplied)
-    && timingSafeEqual(Buffer.from(expected), Buffer.from(supplied));
 }
 
 async function loadWorkspace(id) {
