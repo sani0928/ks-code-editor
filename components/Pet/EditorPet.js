@@ -3,6 +3,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { defaults, petRank, petStars, ranks, skins, reaction } from '../../lib/editorPet';
+import { kstDate } from '../../lib/curriculum';
+import Growth, { Ornament } from './Growth';
 import Sprite from './Sprite';
 import styles from './Pet.module.css';
 
@@ -78,7 +80,7 @@ function Walker({ settings, rank, running, results, code, mobile, paused, onOpen
   const mood = running ? 'running' : action || stride;
   const symbol = { happy: '♥', miss: '?', running: '…', typing: '✧', rest: 'z' }[mood];
   return <div className={styles.rail} data-mobile={mobile} data-motion={settings.motion}>
-    <button ref={button} type="button" aria-label={skins[settings.skin] + ' 정보 열기'} aria-haspopup="dialog"
+    <button ref={button} type="button" aria-label={(settings.name || skins[settings.skin]) + ' 정보 열기'} aria-haspopup="dialog"
       onPointerDown={e => {
         if (e.button !== 0 || !e.isPrimary) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -102,13 +104,15 @@ function Walker({ settings, rank, running, results, code, mobile, paused, onOpen
       }}
       onClick={e => { if (!e.detail) onOpen(); }}>
       {symbol && <span aria-hidden="true">{symbol}</span>}
+      <Ornament id={settings.accessory}/>
       <Sprite skin={settings.skin} rank={rank} mood={mood}/>
     </button>
   </div>;
 }
 
-function PetDialog({ profileUnavailable, state, memberId, mobile, error, reload, onSaved, onClose }) {
+function PetDialog({ updateGrowth, growthError, profileUnavailable, state, memberId, mobile, error, reload, onSaved, onClose }) {
   const dialog = useRef(null);
+  const [growthView, setGrowthView] = useState(false);
   const [draft, setDraft] = useState(state?.settings ?? defaults);
   const current = petRank(state?.tier);
   const enabled = Boolean(current);
@@ -116,6 +120,7 @@ function PetDialog({ profileUnavailable, state, memberId, mobile, error, reload,
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState('');
   const [heart, setHeart] = useState(false);
+  const patted = state?.growth?.recent.some(item => item.kind === 'pat' && item.period === kstDate());
   const locked = preview > (state?.peak ?? 0);
   const wearing = draft.fixed || current;
   useEffect(() => {
@@ -134,6 +139,10 @@ function PetDialog({ profileUnavailable, state, memberId, mobile, error, reload,
   }, [heart]);
 
   async function save() {
+    if (/[\p{Cc}\p{Cf}]/u.test(draft.name ?? '')) {
+      setIssue('펫 이름에 보이지 않는 제어 문자를 사용할 수 없어요.');
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch('/api/editor-pet', {
@@ -164,18 +173,26 @@ function PetDialog({ profileUnavailable, state, memberId, mobile, error, reload,
       </div>
       <div className={styles.scene}>
         <button type="button" disabled={!enabled} aria-label="쓰다듬기" title={enabled ? '쓰다듬기' : undefined}
-          onClick={() => setHeart(true)}>
+          onClick={() => { setHeart(true); if (!heart && !patted) void updateGrowth('pat'); }}>
           {heart && <span>♥</span>}
+          <Ornament id={draft.accessory}/>
           <Sprite skin={draft.skin} rank={preview} mood={heart ? 'happy' : 'idle'}/>
         </button>
-        <div><strong>{skins[draft.skin]}</strong>
+        <div><strong>{draft.name?.trim() || skins[draft.skin]}</strong>
           <p>{ranks[preview]} {enabled && wearing === preview ? '외형' : '미리보기'}</p>
           {enabled && <p>현재 {ranks[current]} <b>{petStars(state.tier)}</b> · 최고 {ranks[state.peak]}</p>}
+          {enabled && state.growth && <p aria-live="polite">Lv. {state.growth.level} · ♥ {state.growth.bond} · {patted ? '오늘 쓰다듬기 완료' : '쓰다듬기 +1'}</p>}
         </div>
       </div>
+      {enabled && state.growth && <div className={styles.skins}>
+        <button type="button" aria-pressed={!growthView} onClick={() => setGrowthView(false)}>외형과 설정</button>
+        <button type="button" aria-pressed={growthView} onClick={() => setGrowthView(true)}>성장과 장식</button>
+      </div>}
+      {growthError && <p role="alert">성장 기록을 갱신하지 못했어요. <button type="button" onClick={() => updateGrowth(growthError)}>다시 시도</button></p>}
       {enabled && profileUnavailable && <p>프로필을 갱신하지 못해 마지막으로 확인한 티어를 표시해요.</p>}
       {!enabled && <p>{!memberId ? '로그인하고 브론즈 이상을 달성하면 펫과 함께할 수 있어요.'
         : error || (current === 0 ? '브론즈부터 펫을 사용할 수 있어요.' : '티어 확인을 기다리고 있어요.')}</p>}
+      {growthView && state?.growth ? <Growth growth={state.growth} draft={draft} setDraft={setDraft}/> : <>
       <div className={styles.ranks} aria-label="등급별 외형">
         {ranks.slice(1).map((name, i) => <button key={name} type="button" aria-pressed={preview === i + 1}
           onClick={() => setPreview(i + 1)}>
@@ -196,16 +213,19 @@ function PetDialog({ profileUnavailable, state, memberId, mobile, error, reload,
           <label key={key}>{label}<input type="checkbox" checked={draft[key]}
             onChange={e => setDraft({ ...draft, [key]: e.target.checked })}/></label>)}
       </>}
+      </>}
       {(issue || error) && <div role="alert">{issue} <button type="button" onClick={reload}>다시 불러오기</button></div>}
       {enabled && <button type="button" className={styles.save} onClick={save}>{busy ? '저장 중…' : '설정 저장'}</button>}
     </fieldset>
   </dialog>;
 }
 
-export default function EditorPet({ tools, memberId, profile, mobile, visible, code, running, results }) {
+export default function EditorPet({ studyDay, external, tools, memberId, profile, mobile, visible, code, running, results }) {
   const [state, setState] = useState(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
+  const [growthError, setGrowthError] = useState('');
+  const [promotion, setPromotion] = useState(null);
   const [attempt, retry] = useState(0);
   useEffect(() => {
     if (!memberId || profile.loading) return;
@@ -231,12 +251,43 @@ export default function EditorPet({ tools, memberId, profile, mobile, visible, c
   }, [memberId, profile.loading, profile.info?.tierNumber, attempt]);
 
   const rank = petRank(state?.tier);
+  async function updateGrowth(action) {
+    try {
+      const res = await fetch('/api/editor-pet', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ memberId, action }), signal: AbortSignal.timeout(8000),
+      });
+      const data = await res.json();
+      if (!res.ok || data.memberId !== memberId || !data.growth) throw new Error();
+      setState(prev => !prev || prev.growth?.bond > data.growth.bond ? prev : { ...prev, growth: data.growth });
+      if (data.promotion) setPromotion(data.promotion);
+      setGrowthError(previous => previous === action ? '' : previous);
+    } catch { setGrowthError(action); }
+  }
+  const synchronize = useEffectEvent(() => { void updateGrowth('sync'); });
+  useEffect(() => {
+    if (!rank) return;
+    const timer = setTimeout(() => synchronize(), 100);
+    return () => clearTimeout(timer);
+  }, [rank, studyDay, external]);
+  function openPet() {
+    setOpen(true);
+    if (rank) void updateGrowth('sync');
+  }
+  useEffect(() => {
+    if (!promotion) return;
+    const timer = setTimeout(() => setPromotion(null), 5000);
+    return () => clearTimeout(timer);
+  }, [promotion]);
   const settings = state?.settings;
   return <>
-    {tools && createPortal(<button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>에디터 펫</button>, tools)}
+    {promotion && rank > 0 && <div role="status" className={styles.promotion}>
+      ✦ {ranks[promotion]} 달성! 새 펫 외형을 해금했어요.
+    </div>}
+    {tools && createPortal(<button type="button" aria-haspopup="dialog" onClick={openPet}>에디터 펫</button>, tools)}
     {visible && rank > 0 && settings[mobile ? 'mobile' : 'desktop'] &&
-      <Walker {...{ mobile, code, running, results, settings }} paused={open} rank={settings.fixed || rank} onOpen={() => setOpen(true)}/>}
-    {open && <PetDialog profileUnavailable={Boolean(profile.error)} key={state ? state.revision + '-' + state.tier : 'preview'} {...{ state, memberId, mobile, error }}
+      <Walker {...{ mobile, code, running, results, settings }} paused={open} rank={settings.fixed || rank} onOpen={openPet}/>}
+    {open && <PetDialog updateGrowth={updateGrowth} growthError={growthError} profileUnavailable={Boolean(profile.error)} key={state ? state.revision + '-' + state.tier : 'preview'} {...{ state, memberId, mobile, error }}
       reload={() => { setState(null); setError(''); retry(n => n + 1); }} onSaved={setState} onClose={() => setOpen(false)}/>}
   </>;
 }
