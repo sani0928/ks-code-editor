@@ -1,0 +1,41 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import pg from 'pg';
+import { GET, PUT } from '../app/api/member-sync/route.js';
+
+test('member sync is private, revision checked and scoped by account and kind', { skip: !process.env.PGLITE_MODULE }, async t => {
+  const { PGlite } = await import(pathToFileURL(process.env.PGLITE_MODULE));
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const file of ['001_accounts', '013_member_sync', '013_member_sync']) {
+    await db.exec(await readFile(new URL('../db/' + file + '.sql', import.meta.url), 'utf8'));
+  }
+  await db.exec("INSERT INTO members(solved_ac_id,handle) VALUES(1,'one'),(2,'two')");
+  Object.assign(process.env, { DATABASE_URL: 'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID: 'test',
+    SOLVED_AC_CLIENT_SECRET: 'test', SOLVED_AC_REDIRECT_URI: 'http://localhost/api/auth/solved-ac/callback' });
+  let memberId = '1';
+  t.mock.method(pg.Pool.prototype, 'query', (sql, args) => sql.includes('member_sessions')
+    ? { rows: [{ solved_ac_id: memberId }] } : db.query(sql, args));
+  const headers = { origin: 'http://localhost', cookie: 'ksc-session=' + 'a'.repeat(43) };
+  const url = kind => 'http://localhost/api/member-sync?memberId=' + memberId + '&kind=' + kind;
+  const get = async kind => (await GET(new Request(url(kind), { headers }))).json();
+  const put = (kind, value, revision = 0) => PUT(new Request(url(kind), { method: 'PUT', headers,
+    body: JSON.stringify({ revision, value }) }));
+  assert.equal((await GET(new Request(url('preferences')))).status, 401);
+  assert.equal((await GET(new Request(url('preferences').replace('Id=1','Id=2'), { headers }))).status, 403);
+  assert.equal((await PUT(new Request(url('preferences'), { method: 'PUT' }))).status, 403);
+  const value = { enabled: true, snippetsEnabled: false, vim: false, language: 'C++' };
+  assert.equal((await put('preferences', { ...value, language: 'invalid' })).status, 400);
+  assert.equal((await put('presets', { snippets: [{}], templates: [] })).status, 400);
+  assert.equal((await put('presets', { snippets: [], templates: [] })).status, 200);
+  assert.equal((await put('preferences', value)).status, 200);
+  assert.deepEqual((await get('preferences')).value, value);
+  const both = await Promise.all([true, false].map(vim => put('preferences', { ...value, vim }, 1)));
+  assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await put('preferences', value)).status, 409);
+  memberId = '2';
+  assert.equal((await get('preferences')).revision, 0);
+  assert.equal((await get('presets')).value, null);
+});
