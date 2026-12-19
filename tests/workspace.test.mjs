@@ -8,6 +8,16 @@ import {
 } from '../lib/workspaceSnapshot.js';
 import { adminTabId, closeEditorTab, openEditorTab, replaceEditorTab } from '../lib/editorTabs.js';
 
+test('legacy hint tabs restore with the new name only once', () => {
+  const tabs = ['a.py', '옜다정답.ai', '옜다힌트.ai'];
+  for (const groups of [[], [{ tabs, activeTab: tabs[1] }]]) {
+    const state = normalizeWorkspace({ files: { 'a.py': 'print(1)' }, groups, openTabs: tabs, currentFile: tabs[1] });
+    assert.equal(state.currentFile, '옜다힌트.ai');
+    assert.equal(state.groups[0].activeTab, '옜다힌트.ai');
+    assert.deepEqual(state.groups[0].tabs, ['a.py', '옜다힌트.ai']);
+  }
+});
+
 test('workspace captures edited problem source and restores tabs without persisting profile HTML', () => {
   const files = {
     'main.py': 'print(1)', 'input.txt': '1', 'style.css': ':root {}',

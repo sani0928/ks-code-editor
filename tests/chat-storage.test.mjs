@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { chatAdapters, validHints, validRecommendations } from '../lib/chatSync.js';
 import { interruptTurn, recentMessages, resumeHintThread, visibleHistory } from '../lib/chatHints.js';
 import {
-  listChatbotThreads, loadChatbotThread, loadRecommendationMessages, saveChatbotThread, saveRecommendationMessages,
+  confirmRecommendationGrant, watchChat, listChatbotThreads, loadChatbotThread, loadRecommendationMessages, saveChatbotThread, saveRecommendationMessages,
 } from '../lib/storage.js';
 
 function useBrowserStorage(t) {
@@ -124,4 +125,62 @@ test('interruption keeps a draft or partial answer at its original stage, includ
   const finished = interruptTurn({ ...waiting, controller: new AbortController(), answer: '일부', completedAnswer: '전체' });
   assert.equal(finished.messages.at(-1).content, '전체');
   assert.ok(!finished.messages.at(-1).interrupted);
+});
+
+test('힌트 동기화는 초안과 요청 중 질문을 제외하고, 원격 복원 후 5단계를 재잠근다', t => {
+  useBrowserStorage(t);
+  const [hints] = chatAdapters('1');
+  let edits = 0, restores = 0;
+  t.after(hints.subscribe(() => edits++));
+  t.after(watchChat('1', 'hints', 'restore', () => restores++));
+  assert.equal(hints.read(), null);
+  saveChatbotThread('1', 'general', { messages: [], draft: '전송 전' });
+  assert.equal(hints.read(), null);
+  const messages = [{ role: 'assistant', content: '정답', hintStage: 5 }];
+  saveChatbotThread('1', '1000', { messages, draft: '', hintStage: 5 });
+  saveChatbotThread('1', '2178', { messages: [], draft: '', hintStage: 3 });
+  const saved = hints.read();
+  assert.equal(saved.length, 2);
+  assert.ok(validHints(saved));
+  assert.ok(!validHints([{ ...saved[0], draft: '제외' }]));
+  assert.ok(!validHints([saved[0], saved[0]]));
+  assert.ok(!validHints([{ ...saved[0], hintStage: 6 }]));
+  saveChatbotThread('1', '1000', { messages, draft: '요청 중', hintStage: 5 });
+  assert.deepEqual(hints.read(), saved);
+  assert.equal(edits, 2);
+  hints.apply([]);
+  assert.deepEqual(hints.read(), []);
+  assert.equal(loadChatbotThread('1', '1000').draft, '요청 중');
+  hints.apply(saved);
+  assert.deepEqual(hints.read(), saved);
+  const resumed = resumeHintThread(loadChatbotThread('1', '1000'));
+  assert.equal(resumed.locked, true);
+  assert.equal(resumed.draftStage, 5);
+  assert.deepEqual(visibleHistory(resumed.messages, resumed.hintStage), []);
+  assert.equal(restores, 2);
+  assert.equal(edits, 2);
+  assert.equal(chatAdapters('2')[0].read(), null);
+});
+
+test('추천 복원과 권한 해제는 재업로드하지 않고 해제 뒤 도착한 응답을 거부한다', t => {
+  useBrowserStorage(t);
+  const [, recommendations] = chatAdapters('1');
+  let edits = 0;
+  t.after(recommendations.subscribe(() => edits++));
+  assert.equal(recommendations.read(), null);
+  saveRecommendationMessages('1', [{ role: 'assistant', text: '추천', seen: ['2178'] }]);
+  const saved = JSON.parse(JSON.stringify(recommendations.read()));
+  assert.ok(validRecommendations(saved));
+  assert.ok(!validRecommendations([{ ...saved[0], draft: '제외' }]));
+  assert.ok(!validRecommendations([{ ...saved[0], seen: ['bad'] }]));
+  recommendations.apply([]);
+  assert.deepEqual(loadRecommendationMessages('1'), []);
+  recommendations.apply(saved);
+  assert.deepEqual(loadRecommendationMessages('1')[0].seen, ['2178']);
+  recommendations.onDisabled();
+  assert.throws(() => recommendations.apply(saved));
+  assert.deepEqual(recommendations.read(), []);
+  confirmRecommendationGrant('1');
+  assert.deepEqual(recommendations.read(), []);
+  assert.equal(edits, 1);
 });

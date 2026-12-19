@@ -10,7 +10,7 @@ import {
   codeEvaluationPoints, counterexampleCase, evaluationInput, evaluationKey, evaluationRows, evaluationTotals,
   isCodeEvaluationResult, missingImpact,
 } from '../../lib/codeEvaluation';
-import { loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
+import { evaluationHistory, loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
 import { exampleOutputsMatch, firstDiffLine } from '../../lib/exampleComparison';
 import { directEvidence, reviewAttempt } from '../../lib/reviewNotebook';
 
@@ -222,6 +222,25 @@ function scoreBand(score) {
   return 'low';
 }
 
+function ScoreHistory({ history, result }) {
+  if (!history?.length) return null;
+  const change = result.score - history[0].result.score;
+  return <details className="evaluation-history">
+    <summary>이전 평가 비교 · 직전 대비 {change > 0 ? '+' : ''}{change}점</summary>
+    <div>
+      <table>
+        <thead><tr><th>평가일</th>{Object.values(pointLabels).map(label => <th key={label}>{label}</th>)}<th>총점</th></tr></thead>
+        <tbody>{[{ result }, ...history].map(({ key, at, result: row }) => <tr key={key || 'now'}>
+          <th scope="row">{at ? new Date(at).toLocaleDateString('ko-KR') : '현재'}</th>
+          {Object.keys(pointLabels).map(field => <td key={field}>{row.points[field]}</td>)}
+          <td><strong>{row.score}</strong></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <p>같은 문제의 이전 평가입니다. 실행한 테스트와 제공 자료에 따라 점수가 달라질 수 있어요.</p>
+  </details>;
+}
+
 export function EvaluationDialog({ view, close, retry, onStopCounterexample, onAdd, onRun, onRecordMistake }) {
   const dialog = useRef(null);
   useEffect(() => {
@@ -266,6 +285,7 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
               </div>)}
             </dl>
           </div>
+          <ScoreHistory history={view.history} result={result} />
           <dl className="evaluation-feedback">
             <div><dt><PiTargetBold aria-hidden="true" />{result.score === 100 ? '한마디' : '먼저 고칠 점'}</dt><dd>{result.improvement}</dd></div>
             <div><dt><PiThumbsUpBold aria-hidden="true" />좋은 점</dt><dd>{result.strength}</dd></div>
@@ -318,7 +338,8 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
       const input = evaluationInput(run, problem, execution, batchResults, caseCount);
       const key = await evaluationKey(input, run, execution).catch(() => null);
       if (controller.signal.aborted) return;
-      const snapshot = { ...context, execution, input, rows: evidenceRows(input), caseId: 'ai:' + (key || Date.now()) };
+      const snapshot = { ...context, execution, input, rows: evidenceRows(input), caseId: 'ai:' + (key || Date.now()),
+        history: evaluationHistory(accountId, problem.problemId, key) };
       const cached = key && loadCodeEvaluation(accountId, key);
       if (cached) {
         setView({ ...snapshot, result: cached, fromCache: true });
@@ -340,7 +361,7 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
         if (quota) dailyUsage.markExhausted(result.quota);
         setView({ ...context, error: result?.error || '평가 서버가 응답하지 않았어요. 다시 시도해 주세요.', quota });
       } else if (isCodeEvaluationResult(result)) {
-        if (key && !(input.problem.images.length && result.missing.includes('images'))) saveCodeEvaluation(accountId, key, result);
+        if (key && !(input.problem.images.length && result.missing.includes('images'))) saveCodeEvaluation(accountId, key, result, problem.problemId);
         setView({ ...snapshot, result });
       } else {
         throw new Error('평가 결과를 읽지 못했습니다. 다시 시도해 주세요.');

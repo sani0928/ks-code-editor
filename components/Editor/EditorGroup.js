@@ -288,7 +288,7 @@ export default function EditorGroup({
             const isActive = activeFile === filename;
             const sideCode = mobileSideFile === filename;
             const fileLanguage = getLanguageFromFile(filename);
-            const fileIsChatbot = filename === '옜다정답.ai';
+            const fileIsChatbot = filename === '옜다힌트.ai';
             const fileIsProblemHtml = filename === problemInfo?.filename;
 
             // 모든 탭의 에디터를 렌더링하되, 활성 탭만 표시 (undo/redo 히스토리 유지)
@@ -326,9 +326,9 @@ export default function EditorGroup({
                       onExampleAttached={onExampleAttached} dailyUsage={dailyUsage}
                       codeLanguage={codeLanguage} currentCode={currentCode} lastExecution={lastExecution} isVisible={groupVisible && isActive} />
                   ) : (
-                    <section className="chat-workspace chat-tutor" aria-label="옜다정답 AI">
+                    <section className="chat-workspace chat-tutor" aria-label="옜다힌트 AI">
                       <header>
-                        <strong>옜다정답 AI</strong>
+                        <strong>옜다힌트 AI</strong>
                         <div className="chat-header-actions">
                           <ChatHeaderStatus status={checkingProfile ? '프로필 확인 중' : ''} error={profileError}
                             detail={account && profileError ? '상단의 @아이디를 눌러 프로필을 다시 불러와 주세요.' : undefined}

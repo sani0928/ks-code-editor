@@ -8,9 +8,7 @@ import styles from './Vim.module.css';
 import { useMobileEditor } from '../../hooks/useMobileWorkspace';
 import MobileEditKeys from './MobileEditKeys';
 import { attachCompletions, completionOptions, prepareJavaScript } from '../../lib/editorCompletions';
-import {
-  getCompletionPreferences, getDefaultCompletionPreferences, subscribeCompletionPreferences,
-} from '../../lib/completionPreferences';
+import { editorPreferences } from '../../lib/completionPreferences';
 
 // Monaco Editor를 동적으로 로드 (SSR 방지)
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
@@ -84,8 +82,9 @@ export default function MonacoEditorWrapper({
     };
   }, [mounted, useBindings]);
   useMobileEditor(mounted, onMobileCursorChange);
+  const preferences = editorPreferences(memberId);
   const { enabled } = useSyncExternalStore(
-    subscribeCompletionPreferences, getCompletionPreferences, getDefaultCompletionPreferences,
+    preferences.subscribe, preferences.read, preferences.server,
   );
   useLayoutEffect(() => {
     if (binding?.monaco) attachCompletions(binding.editor, binding.monaco, String(memberId ?? 'guest'));
@@ -140,9 +139,8 @@ export default function MonacoEditorWrapper({
         options={defaultOptions}
       />
       {useBindings && <div className={styles.bar}>
-        <div className={styles.mode} ref={status} role="status" aria-label="Vim 모드" />
-        <span className={styles.hint}>i 입력 · Esc 일반</span>
-        <button type="button" onClick={() => vim.save(false)}>Vim 끄기</button>
+        <div className={styles.mode} ref={status} role="status" aria-label="Vim 모드"
+          title="더보기 → 편집기 설정에서 Vim을 해제할 수 있습니다." />
       </div>}
       {onMobileCursorChange && mounted && <MobileEditKeys editor={mounted} />}
     </>

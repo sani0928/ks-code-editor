@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
+import useMemberSync from "../hooks/useMemberSync";
 import LearningHub from "../components/learning/LearningHub";
 import { GoalWidget } from "../components/learning/LearningGoals";
 import { useLearning } from "../hooks/useLearning";
@@ -219,6 +220,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [recommendationSuggestion, setRecommendationSuggestion] = useState(null);
   const [copyNotice, setCopyNotice] = useState(null);
   const [tools, setTools] = useState(null);
+  const [archiveSlot, setArchiveSlot] = useState(null);
   const [fileDialog, setFileDialog] = useState(null);
   const { workspaceRef, isMobile, wide, mobileView, setMobileView } = useMobileWorkspace();
   const canAdmin = account?.isAdmin === true;
@@ -244,7 +246,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   } = useEditorTabs(editorLayout, files, setFiles, canAdmin, () => setMobileView("code"));
   const currentFile = activeFile;
   const adminVisible = adminActive && (!isMobile || mobileView === "code");
-  const chatActive = activeFile === "옜다정답.ai";
+  const chatActive = activeFile === "옜다힌트.ai";
   const recommendationActive = activeFile === "옜다추천.ai";
 
   const {
@@ -308,6 +310,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   }) : null, [solutions, inputState, testCases, workspaceReady, files, problemInfo, editorGroups, activeGroupId, currentFile, openTabs, lastCodeFile]);
   const snapshot = useMemo(() => normalizeWorkspace(backup), [backup]);
   useLayoutEffect(() => { latestSnapshot.current = snapshot; }, [snapshot]);
+  const sync = useMemberSync(account ? String(account.id) : null);
   const storage = useCloudWorkspace(account?.id, initialWorkspace, snapshot, workspaceReady, onExpired, onOpen, backup);
 
   function openFileDialog(action, source) {
@@ -460,7 +463,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   function prepareExampleHint(example) {
     if (!chatAvailable || String(problemInfo?.problemId) !== example.problemId) return;
     setExampleHint(example);
-    handleOpenFile("옜다정답.ai");
+    handleOpenFile("옜다힌트.ai");
     setMobileView("code");
   }
 
@@ -502,7 +505,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     const action = window.location.hash.slice(1);
     const actions = {
       problem: () => workspaceRef.current?.querySelector(".workspace-titlebar input")?.focus(),
-      "ai-hint": () => openMobileAssistant("옜다정답.ai"),
+      "ai-hint": () => openMobileAssistant("옜다힌트.ai"),
       recommendation: () => openMobileAssistant("옜다추천.ai"),
       "test-cases": openMobileOutput,
       "ai-review": openMobileOutput,
@@ -562,7 +565,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         margin: "0 auto",
       }}
     >
-      <TitleBar tools={tools} setTools={setTools} mobile={isMobile}
+      <TitleBar tools={tools} setTools={setTools} setArchiveSlot={setArchiveSlot} mobile={isMobile}
         styleCss={styleCss}
         onOpenLearning={() => learning.open()}
         learningPending={Boolean(learning.failed || learning.pending)}
@@ -600,7 +603,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       )}
       {workspaceReady && (
-        <WorkspaceRecovery tools={tools} storage={storage} memberId={account?.id} snapshot={snapshot}
+        <WorkspaceRecovery sync={sync} loginAvailable={loginAvailable} key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
           onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
           onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}
@@ -608,7 +611,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
         <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !adminActive && !chatActive && !recommendationActive}>코드</button>
         <button type="button" onClick={openMobileOutput} aria-pressed={mobileView === "output"}>실행 결과</button>
-        <button type="button" onClick={() => openMobileAssistant("옜다정답.ai")}
+        <button type="button" onClick={() => openMobileAssistant("옜다힌트.ai")}
           aria-pressed={mobileView === "code" && !adminActive && chatActive}>힌트</button>
         <button type="button" onClick={() => openMobileAssistant("옜다추천.ai")}
           aria-pressed={mobileView === "code" && !adminActive && recommendationActive}>추천</button>

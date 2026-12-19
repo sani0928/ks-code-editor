@@ -41,7 +41,7 @@ export default function FileItem({
   const isReadme = filename === 'README.md';
   const isProblemHtml = filename.endsWith('.html');
   const isStyleCss = filename === 'style.css';
-  const isChatbot = filename === '옜다정답.ai';
+  const isChatbot = filename === '옜다힌트.ai';
 
   const getFileIcon = () => {
     if (isPython) {

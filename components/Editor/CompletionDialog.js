@@ -2,9 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
-import {
-  getCompletionPreferences, getDefaultCompletionPreferences, saveCompletionPreferences, subscribeCompletionPreferences,
-} from '../../lib/completionPreferences';
+import { editorPreferences, sharedPreferences } from '../../lib/completionPreferences';
 import { getEmptyCodePresets, getUserCodePresets, subscribeUserCodePresets } from '../../lib/userCodePresets';
 import VimToggle from './VimToggle.js';
 import CompletionSettings from './CompletionSettings';
@@ -21,8 +19,9 @@ export default function CompletionDialog({ scope, memberId, tools }) {
   const dialog = useRef(null);
   const titleId = useId();
   const [section, setSection] = useState('completion');
+  const preferences = editorPreferences(memberId);
   const { enabled, snippetsEnabled, temporary } = useSyncExternalStore(
-    subscribeCompletionPreferences, getCompletionPreferences, getDefaultCompletionPreferences,
+    preferences.subscribe, preferences.read, preferences.server,
   );
   const subscribe = useCallback(listener => subscribeUserCodePresets(scope, listener), [scope]);
   const snapshot = useCallback(() => getUserCodePresets(scope), [scope]);
@@ -37,7 +36,7 @@ export default function CompletionDialog({ scope, memberId, tools }) {
       <header className={styles.header}>
         <div>
           <h2 id={titleId}>편집기 설정</h2>
-          <p>{scope === 'guest' ? '비회원' : '현재 계정'} 프리셋 · 이 브라우저에 저장</p>
+          <p>{scope === 'guest' ? '비회원 · 이 브라우저에 저장' : '현재 계정 · 설정과 프리셋 동기화'}</p>
         </div>
         <button type="button" autoFocus onClick={() => dialog.current.close()}>닫기</button>
       </header>
@@ -50,9 +49,10 @@ export default function CompletionDialog({ scope, memberId, tools }) {
         ))}
       </div>
       <section hidden={section !== 'completion'} aria-label="자동완성 설정">
-        <CompletionSettings enabled={enabled} snippetsEnabled={snippetsEnabled} onChange={saveCompletionPreferences} />
+        <CompletionSettings enabled={enabled} snippetsEnabled={snippetsEnabled} onChange={preferences.save} />
         <p role="status" className={styles.help}>{temporary ? '저장할 수 없어 이 탭에서만 적용됩니다.'
           : enabled ? '제안 설정은 이 브라우저에 자동 저장됩니다.' : '자동완성을 켜면 제안이 다시 표시됩니다.'}</p>
+        {memberId != null && <ImportPreferences key={scope} save={preferences.save} />}
       </section>
       <PresetSettings key={scope + ':templates'} scope={scope} kind="templates" entries={presets.templates}
         hidden={section !== 'templates'} />
@@ -61,5 +61,21 @@ export default function CompletionDialog({ scope, memberId, tools }) {
       <PresetSettings key={scope + ':snippets'} scope={scope} kind="snippets" entries={presets.snippets}
         hidden={section !== 'snippets'} />
     </dialog>
+  </>;
+}
+
+function ImportPreferences({ save }) {
+  const [message, setMessage] = useState('');
+  function importShared() {
+    const patch = sharedPreferences();
+    const items = ['enabled' in patch && '자동완성·스니펫 제안', 'language' in patch && '힌트 언어'].filter(Boolean);
+    if (!items.length) return setMessage('이 브라우저에 가져올 공용 설정이 없습니다.');
+    if (!window.confirm('현재 계정의 ' + items.join(', ') + ' 설정을 공용 설정으로 덮어쓸까요?')) return;
+    save(patch);
+    setMessage('공용 설정을 적용했습니다.');
+  }
+  return <>
+    <button type="button" onClick={importShared}>공용 설정 가져오기</button>
+    <span role="status">{message}</span>
   </>;
 }

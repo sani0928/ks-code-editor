@@ -11,7 +11,7 @@ const date = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: '
 const exactTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
-const aiNames = { chatbot: '옜다정답', recommendation: '옜다추천', evaluation: '옜다평가' };
+const aiNames = { chatbot: '옜다힌트', recommendation: '옜다추천', evaluation: '옜다평가' };
 const periods = { today: '오늘', week: '최근 7일', month: '최근 30일', all: '전체' };
 const sorts = {
   lastLogin: '최근 로그인', lastSeen: '최근 접속', joined: '가입일', requests: 'AI 요청 횟수', tokens: 'AI 토큰',
