@@ -815,7 +815,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               runUnavailableReason={runUnavailableReason}
               onRunCode={runOrStop}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
-                batchResults, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
+                batchResults, cases, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
                 onStopCounterexample: activeRun?.kind === "counterexample" ? runner.stop : undefined,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
               isCollapsed={isTerminalCollapsed}

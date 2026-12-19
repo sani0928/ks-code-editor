@@ -61,10 +61,14 @@ test('missing evidence and unverified answers are explicit even with empty input
     assert.ok(html.includes(text), text);
 });
 
-test('point bars use the category maximum and tabs only appear for available details', () => {
+test('a perfect score still offers counterexample search and failures survive an empty AI proposal', () => {
   const perfect = render(phase2EvaluationFixtures.find(row => row.id === 'correct'));
   assert.equal((perfect.match(/width:100%/g) ?? []).length, 4);
-  assert.equal((perfect.match(/role="tab"/g) ?? []).length, 2);
+  assert.equal((perfect.match(/role="tab"/g) ?? []).length, 3);
+  assert.match(perfect, /반례 찾기/);
+  assert.match(perfect, /새 반례 자동 실행/);
+  const mismatch = render(phase2EvaluationFixtures.find(row => row.id === 'boundary-error'));
+  assert.match(mismatch, /실행에서 확인된 실패·오류 1건/);
   assert.doesNotMatch(perfect, /먼저 고칠 점|감점 근거|AI 반례|실패·오류만/);
   const failed = render(phase2EvaluationFixtures.find(row => row.id === 'syntax-error'));
   assert.match(failed, /width:0%/);

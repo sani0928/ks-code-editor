@@ -154,7 +154,21 @@ body {
   background: var(--color-button-primary-bg);
 }
 
-.execution-evaluation-control { display: flex; }
+.execution-evaluation-control { display: flex; gap: .25rem; }
+.execution-toolbar .execution-find-case {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  border-color: var(--color-border-default);
+  white-space: nowrap;
+}
+.execution-find-case svg { font-size: 1rem; }
+.execution-toolbar .execution-find-case:enabled:hover { background: var(--color-bg-sidebar); }
+@container (max-width: 680px) {
+  .execution-find-case span { display: none; }
+  .execution-toolbar .execution-find-case { min-width: 30px; }
+}
 .execution-toolbar .execution-evaluation {
   --evaluation-button-bg: #7048c3;
   color: #fff;
@@ -389,6 +403,18 @@ body {
   & .evaluation-analysis { display: grid; gap: .875rem; }
   & .evaluation-analysis dt { color: var(--muted); font-weight: 600; }
   & .evaluation-actions { margin: 1rem 0 .75rem; gap: .5rem; }
+  & .evaluation-search {
+    padding: .875rem;
+    border: 1px solid var(--edge);
+    border-radius: .65rem;
+    background: color-mix(in srgb, var(--accent) 6%, var(--color-bg-main));
+    margin-bottom: 1rem;
+  }
+  & .evaluation-search .evaluation-actions { margin: .65rem 0 0; gap: .85rem; }
+  & .evaluation-search label { display: flex; align-items: center; gap: .4rem; font-size: .8125rem; }
+  & .evaluation-search [role="status"]:not(:empty) { margin-top: .65rem; color: var(--accent); }
+  & .evaluation-failures { margin-top: 1rem; }
+  & .evaluation-failures > strong { color: var(--red); }
   & .evaluation-actions button:first-child { background: #7048c3; color: white; border-color: transparent; }
   & .evaluation-actions button:first-child:enabled:hover { background: #6039af; }
   & .evaluation-actions button:first-child:focus-visible { outline-color: white; outline-offset: -4px; }

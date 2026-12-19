@@ -252,7 +252,9 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
     assert.equal(options.response_format.json_schema.strict, true);
     const { required, properties } = options.response_format.json_schema.schema;
     assert.deepEqual(Object.keys(properties).sort(), [...required].sort());
-    assert.deepEqual(Object.keys(properties).sort(), Object.keys(fullReview).sort());
+    const search = options.response_format.json_schema.name === 'counterexample_search';
+    assert.deepEqual(Object.keys(properties).sort(), search ? ['counterexample'] : Object.keys(fullReview).sort());
+    assert.match(messages[0].content, /경계값/);
     const content = messages[1].content;
     const input = JSON.parse(Array.isArray(content) ? content[0].text : content);
     if (input.execution.status !== 'batch') {
@@ -347,6 +349,22 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
     variations.push([scored.score, scored.deductions.map(item => item.reason)]);
   }
   assert.deepEqual(variations, [[100, []], [95, ['변수 이름을 명확하게 다듬어 보세요.']], [100, []]]);
+  const before = reservations;
+  const search = { ...body, mode: 'counterexample', excludeInputs: ['1 2', '1 2'] };
+  for (const candidate of [proposal, { ...proposal, input: '1 2\n' }, null]) {
+    responses.push(data => {
+      assert.equal(data.excludeInputs.filter(input => input === '1 2').length, 1);
+      return { content: JSON.stringify({ counterexample: candidate }) };
+    });
+    const found = await (await ask(search)).json();
+    assert.equal(found.score, undefined);
+    assert.equal(found.counterexample?.input, candidate === proposal ? '2 2' : undefined);
+    assert.equal(found.duplicate, candidate !== null && candidate !== proposal);
+    assert.equal(found.counterexample?.verified, undefined);
+  }
+  assert.equal(reservations, before + 3);
+  allowed = false;
+  assert.equal((await ask(search)).status, 429);
   t.diagnostic('캐시 없는 모의 응답 3회 · 총점 100/95/100 · 실행 25점 고정 · 가독성 사유 1회 변경');
 });
 
