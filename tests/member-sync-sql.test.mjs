@@ -35,7 +35,13 @@ test('member sync is private, revision checked and scoped by account and kind', 
   const both = await Promise.all([true, false].map(vim => put('preferences', { ...value, vim }, 1)));
   assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
   assert.equal((await put('preferences', value)).status, 409);
+  const exam = { id: 'mock', started: 10, deadline: 60010, ended: null, index: 0, language: 'python', template: '',
+    answers: [{ id: '1000', title: '덧셈', input: '1 2', code: 'print(3)', flagged: true }] };
+  assert.equal((await put('exams', [exam, exam])).status, 400);
+  assert.equal((await put('exams', [exam])).status, 200);
+  assert.deepEqual((await get('exams')).value, [exam]);
   memberId = '2';
+  assert.equal((await get('exams')).value, null);
   assert.equal((await get('preferences')).revision, 0);
   assert.equal((await get('presets')).value, null);
 });

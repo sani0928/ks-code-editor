@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import TitleBar from "../components/UI/TitleBar";
+import MemberSync from "../components/UI/MemberSync";
 import LearningHub from "../components/learning/LearningHub";
 import { GoalWidget } from "../components/learning/LearningGoals";
 import { useLearning } from "../hooks/useLearning";
@@ -583,6 +584,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onOpenProfile={() => learning.open("profile")}
       />
       {isMobile && goalWidget}
+      {account && <MemberSync memberId={String(account.id)} tools={tools} />}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
         profile={profile} onRecommend={text => askRecommendation(text, activeGroupId)}
         onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}

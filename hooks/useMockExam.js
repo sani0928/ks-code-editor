@@ -29,6 +29,7 @@ export function useMockExam(scope) {
   function save(entries) {
     try {
       window.localStorage.setItem(examKey(scope), JSON.stringify(entries));
+      window.dispatchEvent(new CustomEvent('ks-exam-saved', { detail: examKey(scope) }));
       publish({ entries, status: 'saved' });
     } catch {
       publish({ entries, status: 'failed' });
@@ -71,11 +72,17 @@ export function useMockExam(scope) {
 
   useEffect(() => {
     function sync(event) {
-      if (event.key !== null && event.key !== examKey(scope)) return;
+      const key = event.type === 'storage' ? event.key : event.detail;
+      if (key !== null && key !== examKey(scope)) return;
+      setNow(Date.now());
       if (latest.current.status !== 'failed') publish(load(scope));
     }
     window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
+    window.addEventListener('ks-exam-restored', sync);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('ks-exam-restored', sync);
+    };
   }, [scope]);
 
   return {

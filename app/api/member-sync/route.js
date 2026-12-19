@@ -2,13 +2,14 @@ import { getDb } from '../../../lib/db.js';
 import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { readJson } from '../../../lib/requestJson.js';
 import { validPresets } from '../../../lib/userCodePresets.js';
+import { validExams } from '../../../lib/mockExam.js';
 
 function validPreferences(p) {
   return p && Object.keys(p).length === 4 && ['enabled', 'snippetsEnabled', 'vim'].every(k => typeof p[k] === 'boolean')
     && ['', 'Python', 'JavaScript', 'C', 'C++', 'Java'].includes(p.language);
 }
 
-const validators = { preferences: validPreferences, presets: validPresets };
+const validators = { preferences: validPreferences, presets: validPresets, exams: validExams };
 const reply = (data, status = 200) => Response.json(data, { status, headers: privateHeaders });
 const invalid = () => reply({ error: '동기화할 데이터 형식을 확인해 주세요.' }, 400);
 
