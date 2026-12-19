@@ -70,6 +70,15 @@
   text-decoration: none;
 }
 .guestSync a { background: #0969b5; color: white; font-weight: 600; }
+.guestSync a.profileOnly {
+  margin: 0;
+  padding: .4rem;
+  font-weight: 400;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  background: transparent;
+}
 .guestSync button:disabled { opacity: .65; cursor: default; }
 .dialog .guestSync p:last-child { font-size: .85em; opacity: .85; margin-bottom: 0; }
 .dialog:has(.tabs) {

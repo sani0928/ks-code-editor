@@ -209,7 +209,9 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
         {panel === '동기화' && !memberId && <div className={styles.guestSync}>
           <h3>로그인하면 다른 기기에서도 이어서 작업할 수 있어요</h3>
           <p>같은 solved.ac 계정으로 로그인하면 코드와 편집기 설정, 모의시험, 평가 이력을 동기화할 수 있어요.</p>
+          <p>로그인할 때 맞춤 추천과 학습 분석을 위해 풀이 기록 조회 권한도 요청해요.</p>
           <SolvedAcLogin available={loginAvailable} />
+          {loginAvailable && <div><a className={styles.profileOnly} href="/api/auth/solved-ac?purpose=profile">풀이 기록 연결 없이 로그인</a></div>}
           {!loginAvailable && <p role="status">지금은 로그인을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.</p>}
           <p>비회원 작업은 이 브라우저에만 저장돼요. 작업공간 이력과 JSON 백업은 로그인 없이 사용할 수 있어요.</p>
         </div>}

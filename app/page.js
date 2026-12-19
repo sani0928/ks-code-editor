@@ -89,6 +89,7 @@ export default function Home() {
     clearLegacyProfile();
     const authUrl = new URL(window.location.href);
     const authResult = authUrl.searchParams.get("auth");
+    const solvesResult = authUrl.searchParams.get("solves");
     const recommendationConnection = authUrl.searchParams.get("recommendation");
     async function load() {
       try {
@@ -120,6 +121,11 @@ export default function Home() {
         }
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
+        if (authResult === "success" && user && ["missing-scope", "connection-failed"].includes(solvesResult)) {
+          setLoginError(solvesResult === "missing-scope"
+            ? "로그인했습니다. 풀이 기록 권한이 필요하면 옜다추천에서 연결해 주세요."
+            : "로그인했습니다. 풀이 기록을 저장하지 못했어요. 옜다추천에서 다시 연결해 주세요.");
+        }
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
         setBoot({ account: user, serverOffset, loginAvailable, workspace, recommendationConnection, authEvent,
           trackVisit: user === null || user?.isAdmin === false });
@@ -128,6 +134,7 @@ export default function Home() {
       } finally {
         if (!controller.signal.aborted && (authResult !== null || recommendationConnection !== null)) {
           authUrl.searchParams.delete("auth");
+          authUrl.searchParams.delete("solves");
           authUrl.searchParams.delete("recommendation");
           window.history.replaceState(null, "", authUrl);
         }
@@ -592,7 +599,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       {(problemLoadError || loginError) && (
         <div className="workspace-notices" role="status">
           {problemLoadError && <p>{problemLoadError}</p>}
-          {loginError && <p>{loginError}</p>}
+          {loginError && <p>{loginError}{!account && loginAvailable && loginError === loginErrors.cancelled &&
+            <> <a href="/api/auth/solved-ac?purpose=profile">풀이 기록 연결 없이 로그인</a></>}
+            {' '}<button type="button" aria-label="로그인 안내 닫기" onClick={() => setLoginError("")}>닫기</button>
+          </p>}
         </div>
       )}
 

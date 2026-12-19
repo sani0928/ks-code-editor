@@ -89,7 +89,7 @@ test('solves authorization keeps the login and prevents another solved.ac accoun
   assert.doesNotMatch(JSON.stringify(saved), /fixture-access|fixture-refresh/);
 });
 
-test('recommendation login requests both permissions and keeps the session when the grant is unavailable', async t => {
+test('login and recommendation share solves consent but keep their return destinations and session', async t => {
   configure(t);
   let signedIn = false;
   let saved;
@@ -110,11 +110,11 @@ test('recommendation login requests both permissions and keeps the session when 
     access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600, scope,
   }) : Response.json({ id: 5, handle: 'member' }));
 
-  async function complete() {
+  async function complete(purpose = 'recommendation') {
     signedIn = false;
-    const start = await startOAuth(new Request(`${origin}/api/auth/solved-ac?purpose=recommendation`));
+    const start = await startOAuth(new Request(`${origin}/api/auth/solved-ac${purpose ? '?purpose=' + purpose : ''}`));
     const authorization = new URL(start.headers.get('location'));
-    assert.equal(authorization.searchParams.get('scope'), 'profile solves offline.access');
+    assert.equal(authorization.searchParams.get('scope'), purpose === 'profile' ? 'profile' : 'profile solves offline.access');
     const flowCookie = start.headers.get('set-cookie').split(';')[0];
     const callback = await completeOAuth(new Request(
       `${process.env.SOLVED_AC_REDIRECT_URI}?code=fixture&state=${authorization.searchParams.get('state')}`,
@@ -122,18 +122,29 @@ test('recommendation login requests both permissions and keeps the session when 
     ));
     assert.equal(signedIn, true);
     assert.match(callback.headers.getSetCookie()[1], /^__Host-ksc-session-\d{13}-[a-f0-9]{16}=/);
-    return new URL(callback.headers.get('location')).searchParams.get('recommendation');
+    const params = new URL(callback.headers.get('location')).searchParams;
+    if (purpose === 'recommendation') return params.get('recommendation');
+    assert.equal(params.has('recommendation'), false);
+    assert.equal(params.get('auth'), 'success');
+    return params.get('solves');
   }
 
+  assert.equal(await complete('profile'), null);
+  assert.equal(saved, undefined);
+  assert.equal(await complete(''), null);
+  assert.equal(saved[0], '5');
+  saved = undefined;
   assert.equal(await complete(), 'connected');
   assert.equal(saved[0], '5');
   assert.doesNotMatch(JSON.stringify(saved), /fixture-access|fixture-refresh/);
   saved = undefined;
   scope = 'profile';
+  assert.equal(await complete(''), 'missing-scope');
   assert.equal(await complete(), 'missing-scope');
   assert.equal(saved, undefined);
   scope = 'profile solves offline.access';
   saveFails = true;
+  assert.equal(await complete(''), 'connection-failed');
   assert.equal(await complete(), 'connection-failed');
 });
 
