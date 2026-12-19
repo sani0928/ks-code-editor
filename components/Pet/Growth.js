@@ -21,9 +21,12 @@ export default function Growth({ growth, draft, setDraft }) {
       <progress aria-label="레벨 경험치" max="50" value={xp % 50}/>
       <div>누적 {xp} XP<small>다음 레벨까지 {50 - xp % 50} XP</small></div>
     </div>
-    <label>펫 이름
+    <label>{skins[draft.skin]} 이름
       <input type="text" maxLength={12} placeholder={skins[draft.skin]} value={draft.name ?? ''}
-        onChange={event => setDraft({ ...draft, name: event.target.value })}/>
+        onChange={event => {
+          const name = event.target.value;
+          setDraft({ ...draft, name, names: { ...draft.names, [draft.skin]: name } });
+        }}/>
     </label>
     <div className={styles.collection} role="group" aria-label="펫 장식">
       {Object.entries(accessories).map(([id, item]) => <button key={id} type="button"
