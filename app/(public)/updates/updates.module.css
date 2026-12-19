@@ -8,16 +8,16 @@
   border-top: 1px solid var(--line);
   text-decoration: none;
 }
-.cover { position: relative; flex: 0 0 36%; aspect-ratio: 16/10; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cover { position: relative; flex: 0 0 36%; aspect-ratio: 16/10; border: 1px solid var(--line); border-radius: var(--ks-radius-md); overflow: hidden; }
 .cover img { object-fit: cover; object-position: top center; }
-.releaseDate { display: flex; gap: 14px; align-items: center; font: .94rem var(--mono); }
-.releaseDate strong { background: #223d39; padding: 5px 9px; border-radius: 5px; }
+.releaseDate { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font: .94rem var(--mono); }
+.releaseDate strong { color: var(--accent); background: var(--tint); padding: 5px 9px; border-radius: var(--ks-radius-sm); }
 .releaseDate time { color: var(--muted); }
 .updates .release h2 { margin: 12px 0 8px; color: var(--ink); font-size: clamp(1.3rem, 2.2vw, 1.65rem); }
 .release p { color: var(--copy); margin-bottom: 12px; }
-.release span { font-size: .92rem; font-weight: 600; }
+.release span { color: var(--accent); font-size: .92rem; font-weight: 600; }
 .updates .release:hover { text-decoration: none; }
-.release:hover h2 { color: var(--accent); }
+.updates .release:hover h2 { color: var(--accent); }
 .release:hover .cover { border-color: var(--accent); }
 @media (max-width: 700px) {
   .updates .release { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: 24px; }

@@ -1,0 +1,81 @@
+/* Monaco 지연·실패 안내. 대기 중에는 높이 없이 편집 영역 위에 떠 있고, 간편 편집에서는 편집 영역을 채운다. */
+.fallback {
+  position: relative;
+  z-index: var(--ks-layer-tools);
+  height: 0;
+}
+
+.fallback[data-simple] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--color-bg-main, var(--ks-canvas));
+}
+
+.notice {
+  position: absolute;
+  inset: 8px 8px auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  background: var(--ks-raised);
+  color: var(--ks-ink);
+  font: 400 var(--ks-md)/1.55 var(--ks-sans);
+  box-shadow: var(--ks-shadow-menu);
+}
+
+.fallback[data-simple] .notice {
+  position: static;
+  flex: none;
+  margin: 8px;
+  box-shadow: none;
+}
+
+.notice[role='alert'] { border-color: color-mix(in srgb, var(--ks-error) 55%, var(--ks-line)); }
+
+.notice p { flex: 1 1 16rem; margin: 0; overflow-wrap: anywhere; word-break: keep-all; }
+
+.notice div { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.notice button {
+  min-height: var(--ks-target);
+  padding: 4px 12px;
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  background: var(--color-button-secondary-bg, var(--ks-panel));
+  color: var(--ks-ink);
+  font: 600 var(--ks-md)/1.4 var(--ks-sans);
+  cursor: pointer;
+}
+
+.notice button:first-child { background: var(--color-button-primary-bg); color: var(--ks-on-primary); border-color: transparent; }
+
+.notice button:focus-visible,
+.editor:focus-visible {
+  outline: 2px solid var(--ks-focus);
+  outline-offset: 2px;
+}
+
+.editor {
+  flex: 1;
+  min-height: 12rem;
+  margin: 0 8px 8px;
+  padding: 12px;
+  resize: none;
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  background: var(--color-bg-main, var(--ks-canvas));
+  color: var(--color-text-primary, var(--ks-ink));
+  font: 14px/1.6 var(--ks-mono);
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .editor { font-size: 16px; }
+}

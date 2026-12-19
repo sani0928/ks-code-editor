@@ -14,7 +14,7 @@ const hooks = registerHooks({
     if (url.endsWith('/AdminMonitoring.module.css')) {
       return { format: 'module', source: 'export default {}', shortCircuit: true };
     }
-    if (!url.endsWith('/AdminMonitoring.js')) return nextLoad(url, context);
+    if (!url.endsWith('/Skeleton.js') && !url.endsWith('/AdminMonitoring.js')) return nextLoad(url, context);
     const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
       compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });
@@ -37,7 +37,8 @@ test('monitoring starts loading at 7 days and offers 1, 7 and 30 days', () => {
   const $ = load(renderToStaticMarkup(createElement(AdminMonitoring)));
   assert.equal($('button[aria-pressed=true]').text(), '7일');
   assert.deepEqual($('button[aria-pressed]').map((_, button) => $(button).text()).get(), ['1일', '7일', '30일']);
-  assert.match($('[role="status"]').text(), /불러오는 중/);
+  assert.match($('[role="status"] .sk-label').text(), /불러오는 중/);
+  assert.equal($('[data-skeleton=report] [aria-hidden=true] .sk-cards').length, 1);
 });
 
 test('execution success rates exclude cancellation and preserve local, remote, and unknown latency', () => {

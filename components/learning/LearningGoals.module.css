@@ -1,11 +1,11 @@
 .goals,
 .widget {
-  --goal-surface: var(--color-bg-sidebar, #252526);
-  --goal-base: var(--color-bg-editor, #1e1e1e);
-  --goal-text: var(--color-text-primary, #dedede);
-  --goal-muted: color-mix(in srgb, var(--goal-text) 63%, var(--color-text-secondary, #929292));
-  --goal-border: var(--color-border-default, #414144);
-  --goal-accent: var(--color-accent-primary, #007acc);
+  --goal-surface: var(--ks-panel);
+  --goal-base: var(--color-bg-dialog, #1e1e1e);
+  --goal-text: var(--ks-ink);
+  --goal-muted: color-mix(in srgb, var(--goal-text) 63%, var(--ks-muted));
+  --goal-border: var(--ks-line);
+  --goal-accent: var(--ks-primary);
   --goal-accent-ink: color-mix(in srgb, var(--goal-accent) 32%, var(--goal-text));
   --goal-tint: color-mix(in srgb, var(--goal-accent) 12%, var(--goal-surface));
   --goal-control: color-mix(in srgb, var(--goal-text) 52%, var(--goal-surface));
@@ -17,6 +17,8 @@
 }
 
 .goals {
+  --goal-accent: var(--study-mint);
+  --goal-accent-ink: var(--study-mint);
   container-type: inline-size;
   max-inline-size: 67rem;
   margin-inline: auto;
@@ -78,14 +80,13 @@
   display: grid;
   gap: .75rem;
   border: 1px solid var(--goal-border);
-  border-radius: 12px;
+  border-radius: var(--ks-radius-lg);
   padding: clamp(.875rem, 3cqi, 1.375rem);
   background: var(--goal-surface);
 }
 
 .weekly {
-  background: linear-gradient(140deg, var(--goal-tint), var(--goal-surface) 70%);
-  border-block-start: 3px solid var(--goal-accent);
+  background: var(--goal-surface);
 }
 
 .panelHeading {
@@ -149,6 +150,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+.solveMetric .count strong:not([data-unknown='true']) { color: var(--study-mint); }
+.reviewMetric .count strong { color: var(--study-lilac); }
+
 .count strong {
   font-size: clamp(1.75rem, 6cqi, 2.5rem);
   line-height: 1.15;
@@ -192,7 +196,7 @@
   margin-block-end: 1rem;
   padding: .75rem .875rem;
   border-inline-start: 3px solid var(--goal-accent);
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
   background: var(--goal-tint);
 }
 
@@ -274,7 +278,7 @@
   min-block-size: 44px;
   padding: .375rem .5rem;
   border: 1px solid var(--goal-control);
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
   background: var(--goal-base);
   color: inherit;
   font: inherit;
@@ -292,7 +296,7 @@
   min-block-size: 44px;
   padding: .4375rem .75rem;
   border: 1px solid var(--goal-control);
-  border-radius: 7px;
+  border-radius: var(--ks-radius-md);
   background: var(--goal-surface);
   color: inherit;
   font: inherit;
@@ -337,7 +341,7 @@
 
 .error {
   background: var(--goal-base);
-  border-inline-start: 3px solid var(--color-accent-error, #e06c75);
+  border-inline-start: 3px solid var(--ks-error);
   padding: .5rem .625rem;
 }
 
@@ -347,7 +351,10 @@
   padding: .625rem .75rem;
 }
 
-.widgetText { min-inline-size: 0; font-variant-numeric: tabular-nums; }
+/* 아이콘과 '이번 주'는 붙여서 왼쪽에, 진행 수치는 오른쪽 끝에 정렬한다. */
+.widget { justify-content: flex-start; gap: .5rem; }
+.widgetLabel { color: var(--goal-muted); font-weight: 600; white-space: nowrap; }
+.widgetCount { min-inline-size: 0; margin-inline-start: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @container (min-width: 44rem) {
   .header .jump { display: none; }

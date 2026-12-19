@@ -28,11 +28,7 @@ export default function FileExplorer({
   if (canAdmin) special.push(adminTabId);
 
   return (
-    <div style={{
-      flex: 1,
-      overflowY: 'auto',
-      padding: '5px 0'
-    }}>
+    <div className="workspace-files">
       {regularFiles.map((filename) => (
         <FileItem
           key={filename}
@@ -46,11 +42,7 @@ export default function FileExplorer({
       ))}
       {special.length > 0 && (
         <>
-          <div style={{
-            height: '1px',
-            backgroundColor: 'var(--color-border-default)',
-            margin: '5px 10px'
-          }} />
+          <hr />
           {special.map((filename) => (
             <FileItem
               key={filename}

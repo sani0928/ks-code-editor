@@ -1,5 +1,7 @@
 'use client';
 
+import { PiDownloadSimple, PiX } from 'react-icons/pi';
+import { dismissDialog } from '../../lib/dialogMotion.js';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { listVersions, cloudVersion } from '../../lib/workspaceRecovery';
@@ -148,7 +150,7 @@ function ConflictPanel({ snapshot, storage, remote, onDownload, close, restoring
 
 const tabs = ['동기화', '작업공간 이력', '백업·복원'];
 
-export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, memberId, loginAvailable, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
+export default function WorkspaceRecovery({ tools, archiveSlot, statusSlot, storage, sync, memberId, loginAvailable, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
   const dialog = useRef(null);
   const opener = useRef(null);
   const [panel, setPanel] = useState(null);
@@ -231,9 +233,27 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
   }
 
   const manageButton = <button type="button" aria-haspopup="dialog" onClick={() => open(memberId ? '동기화' : '작업공간 이력')}>데이터 관리</button>;
-  return <div className="workspace-notices workspace-cloud">
-    <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
-      onResolve={() => open('충돌 해결')} />
+  const syncStatus = issues?.length ? {
+    labels: issues.map(row => row.label ?? '기기'),
+    conflict: syncConflict,
+    onOpen: () => open('동기화'),
+  } : undefined;
+  // 백업 내려받기는 '작업 선택'·'다시 저장' 옆에 두고, 별도 안내 행은 만들지 않는다.
+  // 헤더에서는 아이콘과 짧은 문구로 보여 주고, 접근 가능한 이름과 툴팁에는 전체 동작을 둔다.
+  const download = (label, short, action) => <button type="button" className="workspace-download" aria-label={label} title={label} onClick={action}>
+    <PiDownloadSimple aria-hidden="true" /><span aria-hidden="true">{short}</span>
+  </button>;
+  const downloads = <>
+    {(!snapshot || state === 'failed' || conflict || warning) && download('현재 작업 JSON 내려받기', '현재 작업 JSON', () => onDownload())}
+    {conflict?.snapshot && download(remote + ' 내려받기', remote, () => onDownload(conflict.snapshot, '충돌-상대본'))}
+    {storage.emergency && download('이전 미저장본 내려받기', '이전 미저장본', () => onDownload(storage.emergency, '이전-미저장본'))}
+  </>;
+  const note = [...new Set([message, warning].filter(Boolean))].join(' ');
+  const saveNotice = <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
+    onResolve={() => open('충돌 해결')} sync={panel ? undefined : syncStatus} note={note} actions={downloads} />;
+  const empty = Boolean(statusSlot && tools) && !(state === 'idle' && memberId) && !(!panel && error);
+  return <div className="workspace-notices workspace-cloud" data-empty={empty || undefined}>
+    {statusSlot ? createPortal(saveNotice, statusSlot) : saveNotice}
     {state === 'idle' && memberId && <>
       <span>이 계정의 첫 작업공간입니다.</span>
       <button type="button" onClick={() => apply(() => restore(onImportBrowser()))}>브라우저 작업 가져오기</button>
@@ -243,35 +263,26 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
         <span className="workspace-problem-prefix">문제 </span>보관함
       </button>, archiveSlot)}
     {tools ? createPortal(manageButton, tools.data) : manageButton}
-    {!!issues?.length && !panel && <div className={styles.notice} role="alert">
-      {syncConflict ? '동기화할 사본을 선택해 주세요.' : '기기 동기화에 실패했어요.'}
-      <button type="button" aria-haspopup="dialog" onClick={() => open('동기화')}>동기화 열기</button>
-    </div>}
     <CompletionDialog tools={tools?.settings} scope={String(memberId ?? 'guest')} memberId={memberId} />
-    {(!snapshot || state === 'failed' || conflict || warning) &&
-      <button type="button" onClick={() => onDownload()}>현재 작업 JSON 내려받기</button>}
-    {conflict?.snapshot && <button type="button" onClick={() => onDownload(conflict.snapshot, '충돌-상대본')}>{remote} 내려받기</button>}
-    {storage.emergency && <button type="button" onClick={() => onDownload(storage.emergency, '이전-미저장본')}>
-      이전 미저장본 내려받기
-    </button>}
-    {(message || warning) && <p role="alert">{[...new Set([message, warning].filter(Boolean))].join(' ')}</p>}
     {!panel && error && <p role="alert">{error}</p>}
     {panel && <dialog ref={dialog} className={styles.dialog} aria-labelledby="recovery-heading"
-      onCancel={event => { if (restoring) event.preventDefault(); }} onClose={() => {
+      onCancel={event => { if (restoring) event.preventDefault(); else dismissDialog(event); }} onClose={() => {
         setPanel(null);
         setVersions([]);
         setError('');
         opener.current?.focus();
       }}>
-      <header>
-        <h2 id="recovery-heading">{management ? '데이터 관리' : comparing ? '작업공간 저장 충돌' : panel}</h2>
-        <button type="button" disabled={restoring} onClick={() => dialog.current.close()}>닫기</button>
-      </header>
-      {management && <div role="tablist" aria-label="데이터 관리" className={styles.tabs} onKeyDown={navigate}>
-        {tabs.map((name, i) => <button type="button" key={name} role="tab" id={'data-tab-' + i}
-          aria-selected={panel === name} aria-controls="data-content" disabled={restoring}
-          tabIndex={panel === name ? 0 : -1} onClick={() => { if (panel !== name) open(name); }}>{name}</button>)}
-      </div>}
+      <div data-window-sticky="">
+        <header data-window-head="">
+          <h2 id="recovery-heading">{management ? '데이터 관리' : comparing ? '작업공간 저장 충돌' : panel}</h2>
+          <button type="button" disabled={restoring} data-window-close="" aria-label="닫기" onClick={dismissDialog}><PiX aria-hidden="true" /></button>
+        </header>
+        {management && <div data-window-nav="" role="tablist" aria-label="데이터 관리" className={styles.tabs} onKeyDown={navigate}>
+          {tabs.map((name, i) => <button type="button" key={name} role="tab" id={'data-tab-' + i}
+            aria-selected={panel === name} aria-controls="data-content" disabled={restoring}
+            tabIndex={panel === name ? 0 : -1} onClick={() => { if (panel !== name) open(name); }}>{name}</button>)}
+        </div>}
+      </div>
       {management && <section role="tabpanel" id="data-content" aria-labelledby={'data-tab-' + tabs.indexOf(panel)} tabIndex={0}>
         {panel === '동기화' && !memberId && <div className={styles.guestSync}>
           <h3>로그인하면 다른 기기에서도 이어서 작업할 수 있어요</h3>
@@ -325,19 +336,19 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
         </>}
       </section>}
       {comparing && conflict && snapshot && <ConflictPanel key={conflict.revision} snapshot={snapshot} storage={storage}
-        remote={remote} onDownload={onDownload} close={() => dialog.current.close()} restoring={restoring} apply={apply} error={error} />}
-      {archive && <>
+        remote={remote} onDownload={onDownload} close={dismissDialog} restoring={restoring} apply={apply} error={error} />}
+      {archive && <section className={styles.archive}>
         <p>문제를 다시 열면 보관한 코드와 입력을 가져옵니다.</p>
-        {snapshot.problem && <p>현재 작업 · {snapshot.problem.problemId}번 {snapshot.problem.title}
+        {snapshot.problem && <p className={styles.current}><span>현재 작업</span> {snapshot.problem.problemId}번 {snapshot.problem.title}
           <ArchiveSolveBadge id={snapshot.problem.problemId} memberId={memberId} />
         </p>}
-        {!solutions.length && <p>다른 문제로 이동하면 이전 풀이가 여기에 남아요.</p>}
+        {!solutions.length && <p className={styles.empty}>다른 문제로 이동하면 이전 풀이가 여기에 남아요.</p>}
         {solutions.map(([id, solution]) => <details key={id}>
           <summary>{id}번 {solution.title}<ArchiveSolveBadge id={id} memberId={memberId} /></summary>
           <button type="button" disabled={loading} onClick={() => apply(() => onProblem(id))}>문제와 풀이 열기</button>
           {Object.entries(solution.files).map(([name, text]) => <div key={name}><strong>{displayName(name)}</strong><pre>{text}</pre></div>)}
         </details>)}
-      </>}
+      </section>}
       {!comparing && error && <p role="alert">{error}</p>}
     </dialog>}
   </div>;

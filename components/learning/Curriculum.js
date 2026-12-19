@@ -1,5 +1,8 @@
 'use client';
 
+import AiProgress from '../UI/AiProgress.js';
+import { fetchWithProgress } from '../../lib/aiProgress.js';
+import Skeleton from '../UI/Skeleton.js';
 import { useEffect, useRef, useState } from 'react';
 import { FiArrowRight, FiCalendar, FiCheck, FiChevronRight, FiRefreshCw, FiRotateCcw } from 'react-icons/fi';
 import {
@@ -45,7 +48,7 @@ function Task({ task, reviews, onRetry, onOpenProblem, status, checking }) {
         <span><b>{task.problemId}번</b> {review ? note?.title || task.topic : task.title}
           <span className={styles.destination}>
             {status !== undefined && <span className={styles.mark} data-passed={status === true}>
-              {status === null ? checking ? '확인 중' : '미확인' : status ? <><FiCheck aria-hidden />{review ? '복습 통과' : '해결'}</> : review ? '복습 대기' : '미해결'}
+              {status === null ? checking ? <Skeleton variant="inline" label="확인 중" /> : '미확인' : status ? <><FiCheck aria-hidden />{review ? '복습 통과' : '해결'}</> : review ? '복습 대기' : '미해결'}
             </span>}
             {retry ? '최근 시도로 재도전' : '문제 열기'}
           </span>
@@ -65,6 +68,7 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
   const [goal, setGoal] = useState(plan?.goal ?? 11);
   const [minutes, setMinutes] = useState(plan?.minutes ?? 90);
   const [preview, setPreview] = useState(null);
+  const [aiStatus, setAiStatus] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState('');
@@ -142,15 +146,16 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
     if (scheduleOnly && event.nativeEvent.submitter?.value !== 'generate') return save({ ...plan, weeks });
     setError(null);
     setNotice('');
+    setAiStatus('');
     setBusy('generate');
     controller.current = new AbortController();
     try {
       let result = {};
       if (usesAi) {
-        const response = await fetch('/api/curriculum', {
+        const response = await fetchWithProgress('/api/curriculum', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...prepared.request, memberId }), signal: controller.current.signal,
-        });
+        }, setAiStatus);
         result = await response.json();
         if (result.code === 'DAILY_LIMIT' && result.quota) dailyUsage?.markExhausted(result.quota);
         else void dailyUsage?.refresh();
@@ -267,11 +272,12 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
             {scheduleOnly && <button type="submit" className={styles.primary} disabled={!!busy}>일정만 저장</button>}
             <button type="submit" value="generate" className={scheduleOnly ? undefined : styles.primary} disabled={!!busy}>
               {plan ? <FiRefreshCw aria-hidden /> : <FiArrowRight aria-hidden />}
-              {busy === 'generate' ? '계획 만드는 중…' : plan
+              {busy === 'generate' ? <Skeleton variant="inline" label="계획 만드는 중" /> : plan
                 ? (usesAi ? 'AI로 남은 주차 다시 제안' : '남은 복습 다시 배정') : '계획 미리보기'}
             </button>
             {(changed || moved) && <button type="button" disabled={!!busy} onClick={reset}>변경 취소</button>}
           </div>
+          {busy === 'generate' && usesAi && <AiProgress kind="curriculum" text={aiStatus} />}
           {scheduleOnly && <p className={styles.hint}>일정만 저장하면 기존 과제와 완료한 주차를 유지하고 AI를 사용하지 않아요.</p>}
           <p className={styles.hint}>새 문제 30분 · 복습 15분 기준 · {usesAi
             ? '생성 시 AI 추천 1회 사용' : '복습만 배정 · AI 사용 없음'}</p>
@@ -306,7 +312,7 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
       {showProgress && next >= 0 && <div className={styles.tracking}>
         <span>새 문제는 solved.ac 해결, 복습은 오답노트 재도전 통과로 집계해요.</span>
         {needsLookup && <button type="button" disabled={check.checking || !!busy} onClick={() => { forceLookup.current = true; setRefresh(n => n + 1); }}>
-          <FiRefreshCw aria-hidden />{check.checking ? '확인 중…' : '진행률 새로고침'}
+          <FiRefreshCw aria-hidden />{check.checking ? <Skeleton variant="inline" label="확인 중" /> : '진행률 새로고침'}
         </button>}
         {needsLookup && !check.checking && progress.some(item => item.unknown) &&
           <span role="status">{check.connect ? <a href="/api/auth/solved-ac">다시 로그인</a>
@@ -319,7 +325,7 @@ function Planner({ memberId, active = true, plan: saved, planHistory = [], activ
               <span className={styles.number}>{index + 1}주차</span>
               <h4>{week.topic}</h4>
               {showProgress && !!week.tasks.length && <span className={styles.tally} data-ready={progress[index].ready}>
-                {progress[index].unknown && (check.checking ? '확인 중 · ' : '확인된 수 · ')}
+                {progress[index].unknown && (check.checking ? <Skeleton variant="inline" label="확인 중" /> : '확인된 수 · ')}
                 {progress[index].count}/{week.tasks.length}문제
               </span>}
               {week.done && <span className={styles.complete}>{week.tasks.length ? <><FiCheck aria-hidden />완료</> : '건너뜀'}</span>}

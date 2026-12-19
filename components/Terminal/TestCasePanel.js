@@ -1,5 +1,7 @@
 'use client';
 
+import { Badge, EmptyState } from '../UI/Controls.js';
+
 import { useId, useImperativeHandle, useRef, useState } from 'react';
 import { FiCopy, FiEdit3 } from 'react-icons/fi';
 import ExecutionNotice from './ExecutionNotice.js';
@@ -148,7 +150,7 @@ function CaseOutput({ testCase, result, label, status }) {
 }
 
 export default function TestCasePanel({ ref, cases, results, running, runUnavailableReason, onRetryFailed, legacyInput,
-  filename, batchRunning, recordable, onRecord, onAskHint, onAdd, onRemove }) {
+  batchRunning, recordable, onRecord, onAskHint, onAdd, onRemove }) {
   const formId = useId();
   const addButton = useRef(null);
   const [adding, setAdding] = useState(false);
@@ -185,24 +187,26 @@ export default function TestCasePanel({ ref, cases, results, running, runUnavail
 
   return (
     <section className={styles.panel} aria-label="테스트케이스">
-      <div className={styles.header}>
-        <h3>전체 테스트 · {filename}</h3>
-        <div className={styles.summary} role="status">
-          <strong>{!results.length ? `미실행 · ${cases.length}개` : judged ? `${passed}/${judged} 통과` : '판정 없음'}</strong>
-          {remaining > 0 && remaining < cases.length && !batchRunning && <span>부분 실행 · 미실행 {remaining}개</span>}
-          <span>{Object.entries(sourceCounts).filter(([, n]) => n).map(([key, n]) => `${sourceLabels[key]} ${n}`).join(' · ')}</span>
-          {comparableCount < cases.length && <span>기대 출력 확인 필요 {cases.length - comparableCount}개</span>}
-          {batchRunning && <span>실행 중</span>}
+      <div className={styles.overview}>
+        <div className={styles.header}>
+          {/* 파일명은 OUTPUT 헤더, 출처는 각 행에 있으므로 요약은 제목·상태·개수만 간격으로 구분한다. */}
+          <h3>전체테스트</h3>
+          <div className={styles.summary} role="status">
+            <strong>{!results.length ? `미실행 ${cases.length}개` : judged ? `${passed}/${judged} 통과` : '판정 없음'}</strong>
+            {remaining > 0 && remaining < cases.length && !batchRunning && <span>미실행 {remaining}개</span>}
+            {comparableCount < cases.length && <span>기대 출력 확인 필요 {cases.length - comparableCount}개</span>}
+            {batchRunning && <span>실행 중</span>}
+          </div>
         </div>
-      </div>
-      <div className={styles.actions}>
-        <button type="button" disabled={blocked || !canRetry} title={runUnavailableReason || undefined} onClick={() => onRetryFailed()}>
-          실패만 다시 실행
-        </button>
-        <button type="button" className={styles.primary} ref={addButton} disabled={running} aria-expanded={adding}
-          aria-controls={adding ? formId : undefined} onClick={() => setAdding(!adding)}>
-          {adding ? '추가 취소' : '사용자 테스트 추가'}
-        </button>
+        <div className={styles.actions}>
+          <button type="button" disabled={blocked || !canRetry} title={runUnavailableReason || undefined} onClick={() => onRetryFailed()}>
+            실패만 다시 실행
+          </button>
+          <button type="button" className={styles.primary} ref={addButton} disabled={running} aria-expanded={adding}
+            aria-controls={adding ? formId : undefined} onClick={() => setAdding(!adding)}>
+            {adding ? '추가 취소' : '사용자 테스트 추가'}
+          </button>
+        </div>
       </div>
       {adding && <TestCaseForm legacyInput={legacyInput} id={formId} onAdd={addCase} running={running} />}
       {hasStaleResults && (
@@ -216,7 +220,7 @@ export default function TestCasePanel({ ref, cases, results, running, runUnavail
                 <summary>
                   <span className={styles.caseHeading}>
                     <strong>{label}</strong>
-                    <span className={styles.status} data-status={status}>{statusLabels[status]}</span>
+                    <Badge className={styles.status} data-status={status}>{statusLabels[status]}</Badge>
                     {result?.stale && <span className={styles.annotation}>이전 코드</span>}
                     {status === 'failed' && result.firstDiffLine != null && (
                       <span className={styles.annotation}>첫 차이 {result.firstDiffLine}번째 줄</span>
@@ -241,7 +245,7 @@ export default function TestCasePanel({ ref, cases, results, running, runUnavail
             </li>
           ))}
         </ul>
-      ) : !adding && <p>테스트케이스가 없습니다. 사용자 테스트를 추가하세요. 문제 없이도 빈 입력으로 실행할 수 있습니다.</p>}
+      ) : !adding && <EmptyState>테스트케이스가 없습니다. 사용자 테스트를 추가하세요. 문제 없이도 빈 입력으로 실행할 수 있습니다.</EmptyState>}
     </section>
   );
 }

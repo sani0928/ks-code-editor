@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import renderMathInElement from 'katex/contrib/auto-render';
 import { themeTemplates } from '../../constants/skeletonCode';
-import { extractCSSVariables } from '../../lib/theme';
+import { resolveTheme } from '../../lib/theme';
 import { renderHtmlPreview } from '../../lib/htmlPreview';
 import { problemImages } from '../../lib/problemImages';
 import { useProblemSolveStatus } from './ProblemSolveStatus';
@@ -86,7 +86,7 @@ const getCSSVariablesStyle = (themeMode, css) => {
     cssToParse = themeTemplates[themeMode] || themeTemplates.dark;
   }
   
-  const variables = extractCSSVariables(cssToParse);
+  const { variables } = resolveTheme(cssToParse);
   
   // CSS 변수를 :root 스타일로 변환
   const variableDeclarations = Object.entries(variables)
@@ -160,13 +160,14 @@ export default function ProblemViewer({ html, css, problemNumber, memberId, visi
       }
       
       ::-webkit-scrollbar-thumb:hover {
-        background: var(--color-scrollbar-thumb-hover, #4e4e4e);
+        background: var(--color-scrollbar-thumb-hover, color-mix(in srgb, var(--color-scrollbar-thumb) 80%, var(--color-text-primary)));
       }
       
       /* 기본 링크 스타일 */
       a {
-        color: var(--color-accent-primary, #007acc);
-        text-decoration: none;
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: .2em;
       }
       
       a:hover {
@@ -327,6 +328,10 @@ export default function ProblemViewer({ html, css, problemNumber, memberId, visi
         max-width: 100%;
       }
       
+      /* Saved problem HTML has unlayered heading rules using button backgrounds. */
+      .html-preview-container > :is(h1, h2, h3) {
+        color: ${themeMode === 'dark' ? '#ededee' : themeMode === 'light' ? '#171a20' : 'var(--color-text-primary)'} !important;
+      }
       .html-preview-container h1 { overflow-wrap: anywhere; word-break: keep-all; }
       .my-solve-status {
         display: inline-block; vertical-align: middle; margin-inline-start: .6rem;
@@ -345,13 +350,13 @@ export default function ProblemViewer({ html, css, problemNumber, memberId, visi
 
       /* 텍스트 선택 시 색상 */
       ::selection {
-        background-color: var(--color-accent-primary, #007acc);
+        background-color: var(--color-button-primary-bg, #34669d);
         color: var(--color-text-button, #ffffff);
         opacity: 0.6;
       }
       
       ::-moz-selection {
-        background-color: var(--color-accent-primary, #007acc);
+        background-color: var(--color-button-primary-bg, #34669d);
         color: var(--color-text-button, #ffffff);
         opacity: 0.6;
       }

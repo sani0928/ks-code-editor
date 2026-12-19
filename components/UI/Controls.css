@@ -1,0 +1,94 @@
+/* Shared, low-specificity defaults; feature modules own layout. */
+:where([data-ks-button], [data-ks-field]) {
+  min-height: var(--ks-target);
+  min-width: 0;
+  padding: var(--ks-space-1) var(--ks-space-3);
+  font: 600 var(--ks-md)/1.4 var(--ks-sans);
+  color: var(--ks-ink);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  background: var(--ks-panel);
+  transition: background-color var(--ks-fast), border-color var(--ks-fast);
+}
+:where([data-ks-button]) { cursor: pointer; }
+:where([data-ks-button="secondary"]) { background: var(--color-button-secondary-bg); }
+:where([data-ks-button="primary"]) { background: var(--color-button-primary-bg); color: var(--ks-on-primary); }
+:where([data-ks-button="icon"]) { padding: 4px; min-width: var(--ks-tool); min-height: var(--ks-tool); background: transparent; }
+:where([data-ks-button="danger"], [data-ks-toast][role="alert"]) { color: var(--ks-error); }
+:where([data-ks-field]) { color: var(--color-text-input); font-weight: 400; background: var(--color-bg-input); border-color: var(--color-border-input); }
+:where([data-ks-check]) { width: 16px; height: 16px; accent-color: var(--ks-primary); vertical-align: middle; }
+[data-ks-check][role="switch"] {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 99px;
+  background: var(--ks-muted);
+  cursor: pointer;
+}
+[data-ks-check][role="switch"]::before {
+  content: "";
+  display: block;
+  height: 14px;
+  width: 14px;
+  margin: 3px;
+  background: var(--ks-canvas);
+  border-radius: 50%;
+}
+[data-ks-check][role="switch"]:checked { background: var(--ks-primary); }
+[data-ks-check][role="switch"]:checked::before { transform: translateX(16px); }
+:where([data-ks-button], [data-ks-check], [data-ks-field]):disabled { opacity: .55; cursor: default; }
+@media (hover: hover) {
+  [data-ks-button]:enabled:hover { border-color: var(--ks-muted); }
+}
+:where([data-ks-dialog], [data-ks-dropdown]) {
+  background: var(--ks-panel);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-lg);
+  color: var(--ks-ink);
+  padding: var(--ks-space-4);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--ks-shadow-menu);
+}
+:where([data-ks-dialog]) { width: min(var(--dialog-width, 36rem), 100% - 24px); margin: auto; box-shadow: var(--ks-shadow-dialog); }
+[data-ks-dialog="small"] { --dialog-width: 24rem; }
+[data-ks-dialog="wide"] { --dialog-width: 56rem; }
+[data-ks-dialog]::backdrop { background: var(--ks-overlay); }
+:where([data-ks-tabs]) { display: flex; gap: var(--ks-space-2); overflow-x: auto; }
+:where([data-ks-tabs] button) { color: var(--ks-muted); background: transparent; border: 0; padding: 8px; cursor: pointer; }
+:where([data-ks-tabs] [aria-selected=true]) { color: var(--ks-ink); background: var(--ks-selected); border-radius: var(--ks-radius-md); }
+:where([data-ks-badge]) { font-size: var(--ks-sm); font-weight: 600; border-radius: var(--ks-radius-sm); }
+:where([data-ks-empty], [data-ks-toast]) { font: 400 var(--ks-md)/1.55 var(--ks-sans); color: var(--ks-muted); overflow-wrap: anywhere; }
+:where([data-ks-meter]) { display: block; height: 6px; background: var(--ks-line); overflow: hidden; border-radius: 4px; }
+:where([data-ks-meter] > span) { display: block; height: 100%; background: var(--ks-primary); }
+:is([data-ks-button], [data-ks-field], [data-ks-check], [data-ks-tabs] button):focus-visible {
+  outline: 2px solid var(--ks-focus);
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  [data-ks-check][role="switch"] { appearance: auto; }
+  [data-ks-check][role="switch"]::before { display: none; }
+  [data-ks-meter] > span { background: Highlight; }
+}
+
+[data-ks-button="icon"] { position: relative; }
+[data-ks-tooltip] {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto auto;
+  z-index: var(--ks-layer-tools);
+  width: max-content;
+  max-width: min(16rem, 80vw);
+  border: 1px solid var(--ks-line);
+  background: var(--ks-raised);
+  color: var(--ks-ink);
+  font: 500 var(--ks-sm)/1.5 var(--ks-sans);
+  border-radius: var(--ks-radius-sm);
+  padding: 4px 8px;
+  pointer-events: none;
+  visibility: hidden;
+}
+[data-ks-button]:focus-visible > [data-ks-tooltip] { visibility: visible; }
+@media (hover: hover) {
+  [data-ks-button]:enabled:hover > [data-ks-tooltip] { visibility: visible; transition: visibility 0s .45s; }
+}

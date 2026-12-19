@@ -1,7 +1,8 @@
 'use client';
 
+import { dismissDialog } from '../../lib/dialogMotion.js';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { GoPlus, GoPencil, GoTrash } from 'react-icons/go';
+import { GoHistory, GoPlus, GoPencil, GoTrash } from 'react-icons/go';
 import { skeletonCodes } from '../../constants/skeletonCode';
 import { getLanguageFromFile, isCodeFile } from '../../lib/fileManager';
 import { fileNameError, fileTemplates } from '../../lib/workspaceFiles';
@@ -21,8 +22,9 @@ export function FileActions({ filename, onAction, create = false }) {
       <button type="button" title={rename} aria-label={filename + ' ' + rename} onClick={() => onAction('rename', filename)}>
         <GoPencil aria-hidden="true" size={15} />
       </button>
-      <button type="button" title={remove} aria-label={filename + ' ' + remove} onClick={() => onAction('delete', filename)}>
-        <GoTrash aria-hidden="true" size={15} />
+      <button type="button" title={remove} aria-label={filename + ' ' + remove} onClick={() => onAction('delete', filename)}
+        data-action={basic ? 'reset' : 'delete'}>
+        {basic ? <GoHistory aria-hidden="true" size={15} /> : <GoTrash aria-hidden="true" size={15} />}
       </button>
     </>}
   </span>;
@@ -72,7 +74,7 @@ export default function FileDialog({ action, source, files, scope, onClose, onAp
     else onClose();
   }
 
-  return <dialog className={styles.dialog} ref={dialog} aria-labelledby="file-title" aria-describedby="file-help" onCancel={onClose}>
+  return <dialog className={styles.dialog} ref={dialog} aria-labelledby="file-title" aria-describedby="file-help" onCancel={event => dismissDialog(event, onClose)}>
     <form onSubmit={submit}>
       <h2 id="file-title">{title}</h2>
       {deleting ? <p id="file-help"><strong>{source}</strong> {defaultFile ? '내용을 기본 예제로 바꿉니다. 지금 작성한 코드는 사라집니다.' : '파일과 내용을 현재 풀이에서 삭제합니다.'}</p> : <>
@@ -98,7 +100,7 @@ export default function FileDialog({ action, source, files, scope, onClose, onAp
       {defaultFile && !deleting && <p>기본 파일 <strong>{source}</strong>은 작업 후 기본 예제로 다시 만듭니다.</p>}
       {error && <p role="alert" id="file-error">{error}</p>}
       <footer>
-        <button type="button" onClick={onClose}>취소</button>
+        <button type="button" onClick={event => dismissDialog(event, onClose)}>취소</button>
         <button type="submit" data-danger={deleting}>{confirm}</button>
       </footer>
     </form>

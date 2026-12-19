@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from '../UI/Skeleton.js';
 import { useEffect, useId, useState } from 'react';
 import { GoSync } from 'react-icons/go';
 import styles from './AdminMonitoring.module.css';
@@ -173,6 +174,7 @@ export default function AdminMonitoring({ onAccessDenied, active = true }) {
   const [query, setQuery] = useState({ days: 7 });
   const [response, setResponse] = useState(null);
   const current = response?.query === query ? response : null;
+  const previous = !current && response?.query.days === query.days ? response.data : null;
   const periodLabel = `최근 ${query.days}일`;
   const refreshLabel = `서비스 지표 ${periodLabel} 새로고침`;
 
@@ -221,15 +223,15 @@ export default function AdminMonitoring({ onAccessDenied, active = true }) {
                 onClick={() => { if (query.days !== days) setQuery({ days }); }}>{days}일</button>
             ))}
           </div>
-          <button className="admin-icon-button" type="button" aria-label={refreshLabel} title={refreshLabel}
+          <button className="admin-icon-button" type="button" aria-label={refreshLabel} title={refreshLabel} aria-busy={Boolean(previous)}
             onClick={() => setQuery({ days: query.days })}>
             <GoSync aria-hidden="true" />
           </button>
         </div>
       </header>
-      {!current && <p className={styles.empty} role="status">모니터링 지표를 불러오는 중…</p>}
+      {!current && !previous && <Skeleton variant="report" label="모니터링 지표를 불러오는 중" />}
       {current?.error && <p className={styles.empty} role="alert">{current.error}</p>}
-      {current?.data && <MonitoringReport data={current.data} />}
+      {(current?.data || previous) && <MonitoringReport data={current?.data || previous} />}
     </section>
   );
 }

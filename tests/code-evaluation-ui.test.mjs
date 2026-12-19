@@ -16,7 +16,8 @@ const hooks = registerHooks({
     return next(name, context);
   },
   load(url, context, next) {
-    if (!url.endsWith('/CodeEvaluation.js')) return next(url, context);
+    if (url.endsWith('/AiProgress.module.css')) return { format: 'module', source: 'export default {};', shortCircuit: true };
+    if (!url.endsWith('/AiProgress.js') && !url.endsWith('/Skeleton.js') && !url.endsWith('/CodeEvaluation.js') && !url.endsWith('/Controls.js')) return next(url, context);
     const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
       compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });

@@ -1,7 +1,7 @@
 .solved {
   display: inline-block;
   min-height: 1px;
-  color: color-mix(in srgb, var(--color-output-success, #12a16b) 75%, var(--color-text-primary));
+  color: color-mix(in srgb, var(--ks-success) 75%, var(--ks-ink));
   font-size: .85em;
   font-weight: 600;
   white-space: nowrap;
@@ -16,18 +16,20 @@
   max-height: 85dvh;
   overflow: auto;
   overflow-wrap: anywhere;
-  padding: 1rem;
-  background: var(--color-bg-main);
-  color: var(--color-text-primary);
-  border: 1px solid var(--color-border-default);
-  border-radius: .5rem;
-  font-size: .9rem;
+  padding: var(--window-gutter);
+  background: var(--ks-canvas);
+  color: var(--ks-ink);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-lg);
+  box-shadow: var(--ks-shadow-dialog);
+  overscroll-behavior: contain;
+  font-size: var(--ks-base);
   line-height: 1.5;
 }
 
-.dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.dialog::backdrop { background: var(--ks-overlay); }
 .dialog :is(header, footer) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
-.dialog h2 { font-size: 1.1rem; }
+.dialog h2 { font-size: var(--ks-2xl); }
 .dialog h3 { font-size: 1rem; }
 .dialog select {
   box-sizing: border-box;
@@ -36,13 +38,13 @@
   padding: .45rem;
   display: block;
   color: inherit;
-  background: var(--color-bg-input, var(--color-bg-sidebar));
-  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-input, var(--ks-panel));
+  border: 1px solid var(--ks-line);
   border-radius: .25rem;
 }
 .dialog button { cursor: pointer; }
 .dialog footer { margin-top: .4rem; }
-.dialog :is(button, select, summary):focus-visible { outline: 2px solid var(--color-accent-primary); }
+.dialog :is(button, select, summary):focus-visible { outline: 2px solid var(--ks-focus); }
 .dialog summary { padding: .5rem 0; cursor: pointer; }
 .dialog pre {
   min-height: 2.5rem;
@@ -51,12 +53,12 @@
   margin-block: .5rem;
   padding: .6rem;
   white-space: pre;
-  background: var(--color-bg-header);
-  border: 1px solid var(--color-border-default);
+  background: var(--ks-panel);
+  border: 1px solid var(--ks-line);
   border-radius: .25rem;
 }
 .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-.dialog:has(.decision) { border-radius: .9rem; width: min(780px, 94vw); padding-bottom: 0; }
+.dialog:has(.decision) { border-radius: var(--ks-radius-lg); width: min(780px, 94vw); padding-bottom: 0; }
 .dialog .pause { margin: .5rem 0 1rem; }
 .dialog .changes, .file { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 .dialog .changes { margin: 1.15rem 0 .25rem; justify-content: space-between; }
@@ -68,12 +70,12 @@
   bottom: 0;
   z-index: 1;
   padding: .8rem 0;
-  background: var(--color-bg-main);
-  border-top: 1px solid var(--color-border-default);
+  background: var(--ks-canvas);
+  border-top: 1px solid var(--ks-line);
 }
 .dialog .decision p, .dialog .decision label { margin: 0; width: 100%; word-break: keep-all; }
-.dialog .decision [role=alert] { color: var(--color-output-error); }
-.decision button:last-child { background: #0969b5; color: white; border-color: transparent; }
+.dialog .decision [role=alert] { color: var(--ks-error); }
+.decision button:last-child { background: var(--color-button-primary-bg); color: var(--ks-on-primary); border-color: transparent; }
 .decision button:disabled { opacity: .55; cursor: default; }
 .dialog:has(.decision) { scroll-padding-bottom: 8rem; }
 @media (max-width: 480px) {
@@ -82,11 +84,8 @@
   .changes span { text-wrap: balance; word-break: keep-all; }
   .dialog:has(.decision) { scroll-padding-bottom: 12rem; }
 }
-@media (max-height: 540px) {
-  .dialog footer.decision { position: static; }
-}
 @media (max-width: 650px) {
-  .dialog { padding: .75rem; }
+  .dialog { max-width: calc(100vw - 16px); max-height: 94dvh; }
   .dialog :is(button, select, summary) { min-height: 2.5rem; }
   .compare { grid-template-columns: minmax(0, 1fr); }
   .dialog pre { max-height: 17dvh; }
@@ -94,8 +93,8 @@
 
 .guestSync {
   padding: clamp(1rem, 4vw, 2.5rem) 1rem;
-  background: var(--color-bg-sidebar);
-  border-radius: .55rem;
+  background: var(--ks-panel);
+  border-radius: var(--ks-radius-md);
   text-align: center;
   word-break: keep-all;
 }
@@ -108,56 +107,88 @@
   border-radius: .4rem;
   text-decoration: none;
 }
-.guestSync a { background: #0969b5; color: white; font-weight: 600; }
+.guestSync a { background: var(--ks-action); color: var(--ks-on-primary); font-weight: 600; }
 .guestSync button:disabled { opacity: .65; cursor: default; }
 .dialog .guestSync p:last-child { font-size: .85em; opacity: .85; margin-bottom: 0; }
 .dialog:has(.tabs) {
   width: min(760px, 94vw);
-  border-radius: .85rem;
-  box-shadow: 0 18px 52px #0005;
+  border-radius: var(--ks-radius-lg);
 }
 .dialog h2, .backup h3 { margin: 0; }
 .tabs {
   display: flex;
-  position: sticky;
-  top: -1rem;
-  z-index: 1;
-  padding-top: .5rem;
-  margin-bottom: 1rem;
-  background: var(--color-bg-main);
-  border-bottom: 1px solid var(--color-border-default);
+  overflow-x: auto;
 }
 .tabs button[role="tab"] {
   flex: 1;
-  min-width: max-content;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
+  word-break: keep-all;
   margin: 0;
   border: 0;
-  border-bottom: 2px solid transparent;
+
   border-radius: 0;
   background: transparent;
   padding: .7rem .1rem;
-  opacity: .75;
+  color: var(--ks-muted);
 }
 .tabs button[aria-selected="true"] {
-  border-color: var(--color-accent-primary, #3794ff);
-  font-weight: 700;
-  opacity: 1;
-  background: color-mix(in srgb, var(--color-accent-primary, #3794ff) 10%, transparent);
+  color: var(--ks-ink); background: var(--ks-selected); font-weight: 600;
 }
 .tabs button:hover { opacity: 1; }
 .summary, .backup {
-  background: var(--color-bg-sidebar);
+  background: var(--ks-panel);
   padding: 1rem;
-  border-radius: .55rem;
+  border-radius: var(--ks-radius-md);
   margin-bottom: .5rem;
 }
 .dialog .summary p, .dialog .backup p { margin: .35rem 0; line-height: 1.6; }
-.actions, .notice { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .actions { margin-top: .8rem; }
 .dialog [role="tabpanel"] { min-width: 0; }
 .dialog [role="tabpanel"] select { width: 100%; }
 @media (max-width: 650px) {
-  .tabs { top: -.75rem; }
+
   .dialog:has(.tabs) { font-size: .85rem; }
 }
+
+.dialog :is(button, select) { min-height: var(--ks-target); border-radius: var(--ks-radius-md); }
+.dialog .tabs button { border-radius: var(--ks-radius-md); min-height: max(40px, var(--ks-target)); }
+.compare > * {
+  min-width: 0;
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-md);
+  padding: var(--ks-space-3);
+  background: var(--ks-panel);
+}
+.compare > * + * { background: var(--ks-raised); }
+.compare pre { background: var(--ks-canvas); font-family: var(--ks-mono); }
+.dialog [role=alert] { color: var(--ks-error); }
+@media (max-height: 540px) {
+  .dialog footer.decision { position: static; }
+}
+
+.dialog:has(.archive) { width: min(650px, 94vw); }
+.archive { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.archive > p { color: var(--ks-muted); font-size: var(--ks-md); }
+.archive .current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  color: var(--ks-ink);
+  font-weight: 600;
+  font-size: var(--ks-base);
+  background: var(--window-tint);
+  border-radius: var(--ks-radius-md);
+}
+.current > span:first-child { font-size: var(--ks-md); color: var(--ks-muted); font-weight: 400; }
+.archive .empty { padding: 18px 8px; text-align: center; }
+.archive details { border-bottom: 1px solid var(--ks-line); padding: 0 4px 6px; min-width: 0; }
+.archive summary { padding-block: 10px; font-weight: 600; }
+.archive details > button { margin-bottom: 12px; }
+.dialog [role=tabpanel] > [role=group] { display: flex; gap: 6px; margin-bottom: 12px; }
+.dialog [role=tabpanel] > p { margin-block: 10px; color: var(--ks-muted); line-height: 1.65; }
+.dialog footer:not(.decision) { margin-top: 16px; justify-content: flex-end; }
+.dialog [role=tabpanel] > footer button:last-child:enabled { background: var(--ks-action); color: var(--ks-on-primary); border-color: transparent; }

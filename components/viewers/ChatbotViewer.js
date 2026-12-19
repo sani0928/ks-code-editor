@@ -1,5 +1,9 @@
 'use client';
 
+import AiProgress from '../UI/AiProgress.js';
+import { progressHeaders } from '../../lib/aiProgress.js';
+import Skeleton from '../UI/Skeleton.js';
+import { Select, Checkbox } from '../UI/Controls';
 import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import katex from 'katex';
 import { GoArrowDown, GoArrowLeft, GoHistory } from 'react-icons/go';
@@ -329,7 +333,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
       }) : undefined;
       const response = await fetch('/api/chatbot', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...progressHeaders },
         signal: controller.signal,
         body: JSON.stringify({
           messages: [...visibleHistory(messages, hintStage), userMessage],
@@ -354,7 +358,9 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
         }),
       });
       if (response.ok) void refresh();
-      const answer = await readChatStream(response, typing.push);
+      const answer = await readChatStream(response, typing.push, progress => {
+        if (!controller.signal.aborted) setPending(previous => previous && { ...previous, progress });
+      });
       request.completedAnswer = answer;
       await typing.finish(answer);
       if (controller.signal.aborted) return;
@@ -446,6 +452,7 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
           {review && draft && <p className="chat-saved-draft"><strong>작성 중이던 질문</strong>{draft}</p>}
           {!review && pending && <>
             <Message role="user" content={pending.question} />
+            {preparing && <AiProgress kind="hint" text={pending.progress}><Skeleton /></AiProgress>}
             {pending.answer && <Message role="assistant" content={pending.answer} hintStage={hintStage} typing />}
           </>}
         </div>
@@ -466,20 +473,25 @@ export default function ChatbotViewer({ memberId, problem, onOpenProblem, exampl
         </div>}
         <div className="chat-compose-options">
           <div className="chat-compose-selects">
-            <select aria-label="모드" disabled={Boolean(pending)} value={purpose} onChange={event => setCounterexample(event.target.value === 'counterexample')}>
-              <option value={hintStage === 1 ? 'understand' : 'hint'}>{hintStage === 1 ? '문제 이해' : '단계별 풀이'}</option>
-              <option value="counterexample">반례 질문</option>
-            </select>
-            <select aria-label="답변 언어" value={languageOverride} onChange={event => {
-              preferences.save({ language: event.target.value });
-            }}>
-              <option value="">자동({autoLanguage})</option>
-              {languageOptions.map(value => <option key={value}>{value}</option>)}
-            </select>
+            {/* 단계는 위의 단계 트랙에서만 고른다. 반례 질문은 단계와 별개인 질문 방식이다. */}
+            <button type="button" className="chat-mode-toggle" aria-pressed={counterexample} disabled={Boolean(pending)}
+              title="예제는 맞는데 제출이 틀릴 때, 코드가 놓친 입력 조건을 묻습니다."
+              onClick={() => setCounterexample(!counterexample)}>
+              반례 질문{counterexample ? ' 켜짐' : ''}
+            </button>
+            <label className="chat-compose-language">
+              <span>답변 언어</span>
+              <Select value={languageOverride} onChange={event => {
+                preferences.save({ language: event.target.value });
+              }}>
+                <option value="">자동({autoLanguage})</option>
+                {languageOptions.map(value => <option key={value}>{value}</option>)}
+              </Select>
+            </label>
           </div>
           <div className="chat-compose-checks">
             <label title="현재 코드와 일치하는 실행 결과를 함께 첨부합니다.">
-              <input type="checkbox" checked={includeCurrentCode} disabled={Boolean(pending) || (!includeCurrentCode && !canAttachCode)}
+              <Checkbox checked={includeCurrentCode} disabled={Boolean(pending) || (!includeCurrentCode && !canAttachCode)}
                 onChange={event => setIncludeCurrentCode(event.target.checked)} />
               {lastExecution ? '코드·실행 결과 첨부' : '현재 코드 첨부'}
             </label>

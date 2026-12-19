@@ -4,18 +4,18 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px 8px;
-  background: var(--color-bg-sidebar, #252526);
-  border-block: 1px solid var(--color-border-default, #3e3e42);
+  background: var(--ks-panel);
+  border-block: 1px solid var(--ks-line);
 }
 
 .keys button {
   min-inline-size: 44px;
   min-block-size: 44px;
   padding-inline: 9px;
-  border: 1px solid var(--color-border-default, #3e3e42);
-  border-radius: 5px;
-  background: var(--color-bg-main, #1e1e1e);
-  color: var(--color-text-primary, #e2e2e2);
+  border: 1px solid var(--ks-line);
+  border-radius: var(--ks-radius-sm);
+  background: var(--ks-canvas);
+  color: var(--ks-ink);
   font: inherit;
   font-size: .82rem;
   cursor: pointer;
@@ -23,11 +23,11 @@
 }
 
 .keys button:active {
-  background: var(--color-bg-header, #37373d);
+  background: var(--ks-raised);
 }
 
 .keys button:focus-visible {
-  outline: 2px solid var(--color-accent-primary, #007acc);
+  outline: 2px solid var(--ks-focus);
   outline-offset: -2px;
 }
 

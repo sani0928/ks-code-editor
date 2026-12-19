@@ -1,11 +1,11 @@
 .notebook {
-  --edge: var(--color-border-default, #444);
-  --panel: var(--color-bg-sidebar, #252526);
-  --main: var(--color-bg-main, #1e1e1e);
-  --ink: var(--color-text-primary, #ddd);
-  --muted: color-mix(in srgb, var(--color-text-secondary, #aaa) 50%, var(--ink));
-  --accent: color-mix(in srgb, #439bff 52%, var(--ink));
-  --warn: color-mix(in srgb, #ff675d 57%, var(--ink));
+  --edge: var(--ks-line);
+  --panel: var(--ks-panel);
+  --main: var(--ks-canvas);
+  --ink: var(--ks-ink);
+  --muted: color-mix(in srgb, var(--ks-muted) 50%, var(--ink));
+  --accent: var(--study-lilac);
+  --warn: var(--ks-error);
   container-type: inline-size;
   color: var(--ink);
   font-size: .9rem;
@@ -19,7 +19,7 @@
   max-width: 100%;
   min-height: 2.5rem;
   border: 1px solid var(--edge);
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
   color: inherit;
   background: var(--main);
   font: inherit;
@@ -35,7 +35,7 @@
 }
 
 .notebook :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ks-focus);
   outline-offset: 2px;
 }
 
@@ -45,8 +45,8 @@
 }
 
 .notebook .primary:enabled {
-  color: white;
-  background: color-mix(in srgb, var(--color-button-primary-bg, #007acc) 75%, black);
+  color: var(--ks-on-primary);
+  background: var(--color-button-primary-bg);
   border-color: transparent;
   font-weight: 600;
 }
@@ -55,7 +55,7 @@
 .notebook article h3 { font-size: 1.15rem; }
 .notebook :is(article, aside, label, .row > *, .attempt) { min-width: 0; }
 .notebook :is([data-outcome="failed"], [role="alert"], [data-due="true"]) { color: var(--warn); }
-.notebook [data-outcome="passed"] { color: color-mix(in srgb, #12b981 52%, var(--ink)); }
+.notebook [data-outcome="passed"] { color: var(--ks-success); }
 .notebook [data-outcome] { font-weight: 600; font-size: .85rem; }
 .muted, .notebook dt { color: var(--muted); font-size: .8125rem; font-weight: 400; }
 .count, .notebook [role="status"] { color: var(--accent); font-size: .85rem; }
@@ -114,7 +114,7 @@
 .layout form, .attempt {
   padding: 1rem;
   border: 1px solid var(--edge);
-  border-radius: 9px;
+  border-radius: var(--ks-radius-md);
   background: var(--panel);
 }
 .layout label { font-weight: 600; }
@@ -136,7 +136,7 @@
 .attempt pre {
   padding: .6rem;
   background: var(--main);
-  border-radius: 5px;
+  border-radius: var(--ks-radius-sm);
   max-height: 15rem;
   overflow: auto;
   font: .85rem/1.5 Consolas, monospace;

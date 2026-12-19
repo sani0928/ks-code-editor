@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from './Skeleton.js';
 import { useRef, useState } from 'react';
 import { readWorkspaceBackup } from '../../lib/workspaceSnapshot';
 
@@ -47,7 +48,7 @@ export default function WorkspaceFileImport({ memberId, onRestore, onDownloadCur
         <>
           <p><strong>{backup.name}</strong>의 작업을 편집기에 불러올까요?</p>
           {onDownloadCurrent && <button type="button" disabled={busy} onClick={onDownloadCurrent}>현재 작업 내려받기</button>}
-          <button type="button" disabled={busy} onClick={restore}>{busy ? '불러오는 중…' : '편집기에 불러오기'}</button>
+          <button type="button" disabled={busy} onClick={restore}>{busy ? <Skeleton variant="inline" label="불러오는 중" /> : '편집기에 불러오기'}</button>
           <button type="button" disabled={busy} onClick={() => { setBackup(null); setError(''); }}>취소</button>
         </>
       ) : (

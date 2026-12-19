@@ -188,12 +188,12 @@ export async function POST(request) {
       color: var(--color-text-primary, #cccccc);
     }
     h1 {
-      color: var(--color-button-secondary-bg, #2d8474);
+      color: var(--color-text-primary, #cccccc);
       border-bottom: 2px solid var(--color-border-default, #3e3e42);
       padding-bottom: 10px;
     }
     h2 {
-      color: var(--color-button-secondary-bg, #2d8474);
+      color: var(--color-text-primary, #cccccc);
       margin-top: 30px;
       border-bottom: 1px solid var(--color-border-default, #3e3e42);
       padding-bottom: 5px;

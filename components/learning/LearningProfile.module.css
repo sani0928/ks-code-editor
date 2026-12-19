@@ -1,7 +1,7 @@
 .profile {
-  --panel: var(--color-bg-sidebar, #252526);
-  --text: var(--color-text-primary, #ccc);
-  --muted: color-mix(in srgb, var(--text) 65%, var(--color-text-secondary, #929292));
+  --panel: var(--ks-panel);
+  --text: var(--ks-ink);
+  --muted: color-mix(in srgb, var(--text) 65%, var(--ks-muted));
   --tint: color-mix(in srgb, var(--accent) 14%, var(--panel));
   --ink: color-mix(in srgb, var(--accent) 38%, var(--text));
   display: grid;
@@ -24,7 +24,7 @@
 }
 .profile :is(a, button) {
   min-height: 40px;
-  border-radius: 7px;
+  border-radius: var(--ks-radius-md);
   padding: .4rem .75rem;
   border: 1px solid var(--line);
   background: transparent;
@@ -63,7 +63,7 @@
 .account h3 { font-size: clamp(1.25rem, 3cqi, 1.6rem); letter-spacing: -.035em; }
 .labels { margin-top: .3rem; gap: .4rem; }
 .labels span {
-  border-radius: 6px;
+  border-radius: var(--ks-radius-md);
   font-size: .82rem;
   font-weight: 600;
   padding: .2rem .55rem;
@@ -85,7 +85,7 @@
   margin-top: 1rem;
 }
 .metrics dd { font-size: clamp(1.14rem, 2.6cqi, 1.45rem); font-weight: 680; }
-.metrics div:first-child dd { color: var(--ink); }
+.metrics div:first-child dd { color: var(--study-mint); }
 .columns, .stack { display: grid; gap: .9rem; min-width: 0; }
 .columns { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
 .bar { display: flex; height: .7rem; overflow: hidden; border-radius: .4rem; margin-top: 1rem; }
@@ -99,7 +99,7 @@
 .profile .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; margin: .7rem 0 .2rem; }
 .days li { display: grid; justify-items: center; gap: .25rem; }
 .days time { font-size: clamp(.68rem, 3.3cqi, .8rem); }
-.days span { display: flex; align-items: end; width: 55%; height: 3rem; border-radius: 4px; background: var(--surface); }
+.days span { display: flex; align-items: end; width: 55%; height: 3rem; border-radius: var(--ks-radius-sm); background: var(--surface); }
 .days i { width: 100%; border-radius: inherit; background: #2ba58b; }
 .problems { display: flex; flex-direction: column; gap: .85rem; }
 .problems li + li { border-top: 1px solid var(--line); }

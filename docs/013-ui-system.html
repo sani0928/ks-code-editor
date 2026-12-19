@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KS Code Editor · 2.3.0 스타일 가이드</title>
+<style>
+:root {
+  color-scheme:dark;
+  --canvas:#1e1e1e; --panel:#252526; --raised:#303031; --line:#3b3b3d;
+  --ink:#cccccc; --muted:#a4a4a8; --primary:#c8c8ca; --action:#34669d; --on-primary:#ffffff;
+  --hint:#a6b8cf; --recommend:#a1beaa; --evaluation:#bfb1cf; --counterexample:#d0aa9b;
+  --success:#8cbea0; --warning:#cfb47f; --error:#d99999; --focus:#ababaf;
+}
+[data-theme=light] {
+  color-scheme:light;
+  --canvas:#f4f6f8; --panel:#ffffff; --raised:#edf0f4; --line:#d4d9e1;
+  --ink:#1f2733; --muted:#526073; --primary:#37373b; --action:#2f639d; --on-primary:#ffffff;
+  --hint:#1958a8; --recommend:#256837; --evaluation:#6937a7; --counterexample:#993f25;
+  --success:#11653e; --warning:#875100; --error:#b12639; --focus:#616167;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--canvas);color:var(--ink);font: .875rem/1.55 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all}
+main,header {width:min(100% - 32px,960px);margin:auto}
+header,.row,nav,button {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header {padding:24px 0;border-bottom:1px solid var(--line)}
+header img {width:28px}
+header button,.end {margin-left:auto}
+button {justify-content:center;background:var(--panel);color:var(--ink);line-height:1.4;font-family:inherit;font-size:.8125rem;font-weight:600;min-height:32px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+button:enabled:hover {background:var(--raised)}
+button:enabled:active {transform:translateY(1px)}
+button:disabled {color:var(--muted);cursor:default;border-style:dashed}
+:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+button.primary {background:var(--action);color:var(--on-primary);border-color:transparent}
+button.primary:hover {background:color-mix(in srgb,var(--action) 92%,black)}
+h1,h2,p {margin:0}
+h1 {font-size:1.75rem;line-height:1.3;letter-spacing:-.03em}
+h2 {font-size:1.125rem;margin:24px 0 12px}
+p,small,.muted {color:var(--muted)}
+small {font-size:.75rem}
+code,pre,.mono {font-family:Consolas,monospace}
+.kicker {margin:32px 0 8px;font:bold .8125rem Consolas,monospace;letter-spacing:.08em;color:var(--primary)}
+p {margin:8px 0 16px}
+.frame {background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+nav,.bar,.test {padding:12px 16px}
+nav {border-bottom:1px solid var(--line);gap:20px;font-size:.8125rem}
+nav strong {color:var(--primary)}
+pre {background:var(--canvas);font-size:.875rem;line-height:1.7;margin:0;padding:16px;overflow:auto;tab-size:2}
+pre b {font-weight:400;color:var(--muted);user-select:none}
+.bar {border-block:1px solid var(--line);font-size:.8125rem}
+.bar button {min-height:28px;border-radius:4px;padding-inline:8px;font-size:.75rem}
+.test {font-variant-numeric:tabular-nums;font-size:.8125rem}
+.test+.test {border-top:1px solid var(--line)}
+.test strong {min-width:60px}
+.test code {color:var(--muted)}
+.hint {color:var(--hint)} .recommend {color:var(--recommend)} .evaluation {color:var(--evaluation)} .counterexample {color:var(--counterexample)}
+.success {color:var(--success)} .error {color:var(--error)} .warning {color:var(--warning)}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.swatch {padding:16px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.swatch::before {content:"";display:block;background:currentColor;height:6px;border-radius:4px;margin-bottom:12px}
+.swatch code {float:right}
+details {margin:24px 0 48px;padding:16px}
+summary {cursor:pointer;font-weight:600}
+.sample {padding:8px 0;display:flex;gap:16px;align-items:baseline}
+.sample code {color:var(--muted);font-size:.8125rem;min-width:48px}
+@media(pointer:coarse),(max-width:480px){button,.bar button{min-height:44px}.bar .end{width:100%}nav,.bar,.test,pre{padding:12px}.bar button{flex:1;white-space:nowrap;padding-inline:4px}header{padding:16px 0}pre{font-size:.8125rem}}
+@media(prefers-reduced-motion:reduce){button:enabled:active{transform:none}}
+#review {background:#7048c3;color:white} #find {background:#ac5137;color:white}
+</style>
+<header><img src="../app/icon.svg" alt=""><strong>KS Code Editor</strong><button id="theme" aria-pressed="false">라이트 모드</button></header>
+<main>
+<div class="kicker">2.3.0 / UI 01</div>
+<h1>에디터 스타일 가이드</h1>
+<p>코드는 넓게, 실행 결과는 한눈에. 테마를 전환하고 1900년의 판정 결과를 비교해 보세요.</p>
+<div class="frame">
+<nav aria-label="예시 파일"><strong>main.py</strong><span class="muted">2753 · 윤년</span><small class="end">화면 예시</small></nav>
+<pre><b>1  </b>year = <span class="hint">int</span>(<span class="hint">input</span>())
+<b>2  </b>leap = year % <span class="counterexample">4</span> == <span class="counterexample">0</span>
+<b>3  </b><span class="hint">print</span>(<span class="hint">int</span>(leap))</pre>
+<div class="row bar"><strong class="mono">OUTPUT</strong><span class="end" id="result" role="status">2 / 3 통과</span><button class="primary" id="run">실행</button><button id="review">옜다평가</button><button id="find">옜다반례</button></div>
+<div class="row test"><strong>예제 1</strong><code>2000 → 1</code><strong class="end success">✓ 통과</strong></div>
+<div class="row test"><strong>예제 2</strong><code>1999 → 0</code><strong class="end success">✓ 통과</strong></div>
+<div class="row test"><strong>추가 1</strong><code>1900 → 1</code><span class="muted">기대 0</span><strong class="end error">× 실패</strong></div>
+</div>
+<p id="note" role="status">버튼은 예시 결과만 보여 줍니다. 코드 실행과 AI 요청은 발생하지 않습니다.</p>
+<h2>AI 기능별 강조색</h2>
+<div class="grid" id="colors"></div>
+<h2>상태와 동작</h2>
+<div class="row"><button class="primary" id="primary">기본 동작</button><button id="secondary">보조 동작</button><button disabled>사용 불가</button><strong class="warning">△ 확인 필요</strong><strong class="error">× 저장 실패</strong></div>
+<details class="frame" open><summary>글자 크기와 용도</summary><div id="type"></div></details>
+</main>
+<script>
+const get = id => document.getElementById(id);
+function palette() {
+  const style = getComputedStyle(document.documentElement);
+  get('colors').replaceChildren();
+  for (const [key,label] of Object.entries({hint:'옜다힌트',recommend:'옜다추천',evaluation:'옜다평가',counterexample:'옜다반례'})) {
+    const node=document.createElement('div'),hex=document.createElement('code');
+    node.className='swatch '+key;
+    hex.textContent=style.getPropertyValue('--'+key).trim().toUpperCase();
+    node.append(hex,label);
+    get('colors').append(node);
+  }
+}
+get('theme').onclick=()=>{
+  const light=document.documentElement.dataset.theme==='dark';
+  document.documentElement.dataset.theme=light?'light':'dark';
+  get('theme').setAttribute('aria-pressed',String(light));
+  palette();
+};
+palette();
+for(const [size,label] of [[28,'주요 수치'],[22,'대화상자 제목'],[18,'섹션 제목'],[16,'강조 본문'],[14,'본문과 안내'],[13,'파일 목록과 도구 모음'],[12,'상태 표시줄과 보조 설명'],[11,'짧은 배지']]){
+  const row=document.createElement('div'),s=document.createElement('code');
+  row.className='sample';row.style.fontSize=size/16+'rem';row.style.fontWeight=size>=16?600:400;
+  s.textContent=size+'px';row.append(s,label);get('type').append(row);
+}
+for(const [id,message] of Object.entries({run:'실행 예시 · 3개 중 2개 통과. 추가 1에서 기대한 값은 0, 실제 출력은 1입니다.',review:'옜다평가 예시 · 100의 배수인 해를 구분하는 조건이 빠졌어요.',find:'옜다반례 예시 · 1900은 4의 배수지만 400의 배수가 아니므로 평년입니다.',primary:'주요 동작 · 같은 영역에서 가장 중요한 행동에 사용합니다.',secondary:'보조 동작 · 주요 동작 옆에서 선택지를 제공합니다.'})){
+  get(id).onclick=()=>{get('note').textContent=message};
+}
+</script>
+</html>

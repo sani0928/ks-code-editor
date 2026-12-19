@@ -1,6 +1,6 @@
 'use client';
 
-import { PiCaretDown, PiCaretUp } from 'react-icons/pi';
+import { PiCaretDown, PiCaretUp, PiPlayFill, PiStopFill } from 'react-icons/pi';
 import MusicPlayer from './MusicPlayer';
 import CodeEvaluation from './CodeEvaluation';
 import { compileTimeoutMs, executionNotice, providerTimeoutMs } from '../../lib/execution';
@@ -16,7 +16,7 @@ export default function OutputPanel({ environment, runPhase, runUnavailableReaso
         <div className="execution-actions">
           <button type="button" onClick={onRunCode} aria-keyshortcuts="Control+Enter Meta+Enter" className="execution-run"
             disabled={runDisabled} title={runDisabled ? runUnavailableReason : runPhase ? "중지 (Ctrl+Enter)" : "모든 테스트 실행 (Ctrl+Enter)"}>
-            {runPhase ? '중지' : '실행'}
+            {runPhase ? <PiStopFill aria-hidden="true" /> : <PiPlayFill aria-hidden="true" />}{runPhase ? '중지' : '실행'}
           </button>
           <CodeEvaluation key={evaluation?.problem?.problemId} {...evaluation} onRecordMistake={evaluation?.accountId && !runPhase ? onRecordMistake : undefined} />
         </div>

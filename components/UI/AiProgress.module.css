@@ -1,0 +1,32 @@
+.status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-block: 6px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: inherit;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.status::before {
+  content: '';
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ks-hint-icon);
+}
+
+.status[data-ai="counterexample"]::before { background: var(--ks-counterexample); }
+.status[data-ai="evaluation"]::before { background: var(--ks-evaluation); }
+.status:is([data-ai="recommend"], [data-ai="curriculum"])::before { background: var(--ks-recommend-icon); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .status > span { animation: appear 200ms ease-out; }
+  .status::before { animation: pulse 1.2s ease-in-out infinite alternate; }
+}
+
+@keyframes appear { from { opacity: 0; } }
+@keyframes pulse { to { opacity: .4; } }

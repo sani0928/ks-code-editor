@@ -1,0 +1,77 @@
+/* Shared frame for workspace dialogs. Compact confirmations keep their own layout. */
+dialog {
+  --ks-canvas: var(--color-bg-dialog, var(--color-bg-main));
+  --window-gutter: clamp(14px, 3vw, 22px);
+  --window-tint: color-mix(in srgb, var(--ks-hint) 13%, var(--ks-panel));
+}
+
+dialog [data-window-head] {
+  display: flex;
+  align-items: center;
+  gap: var(--ks-space-2);
+  padding: 10px var(--window-gutter);
+  padding-inline-end: 12px;
+  background: var(--ks-panel);
+  border-block-end: 1px solid var(--ks-line);
+  flex: none;
+}
+
+dialog [data-window-head] h2 {
+  margin: 0;
+  font-size: var(--ks-xl);
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -.025em;
+}
+
+dialog [data-window-head] button[data-window-close] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: max(36px, var(--ks-target));
+  height: max(36px, var(--ks-target));
+  margin-inline-start: auto;
+  padding: 0;
+  color: var(--ks-ink);
+  font-size: 19px;
+  border: 0;
+  border-radius: var(--ks-radius-md);
+  background: transparent;
+}
+dialog [data-window-head] button[data-window-close]:enabled:hover { background: var(--ks-hover); }
+dialog [data-window-head] button[data-window-close]:disabled { opacity: .45; }
+
+dialog [data-window-head] + [data-window-nav] {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 0 var(--window-gutter) 10px;
+  background: var(--ks-panel);
+  border-bottom: 1px solid var(--ks-line);
+}
+dialog [data-window-head]:has(+ [data-window-nav]) { border-bottom: 0; }
+dialog [data-window-nav] button:is([aria-selected=true], [aria-pressed=true]) {
+  background: var(--window-tint);
+  color: var(--ks-ink);
+  font-weight: 600;
+  border-color: transparent;
+}
+@media (max-width: 640px) {
+  dialog [data-window-head] { padding: 6px 8px 6px 14px; gap: 6px; }
+  dialog [data-window-head] h2 { font-size: var(--ks-lg); }
+  dialog [data-window-head] button[data-window-close] { width: 44px; height: 44px; }
+  dialog [data-window-head] + [data-window-nav] { padding-inline: 6px; gap: 2px; padding-bottom: 6px; }
+}
+
+/* Scroll content beneath the title and its section switcher as one unit. */
+dialog > [data-window-sticky] {
+  position: sticky;
+  top: calc(-1 * var(--window-gutter));
+  z-index: 2;
+  margin: calc(-1 * var(--window-gutter)) calc(-1 * var(--window-gutter)) var(--ks-space-4);
+}
+dialog:has(> [data-window-sticky]) { scroll-padding-block-start: 8rem; }
+@media (max-height: 480px) {
+  dialog > [data-window-sticky] { position: static; }
+  dialog:has(> [data-window-sticky]) { scroll-padding-block-start: 0; }
+}

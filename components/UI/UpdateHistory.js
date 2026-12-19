@@ -1,5 +1,7 @@
 'use client';
 
+import Skeleton from './Skeleton.js';
+import { dismissDialog } from '../../lib/dialogMotion.js';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
@@ -47,13 +49,13 @@ function Zoom({ image, onClose }) {
   const [original, setOriginal] = useState(false);
   useEffect(() => { dialog.current.showModal(); }, []);
   return (
-    <dialog className={styles.zoom} ref={dialog} onClose={onClose} aria-label="이미지 확대" onKeyDown={stopEditorShortcuts}>
-      <div className={styles.toolbar}>
+    <dialog className={styles.zoom} ref={dialog} onCancel={dismissDialog} onClose={onClose} aria-label="이미지 확대" onKeyDown={stopEditorShortcuts}>
+      <div data-window-head="" className={styles.toolbar}>
         <span>{image.caption}</span>
         <button type="button" className={styles.scale} onClick={() => setOriginal(!original)}>
           {original ? '축소' : '원본 크기'}
         </button>
-        <button type="button" aria-label="확대 닫기" onClick={() => dialog.current.close()}><PiX /></button>
+        <button type="button" data-window-close="" aria-label="확대 닫기" onClick={dismissDialog}><PiX /></button>
       </div>
       <div className={styles.scroll} tabIndex={0}>
         <Image unoptimized src={image.src} alt={image.caption} width={image.width} height={image.height}
@@ -91,9 +93,9 @@ export default function UpdateHistory({ onClose }) {
   const { article, versions } = data ?? {};
   const selected = version === 'latest' ? article?.version : version;
   return createPortal(<>
-    <dialog ref={dialog} className={styles.dialog} aria-labelledby="updates-title" onClose={onClose}
+    <dialog ref={dialog} className={styles.dialog} aria-labelledby="updates-title" onCancel={dismissDialog} onClose={onClose}
       onKeyDown={stopEditorShortcuts}>
-      <div className={styles.toolbar}>
+      <div data-window-head="" className={styles.toolbar}>
         <h2 id="updates-title"><PiNewspaper aria-hidden="true" />업데이트 내역</h2>
         {versions && <>
           {versions.length === 1 ? <span className={styles.version}>v{selected}</span> :
@@ -106,7 +108,7 @@ export default function UpdateHistory({ onClose }) {
             </select>}
           {article && <time dateTime={article.date}>{article.date}</time>}
         </>}
-        <button type="button" aria-label="업데이트 내역 닫기" onClick={() => dialog.current.close()}><PiX /></button>
+        <button type="button" data-window-close="" aria-label="업데이트 내역 닫기" onClick={dismissDialog}><PiX /></button>
       </div>
       {article ? <div className={styles.scroll} tabIndex={0}>
         <a className={styles.permalink} href="/updatas" target="_blank" rel="noopener noreferrer">모든 업데이트 내역 보기</a>
@@ -114,7 +116,7 @@ export default function UpdateHistory({ onClose }) {
       </div> : failed ? <div className={styles.status} role="alert">
         업데이트 내역을 불러오지 못했습니다.
         <button type="button" onClick={() => { setFailed(false); setRetry(value => value + 1); }}>다시 시도</button>
-      </div> : <p className={styles.status} role="status">업데이트 내역을 불러오는 중…</p>}
+      </div> : <Skeleton variant="article" label="업데이트 내역을 불러오는 중" />}
     </dialog>
     {zoom && <Zoom image={zoom} onClose={() => setZoom(null)} />}
   </>, document.body);

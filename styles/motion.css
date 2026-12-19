@@ -1,0 +1,45 @@
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open], dialog[open]::backdrop {
+    opacity: 1;
+    transition: opacity var(--ks-expand) ease-out;
+  }
+
+  dialog[open] {
+    translate: 0 0;
+    scale: 1;
+    transition-property: opacity, translate, scale;
+    transition-timing-function: cubic-bezier(.2, .7, .3, 1);
+  }
+
+  dialog[open][data-closing], dialog[open][data-closing]::backdrop {
+    opacity: 0;
+    transition-duration: var(--ks-fast);
+    transition-timing-function: ease-in;
+  }
+
+  dialog[open][data-closing] {
+    translate: 0 4px;
+    scale: .99;
+    pointer-events: none;
+  }
+
+  [data-ks-dropdown] {
+    opacity: 0;
+    translate: 0 -4px;
+    transition: opacity var(--ks-fast) ease-out, translate var(--ks-fast) ease-out,
+      display var(--ks-fast) allow-discrete, overlay var(--ks-fast) allow-discrete;
+  }
+
+  [data-ks-dropdown]:popover-open {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  [data-ks-dropdown]:not(:popover-open) { pointer-events: none; }
+
+  @starting-style {
+    dialog[open], dialog[open]::backdrop { opacity: 0; }
+    dialog[open] { translate: 0 6px; scale: .985; }
+    [data-ks-dropdown]:popover-open { opacity: 0; translate: 0 -4px; }
+  }
+}

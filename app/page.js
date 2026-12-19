@@ -1,7 +1,9 @@
 "use client";
 
+import Skeleton from '../components/UI/Skeleton.js';
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import EditorPet from "../components/Pet/EditorPet";
+import CopyButton from "../components/UI/CopyButton";
 import TitleBar from "../components/UI/TitleBar";
 import useMemberSync from "../hooks/useMemberSync";
 import LearningHub from "../components/learning/LearningHub";
@@ -27,7 +29,7 @@ import { useCloudWorkspace } from "../hooks/useCloudWorkspace";
 import { notifySessionChange, watchSession } from "../lib/sessionActivity";
 import { useDailyUsage } from "../hooks/useDailyUsage";
 import { isCodeFile, getProblemPreviewFilename } from "../lib/fileManager";
-import { applyCSSVariables, detectThemeMode } from "../lib/theme";
+import { applyCSSVariables, detectThemeMode, editableTheme, themeForSwitch } from "../lib/theme";
 import { useCodeExecution, useExecutionTarget } from "../hooks/useCodeExecution";
 import { useProfile } from "../hooks/useProfile";
 import { useProblem } from "../hooks/useProblem";
@@ -51,10 +53,10 @@ import {
   saveTheme,
   saveThemeMode,
   saveLastKnownTheme,
-  loadLastKnownTheme,
   loadProblemInfo,
   clearLegacyProfile,
 } from "../lib/storage";
+import { Toast } from "../components/UI/Controls";
 import { themeTemplates } from "../constants/skeletonCode";
 
 const loginErrors = {
@@ -186,16 +188,15 @@ export default function Home() {
 
   if (!boot && !loadError) return (
     <main className="workspace-loading">
-      <div role="status">
-        <span className="workspace-loading-spinner" aria-hidden="true" />
+      <Skeleton variant="workspace" label="작업공간을 불러오는 중" />
+      <div className="sk-description">
         <h1>백준 온라인 코드 에디터</h1>
         <p>설치 없이 Python, C, C++, Java, JavaScript로 예제를 실행하고<br />모의시험과 회원 전용 AI 힌트로 코딩테스트를 연습하세요.</p>
-        <p>작업공간을 불러오는 중…</p>
-        <nav aria-label="사용 안내">
-          <a href="/about" target="_blank" rel="noopener noreferrer">기능 소개</a> · {" "}
-          <a href="/guide" target="_blank" rel="noopener noreferrer">백준 1000번 시작 가이드</a>
-        </nav>
       </div>
+      <nav aria-label="사용 안내">
+        <a href="/about" target="_blank" rel="noopener noreferrer">기능 소개</a> · {" "}
+        <a href="/guide" target="_blank" rel="noopener noreferrer">백준 1000번 시작 가이드</a>
+      </nav>
     </main>
   );
 
@@ -223,8 +224,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [cursorPosition, setCursorPosition] = useState("Ln 1, Col 1");
   const [recommendationSuggestion, setRecommendationSuggestion] = useState(null);
   const [copyNotice, setCopyNotice] = useState(null);
+  const [copyCount, setCopyCount] = useState(0);
   const [tools, setTools] = useState(null);
   const [archiveSlot, setArchiveSlot] = useState(null);
+  const [statusSlot, setStatusSlot] = useState(null);
   const [fileDialog, setFileDialog] = useState(null);
   const { workspaceRef, isMobile, wide, mobileView, setMobileView } = useMobileWorkspace();
   const canAdmin = account?.isAdmin === true;
@@ -232,8 +235,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutMessage, setLogoutMessage] = useState("");
   const dailyUsage = useDailyUsage(account?.id);
-  const styleCss = files['style.css'];
-  const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
+  const [themeEdited, setThemeEdited] = useState(false);
+  const themeSource = files['style.css'];
+  const styleCss = useMemo(() => themeEdited || themeSource == null
+    ? themeSource : editableTheme(themeSource), [themeEdited, themeSource]);
+  const themeMode = useMemo(() => styleCss != null ? detectThemeMode(styleCss) : 'dark', [styleCss]);
 
   const editorRefs = useRef({});
   const latestSnapshot = useRef(null);
@@ -369,24 +375,17 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const downloadWorkspace = (copy = snapshot ?? backup, name = "초안") =>
     handleDownloadFile(`작업공간-${name}.json`, JSON.stringify(copy));
 
-  useEffect(() => {
-    if (!copyNotice?.copied) return;
-    const timeout = window.setTimeout(() => {
-      setCopyNotice(current => current === copyNotice ? null : current);
-    }, 5000);
-    return () => window.clearTimeout(timeout);
-  }, [copyNotice]);
 
 
   useEffect(() => {
-    if (!styleCss) return;
-    applyCSSVariables(styleCss);
+    applyCSSVariables(styleCss || themeTemplates.dark);
+    if (styleCss == null) return;
     if (!account) {
-      saveTheme(styleCss);
+      saveTheme(themeSource);
       saveThemeMode(themeMode);
     }
     if (themeMode !== 'custom') saveLastKnownTheme(themeMode);
-  }, [account, styleCss, themeMode]);
+  }, [account, styleCss, themeMode, themeSource]);
 
   useEffect(() => {
     const handleKeyDown = event => {
@@ -410,9 +409,9 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
 
   const handleEditorChange = (value, filename) => {
     if (value === undefined) return;
+    if (filename === "style.css") setThemeEdited(true);
     if (value !== files[filename]) markEdited(filename);
     updateFile(filename, value);
-    if (filename === "style.css") applyCSSVariables(value);
   };
 
   const handleEditorMount = useCallback((editor, groupId, filename) => {
@@ -469,7 +468,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     }
     try {
       await navigator.clipboard.writeText(code);
-      setCopyNotice({ text: `${filename} 코드를 복사했습니다.`, copied: true });
+      setCopyNotice(null);
+      setCopyCount(count => count + 1);
     } catch {
       setCopyNotice({ text: "코드를 선택해 직접 복사해 주세요.", fallbackCode: code });
     }
@@ -482,9 +482,16 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setMobileView("code");
   }
 
-  const handleThemeToggle = () => {
-    const nextMode = themeMode === 'custom' ? loadLastKnownTheme() : themeMode === 'dark' ? 'light' : 'dark';
-    updateFile("style.css", themeTemplates[nextMode] || themeTemplates.dark);
+  const handleThemeToggle = nextMode => {
+    try {
+      const next = themeForSwitch(themeSource ?? themeTemplates.dark, nextMode, account?.id);
+      setThemeEdited(false);
+      markEdited("style.css");
+      updateFile("style.css", next);
+      if (nextMode === 'custom') handleOpenFile("style.css");
+    } catch {
+      setCopyNotice({ text: "이 브라우저에서 Custom을 보관할 수 없어 테마를 유지했어요." });
+    }
   };
 
   function openMobileCode() {
@@ -564,23 +571,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   );
 
   return (
-    <div ref={workspaceRef} className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        width: "100%",
-        maxWidth: "100%",
-        height: "100%",
-        overflow: "hidden",
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        margin: "0 auto",
-      }}
-    >
-      <TitleBar tools={tools} setTools={setTools} setArchiveSlot={setArchiveSlot} mobile={isMobile}
+    <div ref={workspaceRef} className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}>
+      <TitleBar tools={tools} setTools={setTools} setArchiveSlot={setArchiveSlot} setStatusSlot={setStatusSlot} mobile={isMobile}
         styleCss={styleCss}
         onOpenLearning={() => learning.open()}
         learningPending={Boolean(learning.failed || learning.pending)}
@@ -588,6 +580,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onProblemNumberChange={setProblemNumber}
         onLoadProblem={handleLoadProblem}
         onCopyCode={handleCopyCode}
+        copyCount={copyCount}
         codeAvailable={Boolean(runCode.trim())}
         isLoadingProblem={loadingSubmittedProblem}
         currentProblemNumber={currentProblemNumber}
@@ -615,17 +608,25 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       )}
 
       {copyNotice && (
-        <div className="workspace-notices" role="status">
-          <p>{copyNotice.text} <button type="button" onClick={() => setCopyNotice(null)}>닫기</button></p>
+        <div className="workspace-notices">
+          <Toast>{copyNotice.text} <button type="button" onClick={() => setCopyNotice(null)}>닫기</button></Toast>
           {copyNotice.fallbackCode && <textarea aria-label="복사할 코드" readOnly value={copyNotice.fallbackCode} onFocus={event => event.target.select()} />}
         </div>
       )}
       {workspaceReady && (
-        <WorkspaceRecovery sync={sync} loginAvailable={loginAvailable} key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
+        <WorkspaceRecovery sync={sync} loginAvailable={loginAvailable} key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} statusSlot={statusSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
           onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
           onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}
-      <nav className="workspace-mobile-nav" aria-label="작업공간">
+      <nav className="workspace-mobile-nav" aria-label="작업공간"
+        onPointerDown={event => {
+          // 짧은 화면에서 헤더가 포커스를 잃으면 탭이 위로 이동한다.
+          const button = event.target.closest("button:enabled");
+          if (button && workspaceRef.current?.hasAttribute("data-compact") &&
+            document.activeElement?.closest(".workspace-titlebar")) {
+            button.setPointerCapture(event.pointerId);
+          }
+        }}>
         <button type="button" onClick={() => setMobileView("problem")} aria-pressed={mobileView === "problem"}>문제</button>
         <button type="button" onClick={openMobileCode} aria-pressed={mobileView === "code" && !adminActive && !chatActive && !recommendationActive}>코드</button>
         <button type="button" onClick={openMobileOutput} aria-pressed={mobileView === "output"}>실행 결과</button>
@@ -640,44 +641,15 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       {isMobile && (
         <section className="workspace-mobile-problem" aria-label="백준 문제" hidden={mobileView !== "problem"}>
           {problemHtml !== null && problemHtml !== undefined ? (
-            <ProblemViewer html={problemHtml} css={files["style.css"]} problemNumber={currentProblemNumber} themeMode={themeMode} />
+            <ProblemViewer html={problemHtml} css={styleCss} problemNumber={currentProblemNumber} themeMode={themeMode} />
           ) : <p>위에서 백준 문제 번호를 입력하고 문제를 가져오세요.</p>}
         </section>
       )}
 
-      <div className="workspace-body"
-        style={{
-          display: "flex",
-          flex: 1,
-          overflow: "hidden",
-          minWidth: 0,
-          minHeight: 0,
-        }}
-      >
-        <div className="workspace-sidebar"
-          style={{
-            width: "200px",
-            minWidth: "200px",
-            maxWidth: "200px",
-            flexShrink: 0,
-            backgroundColor: "var(--color-bg-sidebar)",
-            borderRight: "1px solid var(--color-border-default)",
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <div
-            style={{
-              display: "flex", alignItems: "center", justifyContent: "space-between",
-              padding: "5px 10px",
-              fontSize: "11px",
-              fontWeight: 600,
-              textTransform: "uppercase",
-              color: "var(--color-text-primary)",
-              borderBottom: "1px solid var(--color-border-default)",
-            }}
-          >
-            Explorer
+      <div className="workspace-body">
+        <div className="workspace-sidebar">
+          <div className="workspace-explorer-title">
+            파일 탐색기
             {workspaceReady && <FileActions create onAction={openFileDialog} />}
           </div>
           <FileExplorer
@@ -692,44 +664,22 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
           {!isMobile && goalWidget}
         </div>
 
-        <div
-          id="editor-container"
-          style={{
-            flex: 1,
-            display: "flex",
-            flexDirection: "column",
-            backgroundColor: "var(--color-bg-main)",
-            position: "relative",
-            minWidth: 0,
-            minHeight: 0,
-            overflow: "hidden",
-          }}
-        >
+        <div id="editor-container">
           {fileDialog && <FileDialog {...fileDialog} scope={String(account?.id ?? "guest")}
             files={files} onClose={() => setFileDialog(null)} onApply={applyFileChange} />}
           <div className="workspace-mobile-file" data-assistant={!adminActive && (chatActive || recommendationActive)}>
-            <select aria-label="파일" style={{ flex: 1, minWidth: 0 }} value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
+            <select aria-label="파일" value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
               {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
               {Object.keys(files).filter(file => file !== "input.txt").map(file => <option key={file}>{file}</option>)}
               {canAdmin && <option value={adminTabId}>{adminTabLabel}</option>}
             </select>
-            {!adminActive && !chatActive && !recommendationActive && <button type="button" className="mobile-copy"
-              onClick={handleCopyCode} disabled={!runCode.trim()}>코드 복사</button>}
+            {!adminActive && !chatActive && !recommendationActive && <CopyButton className="mobile-copy" copied={copyCount}
+              onClick={handleCopyCode} disabled={!runCode.trim()}>코드 복사</CopyButton>}
             {!adminTab && openTabs.length === 1 && <button type="button" className="mobile-close"
               aria-label={activeFile + " 탭 닫기"} onClick={event => handleCloseTab(activeFile, event, activeGroupId)}>×</button>}
             {workspaceReady && <FileActions create filename={adminActive ? undefined : activeFile} onAction={openFileDialog} />}
           </div>
-          <div className="workspace-editor-row"
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              position: "relative",
-              zIndex: 1,
-              flex: 1,
-              minHeight: 0,
-              overflow: "hidden",
-            }}
-          >
+          <div className="workspace-editor-row">
             {/* 새 그룹 생성 영역 */}
             <NewGroupDropZone
               onDrop={handleNewGroupDrop}
@@ -762,6 +712,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
                   currentThemeMode={themeMode}
+                  themeCss={styleCss}
                   group={group.id === adminGroupId ? {
                     ...group, tabs: [...group.tabs, adminTabId], activeTab: adminActive ? adminTabId : group.activeTab,
                   } : group}
@@ -793,15 +744,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             ))}
           </div>
 
-          <div
-            style={{
-              height: "4px",
-              backgroundColor: "var(--color-border-default)",
-              cursor: isTerminalCollapsed ? "default" : "ns-resize",
-              position: "relative",
-              pointerEvents: isTerminalCollapsed ? "none" : "auto",
-            }}
-            id="resize-handle"
+          <div id="resize-handle" data-collapsed={isTerminalCollapsed || undefined}
             onMouseDown={handleResizeStart}
           />
 
@@ -811,16 +754,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             mobile={isMobile} visible={!adminVisible && !isTerminalCollapsed && (!isMobile || mobileView === "output")}
             running={activeRun?.kind === "batch"} results={tests.panel.results} target={target} />
 
-          <div
-            id="terminal-container"
-            style={{
-              height: "300px",
-              display: "flex",
-              flexDirection: "column",
-              backgroundColor: "var(--color-bg-main)",
-              borderTop: "1px solid var(--color-border-default)",
-            }}
-          >
+          <div id="terminal-container">
             <OutputPanel
               onRecordMistake={learning.recordMistake}
               environment={activeRun?.environment ??

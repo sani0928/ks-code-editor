@@ -1,11 +1,11 @@
 .root {
-  --ink: var(--color-text-primary, #ccc);
-  --muted: color-mix(in srgb, var(--ink) 70%, var(--color-text-secondary, #999));
-  --edge: var(--color-border-default, #414141);
-  --panel: var(--color-bg-sidebar, #252526);
-  --blue: color-mix(in srgb, var(--color-accent-primary, #007acc) 45%, var(--ink));
-  --green: color-mix(in srgb, #00a16b 48%, var(--ink));
-  --tint: color-mix(in srgb, var(--color-accent-primary, #007acc) 9%, var(--panel));
+  --ink: var(--ks-ink);
+  --muted: color-mix(in srgb, var(--ink) 70%, var(--ks-muted));
+  --edge: var(--ks-line);
+  --panel: var(--ks-panel);
+  --blue: var(--study-blue);
+  --green: var(--study-mint);
+  --tint: color-mix(in srgb, var(--blue) 9%, var(--panel));
   container-type: inline-size;
   max-width: 58rem;
   margin-inline: auto;
@@ -27,7 +27,7 @@
   min-width: 0;
   padding: .5rem .75rem;
   border-radius: .4rem;
-  background: var(--color-bg-main, #1e1e1e);
+  background: var(--ks-canvas);
   border: 1px solid var(--edge);
 }
 .root button {
@@ -40,10 +40,10 @@
 }
 .root button:hover:enabled { background: var(--tint); border-color: var(--blue); }
 .root :disabled { opacity: .7; cursor: default; }
-.root :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.root :focus-visible { outline: 2px solid var(--ks-focus); outline-offset: 2px; }
 .root svg { flex-shrink: 0; }
-.root .primary { background: #0966ab; color: white; border-color: transparent; }
-.root .primary:hover:enabled { background: #07548e; }
+.root .primary { background: var(--color-button-primary-bg); color: var(--ks-on-primary); border-color: transparent; }
+.root .primary:hover:enabled { background: color-mix(in srgb, var(--color-button-primary-bg) 90%, var(--ks-ink)); }
 
 .heading, .summary, .actions, .preview, .weekTitle, .complete, .duration {
   display: flex;
@@ -70,7 +70,7 @@
 .controls .actions { margin-top: 1rem; }
 .root .hint, .root .error { margin-top: .625rem; }
 .preview { padding-block: 1rem 0; color: var(--blue); }
-.error { color: color-mix(in srgb, #e64350 50%, var(--ink)); }
+.error { color: var(--ks-error); }
 .error a { color: var(--blue); margin-inline-start: .5rem; }
 
 .empty {
@@ -79,7 +79,7 @@
   gap: .25rem;
   text-align: center;
   padding: 2.5rem 1rem;
-  color: var(--color-text-primary, #ccc);
+  color: var(--ks-ink);
   font-size: .875rem;
 }
 .empty strong { font-size: 1rem; margin-bottom: .25rem; }
@@ -87,7 +87,7 @@
 .empty svg { color: var(--blue); font-size: 1.75rem; margin-bottom: .75rem; }
 .root .weeks { margin-top: 1rem; display: grid; gap: .8rem; }
 .week { border: 1px solid var(--edge); border-radius: .6rem; padding: 1rem; min-width: 0; }
-.week[data-current="true"] { border-color: var(--blue); }
+.week[data-current="true"] { border-color: color-mix(in srgb, var(--blue) 60%, var(--edge)); background: var(--tint); }
 .number { color: var(--blue); font-weight: 700; }
 .root .date { margin-top: .25rem; font-variant-numeric: tabular-nums; }
 .diff, .reason { font-size: .8125rem; }
@@ -111,7 +111,7 @@
 .review { color: var(--green); }
 .level { color: var(--blue); }
 .root .finish { margin-top: .5rem; font-size: .8125rem; }
-.root .finish:enabled { background: #0966ab; color: white; }
+.root .finish:enabled { background: var(--color-button-primary-bg); color: var(--ks-on-primary); }
 .tracking { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: 1rem; color: var(--muted); font-size: .8125rem; }
 .tracking a { color: var(--blue); }
 .tally { font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--tint); padding: .15rem .55rem; border-radius: 1rem; }

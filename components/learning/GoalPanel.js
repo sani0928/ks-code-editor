@@ -1,5 +1,6 @@
 'use client';
 
+import Skeleton from '../UI/Skeleton.js';
 import { useEffect, useRef, useState } from 'react';
 import { requestLearning } from '../../lib/learningClient.js';
 import LearningGoals, { goalLabel } from './LearningGoals';
@@ -48,7 +49,7 @@ export default function GoalPanel({ goals, onAction }) {
       <button type="button" onClick={reload}>목표 다시 불러오기</button>
     </div>
   );
-  if (!record) return warning || <p role="status">주간 목표를 불러오는 중…</p>;
+  if (!record) return warning || <Skeleton variant="goals" label="주간 목표를 불러오는 중" />;
   const notice = key && key === shown ? '이번 주 목표 ' + settings.weeklyTarget + '문제를 달성했어요!' : null;
   return (
     <>
