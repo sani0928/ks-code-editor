@@ -6,6 +6,42 @@ import { GET as start } from '../app/api/auth/solved-ac/route.js';
 import { GET as callback } from '../app/api/auth/solved-ac/callback/route.js';
 import { DELETE as logout, GET as session } from '../app/api/auth/session/route.js';
 import { GET as profile } from '../app/api/crawl-userprofile/route.js';
+import { isSameOrigin } from '../lib/memberAuth.js';
+
+test('each production editor accepts only its own origin and starts OAuth on the callback host', async t => {
+  const home = 'https://ks-code-editor.com';
+  const www = 'https://www.ks-code-editor.com';
+  const path = '/api/auth/solved-ac';
+  const previous = process.env;
+  process.env = { ...previous, NODE_ENV: 'production', RAILWAY_ENVIRONMENT_NAME: 'production', VERCEL_ENV: '',
+    DATABASE_URL: 'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID: 'fixture',
+    SOLVED_AC_CLIENT_SECRET: 'fixture', SOLVED_AC_REDIRECT_URI: home + path + '/callback' };
+  t.after(() => { process.env = previous; });
+  const check = (target, origin) => isSameOrigin(new Request('http://localhost:8080/api/code-evaluation',
+    { headers: { host: new URL(target).host, origin } }));
+  for (const target of [home, www]) {
+    assert.ok(check(target, target));
+    assert.ok(!check(target, target === home ? www : home));
+    assert.ok(!check(target, 'null'));
+    assert.ok(!check(target, 'http://www.ks-code-editor.com'));
+  }
+  assert.ok(!check('https://preview.ks-code-editor.com', home));
+  for (const purpose of ['', 'recommendation', 'profile', 'solves']) {
+    const query = purpose ? '?purpose=' + purpose : '';
+    const redirect = await start(new Request(www + path + query + (query ? '&' : '?') + 'returnTo=other'));
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get('location'), home + path + query);
+    assert.equal(redirect.headers.get('set-cookie'), null);
+    if (purpose === 'solves') continue;
+    const begin = await start(new Request(redirect.headers.get('location')));
+    assert.match(begin.headers.get('set-cookie'), /^__Host-ksc-oauth=/);
+    const auth = new URL(begin.headers.get('location'));
+    assert.equal(auth.origin, 'https://solved.ac');
+    assert.equal(auth.searchParams.get('redirect_uri'), home + path + '/callback');
+  }
+  process.env.RAILWAY_ENVIRONMENT_NAME = 'develop';
+  assert.ok(!check(www, www));
+});
 
 test('solved.ac login validates PKCE, binds the profile to the member, and revokes the editor session on logout', async (t) => {
   const origin = 'https://editor.example';

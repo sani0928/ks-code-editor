@@ -1,4 +1,4 @@
-import { authRedirect, beginOAuth, getAuthConfig, getSessionUser, privateHeaders } from '../../../../lib/memberAuth.js';
+import { authRedirect, beginOAuth, editorOrigin, getAuthConfig, getSessionUser, privateHeaders } from '../../../../lib/memberAuth.js';
 
 export async function GET(request) {
   const config = getAuthConfig();
@@ -8,6 +8,12 @@ export async function GET(request) {
 
   let memberId = null;
   const purpose = request ? new URL(request.url).searchParams.get('purpose') : null;
+  // Set the host-only flow cookie on the callback host before leaving for solved.ac.
+  if (request && editorOrigin(request, config) !== config.origin) {
+    const start = new URL('/api/auth/solved-ac', config.origin);
+    if (['solves', 'recommendation', 'profile'].includes(purpose)) start.searchParams.set('purpose', purpose);
+    return authRedirect(start);
+  }
   if (purpose === 'solves') {
     try {
       memberId = (await getSessionUser(request, config))?.solved_ac_id;
