@@ -86,6 +86,16 @@ function canRetry(error) {
   return [408, 500, 502, 503, 504].includes(error.status) || error.name === 'APIConnectionError';
 }
 
+// The SDK can throw before returning finish_reason for strict JSON responses.
+// Both exceptions use name "Error" and production builds can minify class names.
+function finishReason(error) {
+  if (error.constructor?.name === 'LengthFinishReasonError'
+    || error.message === 'Could not parse response content as the length limit was reached') return 'length';
+  if (error.constructor?.name === 'ContentFilterFinishReasonError' || error.code === 'content_filter'
+    || error.message === 'Could not parse response content as the request was rejected by the content filter') return 'content_filter';
+  return null;
+}
+
 export async function POST(request) {
   if (!isSameOrigin(request)) return json({ error: '요청 출처를 확인할 수 없습니다.' }, 403);
   let member;
@@ -111,6 +121,13 @@ export async function POST(request) {
   const usage = { input_tokens: 0, output_tokens: 0, input_token_details: { cache_read: 0 } };
   let quota;
   const feature = search ? 'counterexample' : 'evaluation';
+  const label = search ? '옜다반례' : '옜다평가';
+  let completionLimit = 1900;
+  let attempts = 0;
+  function report(reason, status) {
+    console.warn('Code evaluation', { feature, reason, attempts, completionLimit,
+      status: Number.isInteger(status) ? status : null });
+  }
   const metric = aiMeasurement(feature, codeEvaluationModel);
   let success = false;
   inFlight++;
@@ -141,25 +158,31 @@ export async function POST(request) {
       ], { signal, response_format: search ? searchFormat : reviewFormat });
     }
 
-    let completionLimit = 950;
     let retried = false;
     // One retry for transient or invalid responses, plus the existing text-only fallback for a failed image.
     for (let attempt = 0; attempt < 3; attempt++) {
       signal.throwIfAborted();
+      attempts++;
       let answer;
       try {
         answer = await metric.measure(() => ask(completionLimit));
       } catch (error) {
         signal.throwIfAborted();
-        if (input.problem.images.length && isProblemImageError(error)) {
+        const reason = finishReason(error);
+        if (reason) {
+          answer = { response_metadata: { finish_reason: reason } };
+        } else if (input.problem.images.length && isProblemImageError(error)) {
+          report('image_fallback', error.status);
           input.problem.images = [];
           input.problem.contextLimited = true;
           if (!input.missing.includes('images')) input.missing.push('images');
           continue;
+        } else {
+          if (retried || !canRetry(error)) throw error;
+          report('upstream_retry', error.status);
+          retried = true;
+          continue;
         }
-        if (retried || !canRetry(error)) throw error;
-        retried = true;
-        continue;
       }
       const tokens = answer.usage_metadata;
       metric.observe(tokens, answer.response_metadata);
@@ -167,7 +190,18 @@ export async function POST(request) {
       usage.output_tokens += tokens?.output_tokens ?? 0;
       usage.input_token_details.cache_read += tokens?.input_token_details?.cache_read ?? 0;
       if (answer.response_metadata?.finish_reason === 'content_filter' || answer.additional_kwargs?.refusal) {
-        return json({ error: '평가 응답을 생성할 수 없어요.', code: 'EVALUATION_REFUSED' }, 422);
+        report('content_filter');
+        return json({ error: `${label} 응답이 안전 필터에 의해 제한됐어요. 입력 내용을 확인해 주세요.`, code: 'EVALUATION_REFUSED' }, 422);
+      }
+      if (answer.response_metadata?.finish_reason === 'length') {
+        if (completionLimit === 1900 && attempt < 2) {
+          report('length_retry');
+          completionLimit = 3800;
+          retried = true;
+          continue;
+        }
+        report('length');
+        return json({ error: `${label} 응답이 길이 한도를 초과했어요. 코드나 테스트를 줄인 뒤 다시 시도해 주세요.`, code: 'EVALUATION_LENGTH' }, 502);
       }
       const review = readReview(answer);
       if (search) {
@@ -188,15 +222,16 @@ export async function POST(request) {
       }
       if (retried) break;
       retried = true;
-      completionLimit = 1900;
     }
-    console.warn('Code evaluation response was invalid');
-    return json({ error: '평가 응답을 읽지 못했어요. 다시 시도해 주세요.', code: 'EVALUATION_INVALID_RESPONSE' }, 502);
+    report('invalid_response');
+    return json({ error: `${label} 응답을 읽지 못했어요. 다시 시도해 주세요.`, code: 'EVALUATION_INVALID_RESPONSE' }, 502);
   } catch (error) {
-    console.error('Code evaluation failed', error.status ?? '', error.code ?? error.name);
-    return signal.reason?.name === 'TimeoutError'
-      ? json({ error: '평가 시간이 초과됐습니다. 다시 시도해 주세요.', code: 'EVALUATION_TIMEOUT' }, 504)
-      : json({ error: '평가 모델에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', code: 'EVALUATION_UPSTREAM_ERROR' }, 502);
+    const timeout = signal.reason?.name === 'TimeoutError' || error.name === 'APIConnectionTimeoutError';
+    report(timeout ? 'timeout' : request.signal.aborted ? 'cancelled' : error.status === 429 ? 'rate_limit'
+      : error instanceof SyntaxError ? 'invalid_json' : error.name === 'APIConnectionError' ? 'connection' : 'upstream', error.status);
+    return timeout
+      ? json({ error: `${label} 요청 시간이 초과됐어요. 다시 시도해 주세요.`, code: 'EVALUATION_TIMEOUT' }, 504)
+      : json({ error: `${label} 모델에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.`, code: 'EVALUATION_UPSTREAM_ERROR' }, 502);
   } finally {
     if (quota?.allowed) await metric.finish(success, request.signal.aborted);
     try {

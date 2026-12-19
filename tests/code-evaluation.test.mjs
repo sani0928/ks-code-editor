@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChatOpenAI } from '@langchain/openai';
+import { LengthFinishReasonError, ContentFilterFinishReasonError } from 'openai/error';
 import pg from 'pg';
 import { evaluationAdapter, evaluationHistory, saveCodeEvaluation, loadCodeEvaluation, validEvaluations } from '../lib/storage.js';
 import { POST } from '../app/api/code-evaluation/route.js';
@@ -290,11 +291,11 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
 
   allowed = true;
   responses.push((_, params) => {
-    assert.equal(params.max_completion_tokens, 950);
-    return { content: '{"logic":45,', response_metadata: { finish_reason: 'length' },
-      usage_metadata: { input_tokens: 50, output_tokens: 950 } };
-  }, (_, params) => {
     assert.equal(params.max_completion_tokens, 1900);
+    return { content: '{"logic":45,', response_metadata: { finish_reason: 'length' },
+      usage_metadata: { input_tokens: 50, output_tokens: 1900 } };
+  }, (_, params) => {
+    assert.equal(params.max_completion_tokens, 3800);
     return { content: JSON.stringify(fullReview), usage_metadata: { input_tokens: 50, output_tokens: 15,
       input_token_details: { cache_read: 8 } } };
   });
@@ -303,14 +304,14 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   assert.equal((await recovered.json()).score, 100);
   assert.equal(reservations, 3); // One initial evaluation, one quota rejection, one recovered evaluation.
   assert.equal(invoke.mock.callCount(), 3);
-  assert.deepEqual(usage.at(-1), ['5', '2026-11-23', 'gpt-6-luna', 100, 8, 965]);
+  assert.deepEqual(usage.at(-1), ['5', '2026-11-23', 'gpt-6-luna', 100, 8, 1915]);
   assert.equal(metrics.length, 2);
-  assert.deepEqual(metrics[1].slice(8), [100, null, 965]);
+  assert.deepEqual(metrics[1].slice(8), [100, null, 1915]);
 
   const image = { url: 'https://upload.acmicpc.net/example.png', alt: '' };
   responses.push((_, params, content) => {
     assert.equal(content[1].image_url.url, image.url);
-    assert.equal(params.max_completion_tokens, 950);
+    assert.equal(params.max_completion_tokens, 1900);
     throw Object.assign(new Error('image lookup failed'), { status: 400, code: 'invalid_image_url' });
   }, (input, _, content) => {
     assert.equal(input.problem.contextLimited, true);
@@ -369,6 +370,24 @@ test('evaluation authenticates, charges one shared quota use, and records Luna t
   assert.equal(reservations, before + 3);
   assert.equal(searchTokens, 3);
   assert.deepEqual(metrics.slice(-3).map(row => row[0]), Array(3).fill('counterexample'));
+  const logs = [];
+  t.mock.method(console, 'warn', (_, event) => logs.push(event));
+  const tooLong = () => { throw new LengthFinishReasonError(); };
+  responses.push(tooLong, (_, params) => {
+    assert.equal(params.max_completion_tokens, 3800);
+    return { content: JSON.stringify({ counterexample: proposal }) };
+  });
+  assert.equal((await (await ask(search)).json()).counterexample.input, proposal.input);
+  assert.equal(reservations, before + 4);
+  responses.push(tooLong, tooLong);
+  assert.equal((await (await ask(search)).json()).code, 'EVALUATION_LENGTH');
+  responses.push(() => { throw new ContentFilterFinishReasonError(); });
+  assert.equal((await (await ask(search)).json()).code, 'EVALUATION_REFUSED');
+  responses.push(() => { throw Object.assign(new Error('private data'), { status: 403 }); });
+  assert.equal((await (await ask(search)).json()).code, 'EVALUATION_UPSTREAM_ERROR');
+  assert.deepEqual(logs.map(row => row.reason), ['length_retry','length_retry','length','content_filter','upstream']);
+  assert.ok(logs.every(row => row.feature === 'counterexample'));
+  assert.ok(!JSON.stringify(logs).includes('private data'));
   allowed = false;
   assert.equal((await ask(search)).status, 429);
   t.diagnostic('캐시 없는 모의 응답 3회 · 총점 100/95/100 · 실행 25점 고정 · 가독성 사유 1회 변경');
