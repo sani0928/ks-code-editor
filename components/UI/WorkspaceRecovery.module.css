@@ -90,6 +90,8 @@
 }
 .tabs button[role="tab"] {
   flex: 1;
+  min-width: max-content;
+  white-space: nowrap;
   margin: 0;
   border: 0;
   border-bottom: 2px solid transparent;

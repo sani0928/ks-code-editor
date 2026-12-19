@@ -77,7 +77,7 @@ function Comparison({ current, other, label, showOriginals = false }) {
   </>;
 }
 
-const tabs = ['동기화', '저장 이력', '백업·복원'];
+const tabs = ['동기화', '작업공간 이력', '백업·복원'];
 
 export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, memberId, loginAvailable, snapshot, onDownload, onImportBrowser, onProblem, loading }) {
   const dialog = useRef(null);
@@ -117,7 +117,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
     setError('');
     setExported(false);
     setIndex(0);
-    setVersions(name === '저장 이력' ? listVersions(memberId) : []);
+    setVersions(name === '작업공간 이력' ? listVersions(memberId) : []);
     setPanel(name);
   }
 
@@ -163,7 +163,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
     event.currentTarget.children[next].focus();
   }
 
-  const manageButton = <button type="button" aria-haspopup="dialog" onClick={() => open(memberId ? '동기화' : '저장 이력')}>데이터 관리</button>;
+  const manageButton = <button type="button" aria-haspopup="dialog" onClick={() => open(memberId ? '동기화' : '작업공간 이력')}>데이터 관리</button>;
   return <div className="workspace-notices workspace-cloud">
     <SaveStatusNotice state={snapshot ? state : 'failed'} scope={scope} onRetry={snapshot ? retry : undefined}
       onResolve={() => open('충돌 해결')} />
@@ -211,7 +211,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
           <p>같은 solved.ac 계정으로 로그인하면 코드와 편집기 설정, 모의시험, 평가 이력을 동기화할 수 있어요.</p>
           <SolvedAcLogin available={loginAvailable} />
           {!loginAvailable && <p role="status">지금은 로그인을 사용할 수 없어요. 잠시 후 다시 시도해 주세요.</p>}
-          <p>비회원 작업은 이 브라우저에만 저장돼요. 저장 이력과 JSON 백업은 로그인 없이 사용할 수 있어요.</p>
+          <p>비회원 작업은 이 브라우저에만 저장돼요. 작업공간 이력과 JSON 백업은 로그인 없이 사용할 수 있어요.</p>
         </div>}
         {panel === '동기화' && memberId && <>
           <div className={styles.summary}>
@@ -233,9 +233,9 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
           </div>
           {conflict && <p>백업 파일을 열기 전에 충돌을 해결해 주세요.</p>}
         </div>}
-        {panel === '저장 이력' && <>
+        {panel === '작업공간 이력' && <>
           {memberId && <div role="group" aria-label="이력 위치">
-            <button type="button" disabled={restoring || !cloud} onClick={() => open('저장 이력')}>이 브라우저</button>
+            <button type="button" disabled={restoring || !cloud} onClick={() => open('작업공간 이력')}>이 브라우저</button>
             <button type="button" disabled={restoring || cloud} onClick={() => loadHistory()}>클라우드</button>
           </div>}
           <p>{restoring ? '처리 중…' : cloud ? '계정에 보관한 최근 20개 버전입니다.' : '이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.'}</p>
@@ -257,7 +257,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, sync, m
         </>}
       </section>}
       {comparing && conflict && snapshot && <>
-        <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 저장 이력에 보관합니다.</p>
+        <p>자동 저장을 멈췄어요. 선택하면 두 작업을 이 브라우저의 작업공간 이력에 보관합니다.</p>
         {JSON.stringify(snapshot.solutions) !== JSON.stringify(conflict.snapshot.solutions) &&
           <p>문제 보관함이 달라요. 선택한 작업의 보관함만 남으니 덮어쓰기 전에 양쪽을 확인해 주세요.</p>}
         <Comparison current={snapshot} other={conflict.snapshot} label={remote} showOriginals />
