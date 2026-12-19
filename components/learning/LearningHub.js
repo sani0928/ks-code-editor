@@ -73,6 +73,9 @@ export default function LearningHub({ learning, member, onOpenProblem, onGoalAct
       <header className={styles.header}>
         <h2 id="learning-title"><PiGraduationCap aria-hidden="true" />내 학습</h2>
         <span>@{member.handle}</span>
+        {(tab === 'dashboard' || tab === 'goals') &&
+          <button type="button" className={styles.refresh} onClick={() => learning.refreshSolves(true)}
+            disabled={learning.syncing}>{learning.syncing ? '조회 중…' : '기록 새로고침'}</button>}
         <button type="button" aria-label="학습 닫기" onClick={() => navigate(null)}><PiX aria-hidden="true" /></button>
       </header>
       <nav className={styles.nav} aria-label="학습 메뉴">

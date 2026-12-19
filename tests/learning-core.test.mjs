@@ -95,7 +95,14 @@ test('solved.ac uses KST month, authenticated handle, occurredAt, revocations, p
     urls.push(url);
     if (url.pathname.endsWith('/users/test')) return Response.json({ id: mode === 'changed' ? 6 : 5, handle: 'test' });
     if (url.pathname.endsWith('/tags')) return Response.json({ tags: [{ key: 'math', names: { ko: '수학' } }] });
-    if (url.pathname.endsWith('/problems')) return Response.json({ problems: [problem(1000), problem(1001)] });
+    if (url.pathname.endsWith('/problems')) {
+      if (mode === 'many') {
+        const ids = url.searchParams.get('q').split(' | ').map(term => term.slice(3));
+        return ids.length > 8 ? new Response(null, { status: 401 }) : Response.json({ problems: ids.map(problem) });
+      }
+      return Response.json({ problems: [problem(1000), problem(1001)] });
+    }
+    if (mode === 'many') return Response.json({ events: Array.from({ length: 9 }, (_, i) => event(1000 + i)), nextCursor: null });
     if (mode === 'offline') return new Response(null, { status: 503 });
     if (mode === 'empty') return Response.json({ events: [], nextCursor: null });
     if (url.searchParams.has('before')) {
@@ -111,6 +118,10 @@ test('solved.ac uses KST month, authenticated handle, occurredAt, revocations, p
   assert.equal(urls[1].searchParams.get('from'), data.coverage.from);
   assert.equal(urls[2].searchParams.get('before'), 'next');
   assert.deepEqual(data.solves, [{ problemId: '1000', at: '2026-01-31T15:00:00.000Z', tags: ['수학'] }]);
+  mode = 'many';
+  const many = await fetch();
+  assert.equal(many.coverage.status, 'complete');
+  assert.equal(many.solves.filter(solve => solve.tags.includes('수학')).length, 9);
   for (mode of ['invalid', 'broken']) {
     const partial = await fetch();
     assert.equal(partial.coverage.status, 'partial');

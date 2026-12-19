@@ -157,6 +157,7 @@ test('API authenticates, enforces quota, verifies unsolved details, isolates AI 
       grant = null;
       return {};
     }
+    if (sql.includes('member_problem_status')) return { rows: [] };
     if (sql.includes('FROM solved_ac_solves_grants')) return { rows: grant ? [grant] : [] };
     if (sql.includes('INSERT INTO monitoring_events')) return metrics.push(values);
     if (sql.includes('INSERT INTO member_daily_recommendation_token_usage')) return tokens.push(values);
@@ -177,6 +178,7 @@ test('API authenticates, enforces quota, verifies unsolved details, isolates AI 
       case '/api/v4/users/secret_handle': return Response.json({ id: 5, tier: 8 });
       case '/api/v4/users/secret_handle/activity/feed': return Response.json({ events: [] });
       case '/api/v4/problems':
+        if (endpoint.searchParams.get('q').startsWith('id:')) return Response.json({ problems: [] });
         assert.match(endpoint.searchParams.get('q'), /-@secret_handle/);
         return Response.json({ problems: cards });
       default: {

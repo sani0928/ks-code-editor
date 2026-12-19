@@ -11,7 +11,7 @@ export async function GET(request) {
   // Set the host-only flow cookie on the callback host before leaving for solved.ac.
   if (request && editorOrigin(request, config) !== config.origin) {
     const start = new URL('/api/auth/solved-ac', config.origin);
-    if (['solves', 'recommendation', 'profile'].includes(purpose)) start.searchParams.set('purpose', purpose);
+    if (['solves', 'recommendation'].includes(purpose)) start.searchParams.set('purpose', purpose);
     return authRedirect(start);
   }
   if (purpose === 'solves') {
@@ -23,7 +23,7 @@ export async function GET(request) {
     if (!memberId) return authRedirect(new URL('/?recommendation=login', config.origin));
   }
   const { authorize, cookie } = beginOAuth(config, {
-    memberId, recommendation: purpose === 'recommendation', profileOnly: purpose === 'profile',
+    memberId, recommendation: purpose === 'recommendation',
   });
   return authRedirect(authorize, cookie);
 }

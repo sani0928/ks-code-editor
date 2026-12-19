@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import pg from 'pg';
+import { solveFeed, solveStatuses, cachedSolved, storeStatuses } from '../lib/solveCache.js';
+
+test('019: account cache, batch, TTL, failure, withdrawal and disconnect', { skip: !process.env.PGLITE_MODULE }, async t => {
+  const { PGlite } = await import(pathToFileURL(process.env.PGLITE_MODULE));
+  const db = new PGlite();
+  t.after(() => db.close());
+  for (const file of ['001_accounts','004_solved_ac_solves_grants','019_solve_cache','019_solve_cache']) {
+    await db.exec(await readFile(new URL('../db/' + file + '.sql', import.meta.url), 'utf8'));
+  }
+  await db.exec(`INSERT INTO members(solved_ac_id,handle) VALUES(1,'one'),(2,'two');
+    INSERT INTO solved_ac_solves_grants(solved_ac_id, access_token, access_expires_at)
+    VALUES(1,'a',now()+interval '1 hour'),(2,'b',now()+interval '1 hour')`);
+  Object.assign(process.env, { DATABASE_URL:'postgres://localhost/fixture', SOLVED_AC_CLIENT_ID:'fixture', SOLVED_AC_CLIENT_SECRET:'fixture' });
+  t.mock.method(pg.Pool.prototype,'query',(sql,args) => db.query(sql,args));
+  const warnings = [];
+  t.mock.method(console,'warn',(...args) => warnings.push(args));
+  const access = { token:'fixture', sealed:'a' };
+  const signal = new AbortController().signal;
+  const ids = Array.from({length:9},(_,i) => String(1000+i));
+  const read = (mode, list = ids) => solveStatuses('1',access,list,signal,mode);
+  const calls = [];
+  const problem = id => ({ judgeIds:[{ojId:'boj',problemId:id}], tags:[{key:'math'}], userStatus:id === '1001' ? 'tried' : 'solved' });
+  const now = Date.parse('2026-12-19T01:00:00Z');
+  let offline = false;
+  let type = 'solved';
+  t.mock.method(globalThis,'fetch',async url => {
+    const {pathname,searchParams} = new URL(url);
+    calls.push(pathname);
+    if (offline) return new Response(null,{status:503});
+    if (pathname.endsWith('/users/one')) return Response.json({id:1,handle:'one'});
+    if (pathname.endsWith('/feed')) return Response.json({nextCursor:null, events:[{type,occurredAt:new Date(now-1000).toISOString(),problem:problem('3000')}]});
+    if (pathname.endsWith('/tags')) return Response.json({tags:[{key:'math',names:{ko:'수학'}}]});
+    if (pathname.endsWith('/problems')) return Response.json({problems:searchParams.get('q').split(' | ').map(key => problem(key.slice(3))).reverse()});
+    return Response.json(problem(pathname.split('/').at(-1)));
+  });
+  assert.equal((await read('cache')).stale.length,9);
+  assert.equal(calls.length,0);
+  assert.equal((await read()).statuses[1001],'tried');
+  assert.equal(calls.length,2);
+  assert.equal((await read('cache')).stale.length,0);
+  assert.equal((await cachedSolved('1')).size,8);
+  assert.equal((await cachedSolved('2')).size,0);
+  await db.exec("UPDATE member_problem_status SET checked_at=now()-interval '6 minutes'");
+  assert.deepEqual((await read('cache')).stale,['1001']);
+  await db.exec("UPDATE member_problem_status SET checked_at=now()-interval '25 hours'");
+  offline = true;
+  assert.equal((await read('auto',['1000'])).statuses[1000],'solved');
+  assert.deepEqual((await read('cache',['1000'])).stale,[]);
+  offline = false;
+  await read('force',['1000']);
+  assert.equal((await cachedSolved('1')).size,1);
+  const feed = force => solveFeed({solved_ac_id:'1',handle:'one'},signal,now,true,force);
+  const first = await feed(false);
+  assert.equal(first.solves.length,1);
+  assert.deepEqual(first.solves[0].tags,['수학']);
+  const count = calls.length;
+  assert.deepEqual((await feed(false)).solves,first.solves);
+  assert.equal(calls.length,count);
+  offline = true;
+  assert.ok((await feed(true)).stale);
+  offline = false;
+  type = 'unsolved';
+  assert.deepEqual((await feed(true)).solves,[]);
+  assert.equal((await read('cache',['3000'])).statuses[3000],'none');
+  await db.exec('DELETE FROM solved_ac_solves_grants WHERE solved_ac_id=1');
+  await storeStatuses('1',access,[{id:'1000',status:'solved'}],Date.now());
+  for (const table of ['member_solve_feed','member_problem_status']) assert.equal((await db.query('SELECT * FROM '+table)).rows.length,0);
+  assert.deepEqual(warnings,[]);
+});

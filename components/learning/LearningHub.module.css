@@ -23,6 +23,8 @@
 .dialog::backdrop { background: rgb(0 0 0 / 56%); }
 .header, .nav, .actions, .notice { display: flex; align-items: center; gap: 10px; }
 .header { padding: 14px 22px 4px; }
+.header button.refresh { font-size: 13px; white-space: nowrap; flex-shrink: 0; }
+.header .refresh + button { margin-left: 0; }
 .header h2 { display: flex; align-items: center; gap: 8px; font-size: 19px; margin: 0; }
 .header h2 svg { font-size: 24px; color: var(--accent); }
 .header span { color: var(--color-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

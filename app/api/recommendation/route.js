@@ -4,6 +4,7 @@ import { findRecommendations, practiceTags, recentSolves, recommendationContext,
 import { continueSearch, isProblemId } from '../../../lib/recommendationSearch.js';
 import { fetchSolvedAc, getSolvedAcTags } from '../../../lib/solvedAc.js';
 import { getSolvesAccess, invalidateSolvesGrant } from '../../../lib/solvesGrant.js';
+import { cachedSolved, storeStatuses } from '../../../lib/solveCache.js';
 import { quotaMessage, recordAiTokens, reserveAiUsage } from '../../../lib/usage.js';
 import { convertTierLevel } from '../../../lib/utils.js';
 import { aiMeasurement } from '../../../lib/monitoringEvents.js';
@@ -98,7 +99,7 @@ export async function POST(request) {
   inFlight++;
   try {
     const solves = await loadSolvesData(member.solved_ac_id, config, signal);
-    if (!solves) return json({ error: '옜다추천을 이용하려면 풀이 기록을 연결해 주세요.', code: 'SOLVES_REQUIRED' }, 403);
+    if (!solves) return json({ error: '다시 로그인하고 풀이 기록 조회를 허용해 주세요.', code: 'SOLVES_REQUIRED' }, 403);
     const { access, progress } = solves;
 
     quota = await reserveAiUsage(member.solved_ac_id, 'recommendation');
@@ -118,6 +119,8 @@ export async function POST(request) {
     const stats = tagProgress(profile, progress);
     const tier = Number.isInteger(profile.tier) && profile.tier >= 1 && profile.tier <= 31 ? profile.tier : 0;
     const context = recommendationContext(tier, recent, stats, catalog);
+    context.solved = await cachedSolved(member.solved_ac_id);
+    context.remember = (entries, time) => storeStatuses(member.solved_ac_id, access, entries, time);
     const history = boundedHistory(body.history);
     const model = new ChatOpenAI({
       apiKey, model: modelName, maxRetries: 0,
@@ -167,7 +170,7 @@ export async function POST(request) {
       : { problems: [] };
     if (result.revoked) {
       await invalidateSolvesGrant(member.solved_ac_id, access);
-      return json({ error: '풀이 기록을 다시 연결해 주세요.', code: 'SOLVES_REQUIRED' }, 403);
+      return json({ error: '다시 로그인하고 풀이 기록 조회를 허용해 주세요.', code: 'SOLVES_REQUIRED' }, 403);
     }
     let text;
     if (result.referenceUnavailable) text = '기준 문제에서 알고리즘 분류를 가져오지 못했습니다. 연습할 알고리즘이나 다른 문제 번호를 알려주세요.';

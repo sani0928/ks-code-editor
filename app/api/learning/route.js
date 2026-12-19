@@ -4,7 +4,7 @@ import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/membe
 import { readJson } from '../../../lib/requestJson.js';
 import { learningVersion, normalizeLearningWrite } from '../../../lib/learning.js';
 import { syncWeekly } from '../../../lib/petRewards.js';
-import { readSolves } from '../../../lib/learningSolves.js';
+import { solveFeed } from '../../../lib/solveCache.js';
 import { isCurriculum, reopenLastWeek } from '../../../lib/curriculum.js';
 
 const reply = (payload, status = 200) => Response.json(payload, { status, headers: privateHeaders });
@@ -20,8 +20,8 @@ export async function GET(request) {
     if (params.get('source') === 'solved') {
       const weekly = params.get('week') === '1';
       const now = Date.now();
-      const external = await readSolves(member, request.signal, now, weekly, weekly && member.tier > 0);
-      if (weekly && member.tier > 0) {
+      const external = await solveFeed(member, request.signal, now, weekly, params.get('refresh') === '1', params.get('background') === '1');
+      if (weekly && member.tier > 0 && !external.stale) {
         try { await syncWeekly(getDb(), memberId, external, now); }
         catch (error) { console.warn('Pet goal sync unavailable', error.name); }
       }

@@ -254,7 +254,6 @@ export function GoalWidget({ settings, progress, onOpen }) {
     <button className={styles.widget} type="button" onClick={onOpen} aria-label={`이번 주 학습 목표 · ${goalLabel(settings, progress)}`}>
       <PiFlag aria-hidden="true" />
       <span className={styles.widgetText}>이번 주 · {goalLabel(settings, progress)}</span>
-      <PiArrowRight aria-hidden="true" />
     </button>
   );
 }

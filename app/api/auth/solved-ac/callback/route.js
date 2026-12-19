@@ -53,20 +53,9 @@ export async function GET(request) {
     }
 
     const track = isLiveHost(new URL(config.origin).host) && Boolean(process.env.NEXT_PUBLIC_GOOGLE_TAG_MANAGER_ID);
-    const session = await createMemberSession(request, config, profile, track);
-    if (flow.connectSolves) {
-      let connection;
-      try {
-        const saved = await saveSolvesGrant(String(profile.id), config, tokens);
-        connection = saved ? 'connected' : 'missing-scope';
-      } catch (error) {
-        console.error('solved.ac solves grant storage failed', error.name);
-        connection = 'connection-failed';
-      }
-      if (flow.recommendation) return finish(connection, clear, ...session);
-      if (connection !== 'connected') home.searchParams.set('solves', connection);
-    }
-    return finish('success', clear, ...session);
+    const session = await createMemberSession(request, config, profile, tokens, track);
+    if (!session) return finish('missing-scope', clear);
+    return finish(flow.recommendation ? 'connected' : 'success', clear, ...session);
   } catch (error) {
     console.error('solved.ac sign-in failed', error.name);
     return finish('failed', clear);

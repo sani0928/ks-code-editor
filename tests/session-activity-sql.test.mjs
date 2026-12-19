@@ -33,8 +33,9 @@ test('012 upgrades legacy sessions on real visits and sorts exact and date-only 
     const req = (cookie, id = '1', method = 'POST', from = origin) => new Request(origin + '/api/auth/session', {
       method, headers: { cookie, origin: from, 'X-Member-Id': id },
     });
+    const tokens = { scope: "profile solves", access_token: "fixture", expires_in: 3600 };
     const login = async (id, cookie = '') => (await createMemberSession(req(cookie), getAuthConfig(),
-      { id, handle: 'user' + id }))[0].split(';')[0];
+      { id, handle: 'user' + id }, tokens))[0].split(';')[0];
     await db.exec(`
       INSERT INTO members(solved_ac_id, handle, last_login_at)
         SELECT n, 'user' || n, '2025-01-01' FROM generate_series(1,30) n;
@@ -48,7 +49,7 @@ test('012 upgrades legacy sessions on real visits and sorts exact and date-only 
     await migrate(migration);
     const read = async cookie => (await GET(req(cookie, '1', 'GET'))).json();
     const resultFor = async (id, expected) => {
-      const cookies = await createMemberSession(req(''), getAuthConfig(), { id, handle: 'user' + id }, true);
+      const cookies = await createMemberSession(req(''), getAuthConfig(), { id, handle: 'user' + id }, tokens, true);
       const session = cookies[0].split(';')[0];
       const receipt = cookies[1].split(';')[0];
       const readResult = async value => {
@@ -71,6 +72,11 @@ test('012 upgrades legacy sessions on real visits and sorts exact and date-only 
     await resultFor(31, 'login');
     await resultFor(30, undefined);
     await db.exec('DELETE FROM members WHERE solved_ac_id=31');
+    assert.equal((await read(old)).user, null);
+    const denied = await POST(req(old));
+    assert.equal((await denied.json()).user, null);
+    assert.equal(denied.headers.get("set-cookie"), null);
+    await db.exec("INSERT INTO solved_ac_solves_grants(solved_ac_id,access_token,access_expires_at) VALUES(1,'fixture',now()+interval '1 hour')");
     assert.equal((await read(old)).user.expiresAt, before.expires_at.toISOString());
     await getSessionUser(req(old));
     assert.equal((await POST(req(old, '1', 'POST', 'https://other.example'))).status, 403);
