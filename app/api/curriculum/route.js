@@ -1,8 +1,9 @@
 import { ChatOpenAI } from '@langchain/openai';
-import { assignCandidates, readPlanRequest, targetLevels } from '../../../lib/curriculum.js';
+import { assignCandidates, isCurriculum, readPlanRequest, targetLevels } from '../../../lib/curriculum.js';
+import { getDb } from '../../../lib/db.js';
 import { getAuthConfig, getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { aiMeasurement } from '../../../lib/monitoringEvents.js';
-import { findRecommendations, recentSolves, recommendationContext, tagProgress } from '../../../lib/problemRecommendations.js';
+import { checkedProblem, findRecommendations, recentSolves, recommendationContext, tagProgress } from '../../../lib/problemRecommendations.js';
 import { readJson } from '../../../lib/requestJson.js';
 import { fetchSolvedAc, getSolvedAcTags } from '../../../lib/solvedAc.js';
 import { getSolvesAccess, invalidateSolvesGrant } from '../../../lib/solvesGrant.js';
@@ -15,6 +16,36 @@ const instructions = '백준 학습 계획을 위해 후보를 주차별 목표 
   + '각 주에 한 문제씩 순서대로 배정하고 다음 순회에서 각 주에 한 문제씩 추가한다. '
   + '모든 후보의 0부터 시작하는 인덱스를 한 번씩 담은 JSON 객체 {"order":[0,1]}만 반환한다.';
 let inFlight = 0;
+
+// Only look up the signed-in member's saved assignments. No AI request or quota.
+export async function GET(request) {
+  try {
+    const config = getAuthConfig();
+    const member = await getSessionUser(request, config);
+    if (!member) return json({}, 401);
+    const memberId = member.solved_ac_id;
+    const { rows: [row] } = await getDb().query(
+      "SELECT content FROM learning_documents WHERE solved_ac_id = $1 AND document_key = 'plan'", [memberId]);
+    if (!isCurriculum(row?.content)) return json({ memberId, statuses: {} });
+    const ids = [...new Set(row.content.weeks.flatMap(week =>
+      week.tasks.filter(task => task.kind === 'problem').map(task => task.problemId)))].slice(0, 16);
+    const statuses = {};
+    if (!ids.length) return json({ memberId, statuses });
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
+    const access = await getSolvesAccess(memberId, config, signal);
+    if (!access) return connect();
+    for (let i = 0; i < ids.length && !signal.aborted; i += 4) {
+      const results = await Promise.allSettled(ids.slice(i, i + 4).map(id => checkedProblem(id, access.token, signal)));
+      if (results.some(result => result.value?.revoked)) return connect();
+      results.forEach(({ value }, j) => {
+        if (value) statuses[ids[i + j]] = value.userStatus === 'solved';
+      });
+    }
+    return json({ memberId, statuses });
+  } catch {
+    return json({}, 503);
+  }
+}
 
 export async function POST(request) {
   const config = getAuthConfig();

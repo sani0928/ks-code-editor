@@ -11,7 +11,6 @@ import ChatbotTranscript from '../viewers/ChatbotTranscript';
 import ChatHeaderStatus from '../viewers/ChatHeaderStatus';
 import ChatbotWelcome from '../viewers/ChatbotWelcome';
 import RecommendationViewer from '../viewers/RecommendationViewer';
-import ProblemSolveStatus from '../viewers/ProblemSolveStatus';
 import { getLanguageFromFile } from '../../lib/fileManager';
 import { adminTabId } from '../../lib/editorTabs';
 
@@ -357,10 +356,10 @@ export default function EditorGroup({
                     html={files[filename] || ''} 
                     css={files['style.css'] || ''}
                     problemNumber={currentProblemNumber}
+                    memberId={account?.id} visible={groupVisible && isActive}
                     themeMode={currentThemeMode}
                   />
                   <div className="workspace-preview-controls">
-                    <ProblemSolveStatus problemId={problemInfo.problemId} memberId={account?.id} visible={isActive} />
                     <button type="button" onClick={() => onAskRecommendation(`백준 ${problemInfo.problemId}번과 비슷한 문제를 추천해줘`)}>
                       비슷한 문제 추천
                     </button>

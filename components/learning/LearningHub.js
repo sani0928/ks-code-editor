@@ -115,7 +115,7 @@ export default function LearningHub({ learning, member, onOpenProblem, onGoalAct
             <div key={id} hidden={id !== tab || Boolean(retry)}>
               <Suspense fallback={<p role="status">화면을 여는 중…</p>}>
                 {id === 'goals' ? <Screen goals={learning.goals} onAction={goalAction} />
-                  : <Screen {...props} dailyUsage={dailyUsage}
+                  : <Screen {...props} dailyUsage={dailyUsage} active={tab === id && !retry}
                     goals={id === 'dashboard' && <GoalSummary goals={learning.goals} onOpen={() => navigate('goals')} />} />}
               </Suspense>
             </div>

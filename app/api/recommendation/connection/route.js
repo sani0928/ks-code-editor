@@ -20,7 +20,7 @@ async function respond(request, disconnect = false) {
       const access = await getSolvesAccess(member.solved_ac_id, config, request.signal);
       if (!access) return json({ connected: false });
       const problem = await getBojProblem(problemId, request.signal, access.token);
-      return json({ connected: true, status: problem?.userStatus });
+      return json({ memberId: member.solved_ac_id, connected: true, status: problem?.userStatus });
     }
     return json({ connected: await hasSolvesGrant(member.solved_ac_id) });
   } catch {

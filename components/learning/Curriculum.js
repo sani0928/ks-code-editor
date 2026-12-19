@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FiArrowRight, FiCalendar, FiCheck, FiChevronRight, FiRefreshCw, FiRotateCcw } from 'react-icons/fi';
 import {
-  addDays, assemblePlan, changeStart, isCurriculum, kstDate, learningSummary, preparePlan, reopenLastWeek, WEEK_COUNT,
+  addDays, assemblePlan, changeStart, isCurriculum, kstDate, learningSummary, preparePlan, reopenLastWeek, weekProgress, WEEK_COUNT,
 } from '../../lib/curriculum.js';
 import { convertTierLevel } from '../../lib/utils.js';
 import styles from './Curriculum.module.css';
@@ -32,7 +32,7 @@ function Difference({ before, after }) {
   );
 }
 
-function Task({ task, reviews, onRetry, onOpenProblem }) {
+function Task({ task, reviews, onRetry, onOpenProblem, status, checking }) {
   const review = task.kind === 'review';
   const note = review && reviews.find(item => String(item.problemId) === task.problemId);
   const attempt = note?.attempts?.at(-1);
@@ -43,7 +43,12 @@ function Task({ task, reviews, onRetry, onOpenProblem }) {
         onClick={() => retry ? onRetry(note, attempt) : onOpenProblem(task.problemId)}>
         <span className={review ? styles.review : styles.level}>{review ? '복습' : task.tier}</span>
         <span><b>{task.problemId}번</b> {review ? note?.title || task.topic : task.title}
-          <span className={styles.destination}>{retry ? '최근 시도로 재도전' : '문제 열기'}</span>
+          <span className={styles.destination}>
+            {status !== undefined && <span className={styles.mark} data-passed={status === true}>
+              {status === null ? checking ? '확인 중' : '미확인' : status ? <><FiCheck aria-hidden />{review ? '복습 통과' : '해결'}</> : review ? '복습 대기' : '미해결'}
+            </span>}
+            {retry ? '최근 시도로 재도전' : '문제 열기'}
+          </span>
         </span>
         <span className={styles.duration}>{task.minutes}분 <FiChevronRight aria-hidden /></span>
       </button>
@@ -51,7 +56,7 @@ function Task({ task, reviews, onRetry, onOpenProblem }) {
   );
 }
 
-function Planner({ memberId, plan: saved, planHistory = [], activities, solves, coverage, reviews = [], onOpenProblem, onRetry, onSavePlan, dailyUsage, recent }) {
+function Planner({ memberId, active = true, plan: saved, planHistory = [], activities, solves, coverage, reviews = [], onOpenProblem, onRetry, onSavePlan, dailyUsage, recent }) {
   const [starting, setStarting] = useState(false);
   const [archive, setArchive] = useState(-1);
   const past = planHistory[archive];
@@ -76,6 +81,43 @@ function Planner({ memberId, plan: saved, planHistory = [], activities, solves, 
   const settings = { goal, minutes, weeks, reviews, summary };
   const prepared = preparePlan(settings);
   const usesAi = prepared.request.slots.some(Boolean);
+  const [check, setCheck] = useState({ statuses: {} });
+  const [refresh, setRefresh] = useState(0);
+  const showProgress = Boolean(plan && !past && !preview);
+  const needsLookup = showProgress && weeks.some(week => week.tasks.some(task => task.kind === 'problem'));
+  const progress = weeks.map(week => weekProgress(week, check.statuses, activities, reviews));
+
+  useEffect(() => {
+    if (!active || !needsLookup) return;
+    let request;
+    async function load() {
+      if (request || document.hidden) return;
+      const current = new AbortController();
+      request = current;
+      setCheck(previous => ({ ...previous, checking: true }));
+      try {
+        const response = await fetch('/api/curriculum', { cache: 'no-store',
+          signal: AbortSignal.any([current.signal, AbortSignal.timeout(13000)]) });
+        const result = await response.json();
+        if (current.signal.aborted) return;
+        if (result.code === 'SOLVES_REQUIRED') return setCheck({ statuses: {}, connect: true });
+        if (!response.ok || result.memberId !== memberId || !result.statuses) throw new Error();
+        setCheck({ statuses: result.statuses });
+      } catch {
+        if (!current.signal.aborted) setCheck({ statuses: {} });
+      } finally {
+        request = null;
+      }
+    }
+    void load();
+    window.addEventListener('focus', load);
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      request?.abort();
+      window.removeEventListener('focus', load);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [active, memberId, needsLookup, refresh]);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -144,6 +186,7 @@ function Planner({ memberId, plan: saved, planHistory = [], activities, solves, 
   }
 
   function complete() {
+    if (!progress[next]?.ready) return;
     const updated = weeks.map((week, i) => i === next ? { ...week, done: true } : week);
     save({ ...plan, weeks: updated }, 'complete');
   }
@@ -257,19 +300,33 @@ function Planner({ memberId, plan: saved, planHistory = [], activities, solves, 
       </div>}
 
       </>}
+      {showProgress && next >= 0 && <div className={styles.tracking}>
+        <span>새 문제는 solved.ac 해결, 복습은 오답노트 재도전 통과로 집계해요.</span>
+        {needsLookup && <button type="button" disabled={check.checking || !!busy} onClick={() => setRefresh(n => n + 1)}>
+          <FiRefreshCw aria-hidden />{check.checking ? '확인 중…' : '진행률 새로고침'}
+        </button>}
+        {needsLookup && !check.checking && progress.some(item => item.unknown) &&
+          <span role="status">{check.connect ? <a href="/api/auth/solved-ac?purpose=solves">풀이 기록 연결</a>
+            : '확인하지 못한 문제가 있어요. 잠시 후 진행률을 새로고침해 주세요.'}</span>}
+      </div>}
       {(past || scheduled) && <ol className={styles.weeks}>
         {(past?.weeks ?? preview?.weeks ?? weeks).map((week, index) => (
           <li key={index} className={styles.week} data-current={!past && index === next}>
             <div className={styles.weekTitle}>
               <span className={styles.number}>{index + 1}주차</span>
               <h4>{week.topic}</h4>
+              {showProgress && !!week.tasks.length && <span className={styles.tally} data-ready={progress[index].ready}>
+                {progress[index].unknown && (check.checking ? '확인 중 · ' : '확인된 수 · ')}
+                {progress[index].count}/{week.tasks.length}문제
+              </span>}
               {week.done && <span className={styles.complete}>{week.tasks.length ? <><FiCheck aria-hidden />완료</> : '건너뜀'}</span>}
             </div>
             <p className={styles.date}>{range(week)} · 예상 {time(week)}분</p>
             {!past && preview && plan && !week.done && <Difference before={plan.weeks[index]} after={week} />}
             {week.reason && <p className={styles.reason}>{week.reason}</p>}
             {!!week.tasks.length && <ul>
-              {week.tasks.map(task => <Task key={taskKey(task)} {...{ task, reviews, onRetry, onOpenProblem }} />)}
+              {week.tasks.map((task, i) => <Task key={taskKey(task)} {...{ task, reviews, onRetry, onOpenProblem }}
+                status={showProgress ? progress[index].states[i] : undefined} checking={check.checking} />)}
             </ul>}
             {index === last && canEdit && <div className={styles.undo} data-recent={recent === index}>
               <span role="status">{recent === index && (index + 1) + (week.tasks.length ? '주차를 완료했어요.' : '주차를 건너뛰었어요.')}</span>
@@ -277,8 +334,10 @@ function Planner({ memberId, plan: saved, planHistory = [], activities, solves, 
                 <FiRotateCcw aria-hidden />{recent === index ? '실행 취소' : week.tasks.length ? '완료 취소' : '건너뛰기 취소'}
               </button>
             </div>}
+            {index === next && canEdit && !!week.tasks.length && progress[index].ready && !check.checking &&
+              <p role="status" className={styles.success}>이번 주차의 모든 문제를 해결했어요!</p>}
             {index === next && canEdit && <button type="button" className={styles.finish}
-              disabled={!!busy} onClick={complete}><FiCheck aria-hidden />
+              disabled={!!busy || !progress[index].ready || (check.checking && week.tasks.some(task => task.kind === 'problem'))} onClick={complete}><FiCheck aria-hidden />
               {week.tasks.length ? (index + 1) + '주차 완료' : '빈 주차 건너뛰기'}
             </button>}
           </li>
