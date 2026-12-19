@@ -111,6 +111,13 @@
 .review { color: var(--green); }
 .level { color: var(--blue); }
 .root .finish { margin-top: .5rem; font-size: .8125rem; }
+.root .finish:enabled { background: #0966ab; color: white; }
+.tracking { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; margin-top: 1rem; color: var(--muted); font-size: .8125rem; }
+.tracking a { color: var(--blue); }
+.tally { font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; background: var(--tint); padding: .15rem .55rem; border-radius: 1rem; }
+.mark { display: inline-flex; align-items: center; gap: .2rem; margin-right: .55rem; font-weight: 600; }
+.mark[data-passed="true"], .tally[data-ready="true"], .root .success { color: var(--green); }
+.root .success { margin-top: .6rem; font-weight: 600; }
 .history, .undo {
   display: flex;
   flex-wrap: wrap;

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ChatOpenAI } from '@langchain/openai';
 import pg from 'pg';
-import { POST } from '../app/api/curriculum/route.js';
+import { GET, POST } from '../app/api/curriculum/route.js';
 import {
   addDays, assemblePlan, assignCandidates, changeStart, isCurriculum, kstDate, learningSummary,
-  preparePlan, readPlanRequest, targetLevels,
+  preparePlan, readPlanRequest, targetLevels, weekProgress,
 } from '../lib/curriculum.js';
 import { getAuthConfig } from '../lib/memberAuth.js';
 import { saveSolvesGrant } from '../lib/solvesGrant.js';
@@ -21,6 +21,20 @@ const weeks = Array.from({ length: 4 }, (_, i) => ({ start: addDays(start, 7 * i
 const empty = learningSummary({}, now);
 const settings = { goal: 11, minutes: 90, weeks, reviews: [], summary: empty };
 const initial = preparePlan(settings);
+
+test('weekly progress counts solved problems and successful retries separately and keeps completion manual', () => {
+  const week = { start, done: false, tasks: [
+    { kind: 'problem', problemId: '1000' }, { kind: 'review', problemId: '1234' },
+  ] };
+  const pass = { problemId: '1234', kind: 'review', outcome: 'passed', at: new Date(now).toISOString() };
+  assert.equal(weekProgress(week, {}, [pass], [], now).unknown, true);
+  assert.equal(weekProgress(week, { 1000: false }, [pass], [], now).ready, false);
+  assert.equal(weekProgress(week, { 1000: true }, [{ ...pass, kind: 'test' }, { ...pass, at: failed.at }], [], now).count, 1);
+  assert.equal(weekProgress(week, { 1000: true }, [pass, pass], [], now).ready, true);
+  assert.equal(weekProgress(week, { 1000: true }, [], [{ ...note, attempts: [failed, pass] }], now).count, 2);
+  assert.equal(week.done, false);
+  assert.equal(weekProgress(weeks[0], {}).ready, true);
+});
 
 test('28 KST dates, unique solves, no double counting of retry sources and recovery', () => {
   assert.equal(start, '2026-12-18');
@@ -128,6 +142,13 @@ test('API authenticates, enforces quota, verifies unsolved details, isolates AI 
   let reserved = 0;
   t.mock.method(pg.Pool.prototype, 'query', async (sql, values) => {
     if (sql.includes('FROM member_sessions')) return { rows: [{ solved_ac_id: '5', handle: 'secret_handle' }] };
+    if (sql.includes('FROM learning_documents')) {
+      assert.deepEqual(values, ['5']);
+      const groups = [['12345','12346','12347'].map(problemId => ({
+        problemId, kind: 'problem', topic: '연습', minutes: 30, title: '제목', tier: 'Silver',
+      }))];
+      return { rows: [{ content: assemblePlan(initial, { groups }) }] };
+    }
     if (sql.includes('INSERT INTO solved_ac_solves_grants')) {
       grant = { access_token: values[1], access_valid: true };
       return {};
@@ -187,6 +208,10 @@ test('API authenticates, enforces quota, verifies unsolved details, isolates AI 
   assert.equal((await ask()).status, 403);
   assert.equal(reserved, 0);
   await saveSolvesGrant('5', getAuthConfig(), { access_token: 'private-access', scope: 'solves', expires_in: 3600 });
+  const progress = await GET(new Request(origin + '/api/curriculum', { headers: { cookie } }));
+  assert.deepEqual(await progress.json(), { memberId: '5', statuses: { 12345: false, 12346: true } });
+  assert.equal(reserved, 0);
+  checked.length = 0;
   assert.equal((await ask()).status, 429);
   assert.equal(model.mock.callCount(), 0);
   allowed = true;

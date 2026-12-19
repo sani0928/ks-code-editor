@@ -6,10 +6,19 @@ import { themeTemplates } from '../../constants/skeletonCode';
 import { extractCSSVariables } from '../../lib/theme';
 import { renderHtmlPreview } from '../../lib/htmlPreview';
 import { problemImages } from '../../lib/problemImages';
+import { useProblemSolveStatus } from './ProblemSolveStatus';
 
 // Apply the same layout to saved HTML and new problems without changing the source.
-function renderProblemContent(body) {
+function renderProblemContent(body, status) {
   const heading = body.querySelector(':scope > h1');
+  if (heading && status) {
+    const badge = document.createElement('span');
+    badge.className = 'my-solve-status';
+    badge.dataset.solved = String(status === '해결');
+    badge.textContent = status === '해결' ? '✓ 해결' : status;
+    badge.title = 'solved.ac 내 풀이 기록';
+    heading.append(badge);
+  }
   const table = body.querySelector(':scope > table');
   const [time, memory, submissions] = Array.from(table?.rows[0]?.cells ?? [], cell => cell.textContent.trim());
   if (heading && time === '시간 제한' && memory === '메모리 제한' && submissions === '제출' && table.rows[1]) {
@@ -90,7 +99,8 @@ const getCSSVariablesStyle = (themeMode, css) => {
 /**
  * 문제 HTML 미리보기 컴포넌트
  */
-export default function ProblemViewer({ html, css, problemNumber, themeMode = 'dark' }) {
+export default function ProblemViewer({ html, css, problemNumber, memberId, visible, themeMode = 'dark' }) {
+  const status = useProblemSolveStatus(problemNumber, memberId, visible);
   const containerRef = useRef(null);
 
 
@@ -318,6 +328,12 @@ export default function ProblemViewer({ html, css, problemNumber, themeMode = 'd
       }
       
       .html-preview-container h1 { overflow-wrap: anywhere; word-break: keep-all; }
+      .my-solve-status {
+        display: inline-block; vertical-align: middle; margin-inline-start: .6rem;
+        font: 600 13px/1.6 sans-serif; padding: 0 .55rem; border-radius: 1rem;
+        background: color-mix(in srgb, currentColor 12%, transparent); white-space: nowrap;
+      }
+      .my-solve-status[data-solved="true"] { color: ${themeMode === 'light' ? '#08734c' : '#63dfa9'}; }
       .problem-limits { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-weight: 600; margin-bottom: .75rem; }
       .html-preview-container summary { cursor: pointer; padding: .3rem 0; }
       .html-preview-container :is(.katex-display, pre) { max-width: 100%; overflow-x: auto; }
@@ -341,8 +357,9 @@ export default function ProblemViewer({ html, css, problemNumber, themeMode = 'd
       }
     `;
     const allCSS = [cssVariablesStyle, baseStyles, containerStyles].join('\n');
-    renderHtmlPreview(containerRef.current, allCSS, html || '', problemNumber ? `문제 ${problemNumber}` : '문제 미리보기', renderProblemContent);
-  }, [html, css, problemNumber, themeMode]);
+    renderHtmlPreview(containerRef.current, allCSS, html || '', problemNumber ? `문제 ${problemNumber}` : '문제 미리보기',
+      body => renderProblemContent(body, status));
+  }, [html, css, problemNumber, themeMode, status]);
 
   return (
     <div 
