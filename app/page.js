@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
+import EditorPet from "../components/Pet/EditorPet";
 import TitleBar from "../components/UI/TitleBar";
 import useMemberSync from "../hooks/useMemberSync";
 import LearningHub from "../components/learning/LearningHub";
@@ -89,6 +90,7 @@ export default function Home() {
     clearLegacyProfile();
     const authUrl = new URL(window.location.href);
     const authResult = authUrl.searchParams.get("auth");
+    const solvesResult = authUrl.searchParams.get("solves");
     const recommendationConnection = authUrl.searchParams.get("recommendation");
     async function load() {
       try {
@@ -109,7 +111,7 @@ export default function Home() {
             }
             const snapshot = normalizeWorkspace(data.snapshot);
             if (data.snapshot != null && !snapshot) return setLoadError("저장된 작업의 형식을 확인해 주세요.");
-            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, restoreProof: data.restoreProof });
+            workspace = resumeWorkspace(user.id, { snapshot, revision: data.revision, time: data.time, restoreProof: data.restoreProof });
           } catch (error) {
             if (controller.signal.aborted) return;
             workspace = resumeWorkspace(user.id);
@@ -120,6 +122,11 @@ export default function Home() {
         }
         if (controller.signal.aborted) return;
         if (Object.hasOwn(loginErrors, authResult)) setLoginError(loginErrors[authResult]);
+        if (authResult === "success" && user && ["missing-scope", "connection-failed"].includes(solvesResult)) {
+          setLoginError(solvesResult === "missing-scope"
+            ? "로그인했습니다. 풀이 기록 권한이 필요하면 옜다추천에서 연결해 주세요."
+            : "로그인했습니다. 풀이 기록을 저장하지 못했어요. 옜다추천에서 다시 연결해 주세요.");
+        }
         if (authResult === "success" && !user) setLoginError("로그인 세션을 확인하지 못했습니다. 다시 로그인해 주세요.");
         setBoot({ account: user, serverOffset, loginAvailable, workspace, recommendationConnection, authEvent,
           trackVisit: user === null || user?.isAdmin === false });
@@ -128,6 +135,7 @@ export default function Home() {
       } finally {
         if (!controller.signal.aborted && (authResult !== null || recommendationConnection !== null)) {
           authUrl.searchParams.delete("auth");
+          authUrl.searchParams.delete("solves");
           authUrl.searchParams.delete("recommendation");
           window.history.replaceState(null, "", authUrl);
         }
@@ -226,6 +234,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const canAdmin = account?.isAdmin === true;
   const [exampleHint, setExampleHint] = useState(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutMessage, setLogoutMessage] = useState("");
   const dailyUsage = useDailyUsage(account?.id);
   const styleCss = files['style.css'];
   const themeMode = styleCss ? detectThemeMode(styleCss) : 'dark';
@@ -289,7 +298,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   const runner = useCodeExecution(target, problemInfo, batchUnavailable, learning.record);
   const { activeRun } = runner;
   const tests = useTestCases(initial?.testCases, problemInfo, target, runner, batchUnavailable, learning.record);
-  const { testCases, cases, batchResults, addCase, removeCase, batchExecution: evaluationExecution } = tests;
+  const { testCases, cases, batchResults, addCase, removeCase, evaluationExecution } = tests;
   const runUnavailableReason = cases.length ? batchUnavailable : "";
   // Keep old backups accessible without turning defaults or selected samples into extra cases.
   const legacyInput = inputState?.direct ?? files["input.txt"];
@@ -581,6 +590,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         profileTier={profile.info?.tier}
         loginAvailable={loginAvailable}
         onLogout={handleLogout}
+        logoutMessage={logoutMessage} setLogoutMessage={setLogoutMessage}
         isLoggingOut={isLoggingOut}
         onOpenProfile={() => learning.open("profile")}
       />
@@ -592,7 +602,10 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
       {(problemLoadError || loginError) && (
         <div className="workspace-notices" role="status">
           {problemLoadError && <p>{problemLoadError}</p>}
-          {loginError && <p>{loginError}</p>}
+          {loginError && <p>{loginError}{!account && loginAvailable && loginError === loginErrors.cancelled &&
+            <> <a href="/api/auth/solved-ac?purpose=profile">풀이 기록 연결 없이 로그인</a></>}
+            {' '}<button type="button" aria-label="로그인 안내 닫기" onClick={() => setLoginError("")}>닫기</button>
+          </p>}
         </div>
       )}
 
@@ -739,7 +752,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
                   groupVisible={!adminActive && (!isMobile || (mobileView === "code" && activeGroupId === group.id))}
                   codeLanguage={codeLanguage}
                   currentCode={target}
-                  lastExecution={selectChatExecution(target, null, evaluationExecution, batchResults)}
+                  lastExecution={selectChatExecution(target, null, tests.batchExecution, batchResults)}
                   dailyUsage={dailyUsage}
                   exampleHint={exampleHint}
                   onExampleAttached={clearExampleHint}
@@ -787,6 +800,11 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             onMouseDown={handleResizeStart}
           />
 
+          <EditorPet key={account?.id ?? "guest"} memberId={account?.id} tools={tools?.pet} profile={profile} logoutMessage={logoutMessage}
+            studyDay={learning.studyDay} external={learning.external}
+            mobile={isMobile} visible={!adminVisible && !isTerminalCollapsed && (!isMobile || mobileView === "output")}
+            running={activeRun?.kind === "batch"} results={tests.panel.results} target={target} />
+
           <div
             id="terminal-container"
             style={{
@@ -805,7 +823,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
               runUnavailableReason={runUnavailableReason}
               onRunCode={runOrStop}
               evaluation={{ accountId: account?.id, problem: problemInfo, execution: evaluationExecution,
-                batchResults, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
+                recheckTarget: !canEvaluate && !batchUnavailable ? target : null, running: Boolean(runPhase),
+                batchResults, cases, caseCount: cases.length, onAddCounterexample: addCase, onRunCounterexample: tests.runCounterexample,
                 onStopCounterexample: activeRun?.kind === "counterexample" ? runner.stop : undefined,
                 unavailableReason: evaluationUnavailableReason, dailyUsage }}
               isCollapsed={isTerminalCollapsed}

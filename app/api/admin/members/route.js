@@ -21,6 +21,9 @@ const tokenRows = `
   UNION ALL
   SELECT 'evaluation', solved_ac_id, usage_date, model, input_tokens, cached_input_tokens, output_tokens, measured_requests
   FROM member_daily_evaluation_token_usage
+  UNION ALL
+  SELECT 'counterexample', solved_ac_id, usage_date, model, input_tokens, cached_input_tokens, output_tokens, measured_requests
+  FROM member_daily_counterexample_token_usage
 `;
 
 function reply(payload, status = 200) {
@@ -57,7 +60,7 @@ export async function GET(request) {
         SELECT ${usageDate} AS end_date, ${usageDate} - ($1::integer - 1) AS start_date
       ), usage_by_member AS (
         SELECT solved_ac_id, SUM(chatbot_count) AS chatbot, SUM(recommendation_count) AS recommendation,
-          SUM(evaluation_count) AS evaluation, SUM(remote_count) AS remote,
+          SUM(evaluation_count) AS evaluation, SUM(counterexample_count) AS counterexample, SUM(remote_count) AS remote,
           SUM(remote_count::bigint + python_count) AS execution
         FROM member_daily_usage WHERE ${inPeriod} GROUP BY solved_ac_id
       ), tokens AS NOT MATERIALIZED (${tokenRows}), token_rollups AS (
@@ -75,16 +78,18 @@ export async function GET(request) {
       ), usage_totals AS (
         SELECT COALESCE(SUM(chatbot), 0)::text AS chatbot, COALESCE(SUM(recommendation), 0)::text AS recommendation,
           COALESCE(SUM(evaluation), 0)::text AS evaluation, COALESCE(SUM(remote), 0)::text AS remote,
+          COALESCE(SUM(counterexample), 0)::text AS counterexample,
           COALESCE(SUM(execution), 0) AS execution
         FROM usage_by_member
       ), members_with_usage AS (
         SELECT m.solved_ac_id, handle, tier, created_at, last_login_at, daily_limit, is_admin,
           last_seen_at, COALESCE((last_seen_at AT TIME ZONE 'Asia/Seoul')::date,
             (SELECT max(visit_date) FROM monitoring_visits v WHERE v.solved_ac_id = m.solved_ac_id)) AS seen_date,
-          COALESCE(u.chatbot, 0) + COALESCE(u.recommendation, 0) + COALESCE(u.evaluation, 0) AS request_total,
+          COALESCE(u.chatbot, 0) + COALESCE(u.recommendation, 0) + COALESCE(u.evaluation, 0) + COALESCE(u.counterexample, 0) AS request_total,
           COALESCE(u.remote, 0) AS remote_total, COALESCE(u.execution, 0) AS execution_total, COALESCE(t.total, 0) AS token_total,
           jsonb_build_object('chatbot', COALESCE(u.chatbot, 0)::text,
-            'recommendation', COALESCE(u.recommendation, 0)::text, 'evaluation', COALESCE(u.evaluation, 0)::text) AS ai_requests,
+            'recommendation', COALESCE(u.recommendation, 0)::text, 'evaluation', COALESCE(u.evaluation, 0)::text,
+            'counterexample', COALESCE(u.counterexample, 0)::text) AS ai_requests,
           COALESCE(t.by_feature, '{}'::jsonb) AS ai_tokens
         FROM members m LEFT JOIN usage_by_member u USING (solved_ac_id) LEFT JOIN tokens_by_member t USING (solved_ac_id)
         WHERE ($2 = '' OR strpos(lower(handle), lower($2)) > 0 OR m.solved_ac_id::text = $2)

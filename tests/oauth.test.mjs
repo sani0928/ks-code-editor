@@ -29,7 +29,7 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
   assert.equal(authorize.origin + authorize.pathname, 'https://solved.ac/oauth/authorize');
   assert.equal(authorize.searchParams.get('client_id'), 'fixture-id');
   assert.equal(authorize.searchParams.get('redirect_uri'), redirectUri);
-  assert.equal(authorize.searchParams.get('scope'), 'profile');
+  assert.equal(authorize.searchParams.get('scope'), 'profile solves offline.access');
   assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(authorize.searchParams.get('client_secret'), null);
   assert.match(redirect.headers.get('set-cookie'), /^__Host-ksc-oauth=.*Path=\/; HttpOnly; SameSite=Lax; Secure$/);
@@ -92,7 +92,9 @@ test('solved.ac login validates PKCE, binds the profile to the member, and revok
   });
 
   const login = await complete(query);
-  assert.equal(location(login).href, `${origin}/?auth=success`);
+  assert.equal(location(login).searchParams.get('auth'), 'success');
+  assert.equal(location(login).searchParams.get('solves'), 'missing-scope');
+  assert.equal(location(login).searchParams.has('recommendation'), false);
   const [clearedFlow, sessionCookie] = login.headers.getSetCookie();
   assert.match(clearedFlow, /^__Host-ksc-oauth=; Max-Age=0;/);
   assert.match(sessionCookie, /^__Host-ksc-session-\d{13}-[a-f0-9]{16}=.*; Max-Age=2592000; Path=\/; HttpOnly; SameSite=Lax; Secure$/);

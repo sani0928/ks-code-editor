@@ -42,9 +42,11 @@ test('guest revisions reject stale tabs and preserve both versions for a reversi
   browser(t);
   const first = work('A', '1');
   const second = work('B', '2');
-  assert.equal((await saveGuest(0, first)).revision, 1);
+  const saved = await saveGuest(0, first);
+  assert.equal(saved.revision, 1);
+  assert.ok(Number.isSafeInteger(saved.time));
   const conflict = await saveGuest(0, second);
-  assert.deepEqual(conflict, { revision: 1, snapshot: first, conflict: true });
+  assert.deepEqual(conflict, { revision: 1, snapshot: first, conflict: true, time: saved.time });
   assert.deepEqual(readGuest().snapshot, first);
   rememberVersion(null, first, '충돌 상대본');
   rememberVersion(null, second, '복원 직전');

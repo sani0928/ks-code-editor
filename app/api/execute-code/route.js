@@ -161,7 +161,13 @@ export async function POST(request) {
       }),
     });
     if (!response.ok) {
-      await response.body?.cancel();
+      if (onlineCompilerKey && response.status === 404) {
+        const error = await response.json().catch(() => null);
+        if (error?.message === 'Invalid or inactive API key') {
+          return errorResponse(502, '원격 실행 서비스의 API 키가 유효하지 않거나 비활성 상태입니다.', 'provider_auth');
+        }
+      }
+      if (!response.bodyUsed) await response.body?.cancel();
       return errorResponse(502, `실행 서비스가 요청을 처리하지 못했습니다 (HTTP ${response.status}).`);
     }
     const result = await readResult(response, language);

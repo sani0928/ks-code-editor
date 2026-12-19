@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PiCaretRightBold, PiCheckCircleBold, PiPlayBold, PiPlusBold, PiQuestionBold,
@@ -8,11 +8,12 @@ import {
 } from 'react-icons/pi';
 import {
   codeEvaluationPoints, counterexampleCase, evaluationInput, evaluationKey, evaluationRows, evaluationTotals,
-  isCodeEvaluationResult, missingImpact,
+  duplicateInput, excludedInputs, isCodeEvaluationResult, missingImpact, suggestedCase,
 } from '../../lib/codeEvaluation';
 import { evaluationHistory, loadCodeEvaluation, saveCodeEvaluation } from '../../lib/storage';
 import { exampleOutputsMatch, firstDiffLine } from '../../lib/exampleComparison';
 import { directEvidence, reviewAttempt } from '../../lib/reviewNotebook';
+import { caseCodeKey, problemCases, rememberCase, replayCase, sharedCaseAdapter, sharedEvidence } from '../../lib/sharedCases';
 
 const statusLabels = {
   passed: '통과', failed: '불일치', error: '실행 오류', unverified: '기대 출력 확인 필요',
@@ -26,6 +27,7 @@ const failureStatuses = new Set(['failed', 'error', 'compile_error', 'runtime_er
 
 function evidenceRows(input) {
   if (input.execution.status === 'batch') return input.batch;
+  if (input.execution.status === 'unavailable') return [];
   const { execution, sample } = input;
   const status = execution.status !== 'success' ? execution.status
     : !sample ? 'unverified' : exampleOutputsMatch(execution.stdout, sample.expected) ? 'passed' : 'failed';
@@ -42,11 +44,11 @@ function TestStatus({ status, children }) {
   </span>;
 }
 
-function TestOutput({ row }) {
+function TestOutput({ row, estimated = false }) {
   const diff = row.status === 'failed' ? firstDiffLine(row.actual, row.expected) : null;
   return <dl className="evaluation-output">
     <div><dt>입력</dt><dd><pre>{row.input || '(빈 입력)'}</pre></dd></div>
-    <div><dt>기대 출력</dt><dd><pre>{row.expected === null ? '미제공' : row.expected || '(빈 출력)'}</pre></dd></div>
+    <div><dt>{estimated ? 'AI 예상 출력' : '기대 출력'}</dt><dd><pre>{row.expected === null ? '미제공' : row.expected || '(빈 출력)'}</pre></dd></div>
     {row.actual !== undefined && <div><dt>실제 출력{diff && <span data-verdict="failed"> · 첫 차이 {diff}행</span>}</dt><dd>
       <pre data-verdict={row.status}>{row.actual === null ? '없음' : row.actual || '(빈 출력)'}</pre>
     </dd></div>}
@@ -54,30 +56,131 @@ function TestOutput({ row }) {
   </dl>;
 }
 
-function Counterexample({ view, onAdd, onRun }) {
-  const [added, setAdded] = useState(false);
+function ConfirmedFailures({ view }) {
+  const failures = (view.allRows ?? view.rows ?? []).filter(row => failureStatuses.has(row.status));
+  if (!failures.length) return null;
+  return <section className="evaluation-failures">
+    <strong>실행에서 확인된 실패·오류 {failures.length}건</strong>
+    {failures.map((row, i) => <details key={row.id} className="evaluation-row" open={!view.searchOnly && i === 0}>
+      <summary><PiCaretRightBold aria-hidden="true" /><strong>사례 {i + 1}</strong>
+        <span>{sourceLabels[row.source]}</span><TestStatus status={row.status} /></summary>
+      <TestOutput row={row} />
+    </details>)}
+  </section>;
+}
+
+function BoundaryGraphic() {
+  return <svg className="boundary-graphic" viewBox="0 0 148 90" aria-hidden="true" fill="none">
+    <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path opacity=".45" strokeDasharray="3 5" d="M6 50h132M25 22h94M25 76h94" />
+      <path opacity=".55" d="M12 44v12m14-9v6m14-9v12m14-9v6m65-6v6m14-9v12" />
+      <rect x="59" y="15" width="56" height="56" rx="12" fill="var(--color-bg-main)" strokeWidth="3" />
+      <path d="M74 31h-5v24h5m26 0h5V31h-5" />
+      <path d="m87 34 9 9-9 9-9-9z" fill="currentColor" />
+      <path d="M44 10v12m-6-6h12m74 8v8m-4-4h8" />
+    </g>
+  </svg>;
+}
+
+function Counterexample({ view, onAdd, onRun, dailyUsage }) {
+  const [items, setItems] = useState(view.shared ?? []);
+  const initial = view.result?.counterexample;
+  const [proposal, setProposal] = useState(() => items.find(e => initial && duplicateInput(e.input, [initial.input])) ?? initial ?? items[0] ?? null);
+  const [addedInputs, setAddedInputs] = useState([]);
+  const added = proposal && duplicateInput(proposal.input, addedInputs);
   const [busy, setBusy] = useState('');
-  const [outcome, setOutcome] = useState(null);
+  const [outcome, setOutcome] = useState(() => replayCase(proposal, view.codeKey, view.problem, view.references ?? view.rows));
+  const [storageError, setStorageError] = useState(view.storageError);
   const [message, setMessage] = useState('');
-  const { test, basis } = counterexampleCase(view.result.counterexample, view.problem, view.rows, view.caseId);
+  const [feedback, setFeedback] = useState('');
+  const remote = view.input.language !== 'python';
+  const [automatic, setAutomatic] = useState(!remote);
+  const request = useRef(null);
+  const seen = useRef([]);
+  useEffect(() => () => request.current?.abort(), []);
+  const rows = view.references ?? view.allRows ?? view.rows;
+  const candidate = item => counterexampleCase(item, view.problem, rows, item.id ?? view.caseId);
+  const { test, basis } = proposal ? candidate(proposal) : {};
+  const duplicate = proposal && duplicateInput(proposal.input, view.known ?? rows.map(row => row.input));
+  const exhausted = dailyUsage?.usage?.remaining === 0;
+
+  function remember(item, row) {
+    try {
+      const entry = rememberCase(view, item, item.origin ?? 'search', row);
+      if (!entry) return item;
+      setItems(list => [entry, ...list.filter(e => !duplicateInput(entry.input, [e.input]))].slice(0, 50));
+      setProposal(entry);
+      setStorageError(false);
+      return entry;
+    } catch {
+      setStorageError(true);
+      return item;
+    }
+  }
+
+  async function execute(item, source) {
+    setBusy('run');
+    setMessage('');
+    setOutcome(null);
+    const result = await onRun(item);
+    if (result?.stale || result?.id !== item.id || result.input !== item.input || result.expected !== item.expected)
+      throw new Error('코드가 변경됐거나 실행 결과를 확인할 수 없어요. 다시 실행해 주세요.');
+    if (result.status === 'cancelled') return setMessage('실행을 중지했어요.');
+    const [row] = evaluationRows([{ ...result, ...item }]);
+    if (!row) throw new Error('실행 결과를 확인할 수 없어요.');
+    remember(source, row);
+    setOutcome(row);
+  }
+
+  async function search() {
+    if (request.current || busy || !onRun || exhausted) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy('search');
+    setFeedback('');
+    try {
+      const known = [...(proposal ? [proposal.input] : []), ...items.map(e => e.input), ...seen.current, ...(view.known ?? [])];
+      const response = await fetch('/api/code-evaluation', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...view.input, mode: 'counterexample', excludeInputs: excludedInputs(known) }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)]),
+      });
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) {
+        if (data.code === 'DAILY_LIMIT') dailyUsage.markExhausted(data.quota);
+        throw new Error(data.error || '반례를 찾지 못했어요. 다시 시도해 주세요.');
+      }
+      const next = suggestedCase(data.counterexample);
+      if (data.duplicate || (next && duplicateInput(next.input, known)))
+        return setFeedback('이미 확인한 입력과 같아 새로 실행하지 않았어요.');
+      if (!next) return setFeedback('새로운 반례를 찾지 못했어요. 정답을 보장하지는 않아요.');
+      if (proposal) seen.current = [proposal.input, ...seen.current].slice(0, 100);
+      next.id = 'ai:' + crypto.randomUUID();
+      setProposal(next);
+      setOutcome(null);
+      setMessage('');
+      const saved = remember(next);
+      setFeedback('새 입력을 찾았어요.');
+      if (automatic) await execute(candidate(saved).test, saved);
+    } catch (error) {
+      setFeedback(controller.signal.aborted ? '탐색을 중지했어요.' :
+        error.name === 'TimeoutError' ? '탐색 시간이 초과됐어요.' : error.message);
+    } finally {
+      request.current = null;
+      setBusy('');
+      void dailyUsage.refresh();
+    }
+  }
 
   async function perform(action) {
-    setBusy(action);
     setMessage('');
     try {
       if (action === 'add') {
+        setBusy('add');
         if (await onAdd(test) === false) throw new Error('테스트를 추가하지 못했어요.');
-        setAdded(true);
-      } else {
-        setOutcome(null);
-        const result = await onRun(test);
-        if (result?.stale || result?.id !== test.id || result.input !== test.input || result.expected !== test.expected)
-          throw new Error('현재 코드의 반례 실행 결과를 확인할 수 없어요.');
-        if (result.status === 'cancelled') return setMessage('실행을 중지했어요.');
-        const [row] = evaluationRows([{ ...result, ...test }]);
-        if (!row) throw new Error('실행 결과를 확인할 수 없어요.');
-        setOutcome(row);
-      }
+        setAddedInputs(previous => [...previous, test.input]);
+      } else await execute(test, proposal);
     } catch (error) {
       setMessage(error?.message || '다시 시도해 주세요.');
     } finally {
@@ -85,26 +188,70 @@ function Counterexample({ view, onAdd, onRun }) {
     }
   }
 
+  const previous = proposal?.codeKey && proposal.codeKey !== view.codeKey;
   return <section className="evaluation-proposal">
-    <p>{view.result.counterexample.reason}</p>
-    <p className="evaluation-note">{basis ? `기대 출력 확인 · ${basis}와 일치` : '기대 출력 확인 필요 · 실행해도 통과로 집계하지 않아요.'}</p>
-    <TestOutput row={outcome ?? test} />
-    <div className="evaluation-actions">
-      <button type="button" disabled={!onRun || !!busy} onClick={() => perform('run')}>
-        <PiPlayBold aria-hidden="true" />{busy === 'run' ? '실행 중' : '현재 코드로 실행'}
-      </button>
-      <button type="button" disabled={!onAdd || !!busy || added} onClick={() => perform('add')}>
-        {added ? <PiCheckCircleBold aria-hidden="true" /> : <PiPlusBold aria-hidden="true" />}
-        {added ? '테스트에 추가됨' : '테스트에 추가'}
-      </button>
-    </div>
-    <div role="status">
-      {message && <p>{message}</p>}
-      {outcome && <>
-        <TestStatus status={outcome.status}>{outcome.status === 'failed' && '반례 확인 · 실제 출력 불일치'}</TestStatus>
-        <p className="evaluation-note">이번 실행은 위 평가 점수에 포함되지 않았어요.</p>
-      </>}
-    </div>
+    {view.recheckOnly ? <p className="evaluation-search">저장된 입력은 바로 실행할 수 있어요. 새 반례를 찾으려면 전체 테스트를 실행해 주세요.</p> : <div className="evaluation-search">
+      {!proposal && <div className="boundary-intro">
+        <div><h3>예제에서 놓친 조건을 찾아볼까요?</h3>
+          <p>AI가 문제 조건과 코드를 살펴보고, 경계값이나 예외 상황에서 풀이가 틀릴 수 있는 입력을 제안해요.</p>
+        </div>
+        <BoundaryGraphic />
+      </div>}
+      <div className="evaluation-actions">
+        {busy === 'search'
+          ? <button type="button" onClick={() => request.current?.abort()}>탐색 중지</button>
+          : <button type="button" onClick={search} disabled={!!busy || !onRun || exhausted}>
+            {proposal ? '새 반례 탐색' : '옜다반례'}
+          </button>}
+        <span className="boundary-cost">AI 한도 1회를 사용해요.</span>
+        <label><input type="checkbox" disabled={!!busy} checked={automatic}
+          onChange={event => setAutomatic(event.target.checked)} /> 현재 코드로 자동 실행</label>
+      </div>
+      {remote && automatic && <p className="evaluation-note">새 입력이 나오면 원격 실행 1회가 집계돼요.</p>}
+      <div role="status">{busy === 'search' ? '중복되지 않는 반례를 찾고 있어요…' : feedback || (exhausted && '오늘의 AI 사용 한도를 모두 사용했어요.')}</div>
+    </div>}
+    {storageError && <p role="alert">반례를 저장하거나 불러오지 못했어요. 브라우저 저장 공간을 확인해 주세요.</p>}
+    {items.length > 0 && <label className="evaluation-shared">저장된 반례 · {items.length}
+      <select disabled={!!busy} value={proposal?.id ?? ''} onChange={event => {
+        const selected = items.find(e => e.id === event.target.value);
+        setProposal(selected);
+        setOutcome(replayCase(selected, view.codeKey, view.problem, rows));
+        setMessage('');
+        setFeedback('');
+      }}>
+        {!items.includes(proposal) && <option value={proposal?.id ?? ''}>현재 제안</option>}
+        {items.map((e, i) => <option key={e.id} value={e.id}>
+          {i + 1}. {e.origin === 'evaluation' ? '옜다평가' : '옜다반례'} · {e.codeKey === view.codeKey ? '현재 코드' : '이전 코드'} · {e.input.trim().replace(/\s+/g, ' ').slice(0, 42) || '빈 입력'}
+        </option>)}
+      </select>
+    </label>}
+    {proposal && <article className="boundary-result">
+      <div className="boundary-heading">
+        <h3>확인할 조건</h3>
+        {outcome ? <TestStatus status={outcome.status}>{outcome.status === 'failed' && '반례 확인 · 실제 출력 불일치'}</TestStatus>
+          : <span>{busy === 'run' ? '실행 중' : previous ? '이전 코드 · 재검증 필요' : '미실행'}</span>}
+      </div>
+      <p>{proposal.reason || '현재 코드로 실행해 출력을 비교해 보세요.'}</p>
+      {duplicate && <p className="evaluation-note">기존 예제 또는 테스트와 같은 입력이에요.</p>}
+      <TestOutput row={outcome ?? test} estimated={!basis} />
+      <div className="boundary-verdict" role="status">
+        {outcome?.status === 'unverified' && outcome.expected !== null && <strong>{exampleOutputsMatch(outcome.actual, outcome.expected)
+          ? 'AI 예상과 실제 출력이 같아요.' : 'AI 예상과 실제 출력이 달라요.'}</strong>}
+        <p>{basis ? `기대 출력 확인 · ${basis}와 일치` : outcome?.status === 'unverified'
+          ? '문제 조건에 맞는 출력인지 직접 확인해 주세요.' : '기대 출력 확인 필요 · AI 예상만으로 정답 여부를 판정하지 않아요.'}</p>
+        {outcome && !view.searchOnly && <p>이 실행으로 평가 점수는 바뀌지 않아요.</p>}
+      </div>
+      <div className="evaluation-actions">
+        <button type="button" disabled={!onRun || !!busy} onClick={() => perform('run')}>
+          <PiPlayBold aria-hidden="true" />{busy === 'run' ? '실행 중' : previous ? '현재 코드로 재검증' : '현재 코드로 실행'}
+        </button>
+        <button type="button" disabled={!onAdd || !!busy || added || duplicate} onClick={() => perform('add')}>
+          <PiPlusBold aria-hidden="true" />{added ? '테스트에 추가됨' : '테스트에 추가'}
+        </button>
+      </div>
+      {message && <p role="status">{message}</p>}
+    </article>}
+    <ConfirmedFailures view={view} />
   </section>;
 }
 
@@ -174,15 +321,16 @@ function Deductions({ view: { input, rows, result } }) {
   });
 }
 
-function EvaluationDetails({ view, onAdd, onRun, onRecord }) {
+function EvaluationDetails({ view, onAdd, onRun, onRecord, dailyUsage }) {
   const [selected, setSelected] = useState(0);
   const details = useRef(null);
   const tabs = [
-    ['실행 근거', <RunEvidence key="runs" view={view} onRecord={onRecord} />],
+    ...(view.input.execution.status === 'unavailable' ? [] : [['실행 근거', <RunEvidence key="runs" view={view} onRecord={onRecord} />]]),
     ['AI 분석', <Analysis key="analysis" view={view} />],
   ];
   if (view.result.deductions.length) tabs.push(['감점 근거', <Deductions key="deductions" view={view} />]);
-  if (view.result.counterexample) tabs.push(['AI 반례', <Counterexample key="proposal" view={view} onAdd={onAdd} onRun={onRun} />]);
+  tabs.push(['옜다반례',
+    <Counterexample key="proposal" view={view} onAdd={onAdd} onRun={onRun} dailyUsage={dailyUsage} />]);
 
   function select(index) {
     const group = details.current;
@@ -241,7 +389,7 @@ function ScoreHistory({ history, result }) {
   </details>;
 }
 
-export function EvaluationDialog({ view, close, retry, onStopCounterexample, onAdd, onRun, onRecordMistake }) {
+export function EvaluationDialog({ view, close, retry, onStopCounterexample, onAdd, onRun, onRecordMistake, dailyUsage }) {
   const dialog = useRef(null);
   useEffect(() => {
     const element = dialog.current;
@@ -249,6 +397,8 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
   }, []);
 
   const { filename, problem, result, fromCache, error } = view;
+  const codeOnly = view.input?.execution.status === 'unavailable' || view.execution?.status === 'unavailable';
+  const maxScore = codeOnly ? 75 : 100;
   function record(row) {
     const evidence = view.input.execution.status === 'batch' ? row : directEvidence(problem, view.execution);
     if (!evidence) return;
@@ -258,25 +408,27 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
   }
   const title = problem.title.replace(/\b([A-Za-z])\s*\+\s*(?=[A-Za-z]\b)/g, '$1 + ');
   return (
-    <dialog ref={dialog} className="code-evaluation-dialog" aria-labelledby="code-evaluation-title" onClose={close}>
+    <dialog ref={dialog} className="code-evaluation-dialog" data-counterexample={view.searchOnly || undefined} aria-labelledby="code-evaluation-title" onClose={close}>
       <header>
         <div>
-          <h2 id="code-evaluation-title">옜다평가</h2>
+          <h2 id="code-evaluation-title">{view.searchOnly ? '옜다반례' : '옜다평가'}</h2>
           <p>문제 {problem.problemId}번 · {title} / {filename}</p>
         </div>
-        {onStopCounterexample && <button type="button" onClick={onStopCounterexample}>반례 중지</button>}
+        {onStopCounterexample && <button type="button" className="boundary-stop" onClick={onStopCounterexample}>실행 중지</button>}
         <button type="button" aria-label="닫기" onClick={() => dialog.current.close()}><PiXBold aria-hidden="true" /></button>
       </header>
       <div className="code-evaluation-content">
-        {result ? <>
+        {codeOnly && <p className="evaluation-note">원격 실행 결과가 없어 문제와 코드만 분석해요. {view.searchOnly
+          ? '제안한 반례는 실행으로 확인되지 않았어요.' : '실행 25점은 제외하고 75점 만점으로 평가해요.'}</p>}
+        {view.searchOnly && view.input ? <Counterexample view={view} onAdd={onAdd} onRun={onRun} dailyUsage={dailyUsage} /> : result ? <>
           <div className="evaluation-summary" role="status">
             <div>
-              <strong data-score-band={scoreBand(result.score)}>{result.score}<small> / 100점</small></strong>
+              <strong data-score-band={scoreBand(result.score * 100 / maxScore)}>{result.score}<small> / {maxScore}점</small></strong>
               <p>백준 채점 미확인</p>
               <p>평가 기준 v{result.version}{fromCache && ' · 저장된 평가'}</p>
             </div>
             <dl className="evaluation-points">
-              {Object.entries(codeEvaluationPoints).map(([key, max]) => <div key={key}>
+              {Object.entries(codeEvaluationPoints).map(([key, max]) => result.points[key] !== null && <div key={key}>
                 <dt>{pointLabels[key]}</dt>
                 <dd>
                   <span aria-hidden="true"><span style={{ width: `${result.points[key] / max * 100}%` }} /></span>
@@ -285,9 +437,10 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
               </div>)}
             </dl>
           </div>
+          {view.newCase && <p className="evaluation-note">새로운 반례 발견 · 옜다반례 탭에서 확인하세요. 저장된 점수는 그대로예요.</p>}
           <ScoreHistory history={view.history} result={result} />
           <dl className="evaluation-feedback">
-            <div><dt><PiTargetBold aria-hidden="true" />{result.score === 100 ? '한마디' : '먼저 고칠 점'}</dt><dd>{result.improvement}</dd></div>
+            <div><dt><PiTargetBold aria-hidden="true" />{result.score === maxScore ? '한마디' : '먼저 고칠 점'}</dt><dd>{result.improvement}</dd></div>
             <div><dt><PiThumbsUpBold aria-hidden="true" />좋은 점</dt><dd>{result.strength}</dd></div>
           </dl>
           {result.missing.length > 0 && <details className="evaluation-missing">
@@ -297,11 +450,12 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
           {onRecordMistake && view.rows.length > 0 && <p className="evaluation-note">
             실행 근거에서 테스트를 펼치면 평가와 함께 오답노트에 기록할 수 있어요.
           </p>}
-          <EvaluationDetails view={view} onAdd={onAdd} onRun={onRun} onRecord={onRecordMistake && record} />
+          <EvaluationDetails view={view} onAdd={onAdd} onRun={onRun} dailyUsage={dailyUsage} onRecord={onRecordMistake && record} />
         </> : error ? <>
           <p role="alert">{error}</p>
+          <ConfirmedFailures view={view} />
           {retry && <button type="button" onClick={retry}>다시 시도</button>}
-        </> : <p role="status">코드와 실행 결과를 종합해서 평가중이에요<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
+        </> : <p role="status">{view.searchOnly ? '저장된 반례를 확인하고 있어요' : codeOnly ? '문제와 코드를 분석하고 있어요' : '코드와 실행 결과를 종합해서 평가중이에요'}<span className="chat-loading-dots" aria-hidden="true">...</span></p>}
       </div>
     </dialog>
   );
@@ -309,12 +463,12 @@ export function EvaluationDialog({ view, close, retry, onStopCounterexample, onA
 
 export default function CodeEvaluation(props) {
   const { accountId, problem, execution } = props;
-  const run = execution?.run;
+  const run = props.recheckTarget ?? execution?.run;
   const identity = JSON.stringify([accountId, problem?.problemId, run?.filename, run?.revision]);
   return <EvaluationControl key={identity} {...props} />;
 }
 
-function EvaluationControl({ accountId, problem, execution, unavailableReason, dailyUsage, batchResults = [], caseCount,
+function EvaluationControl({ accountId, problem, execution, recheckTarget, running, unavailableReason, dailyUsage, batchResults = [], caseCount, cases = [],
   onAddCounterexample, onRunCounterexample, onStopCounterexample, onRecordMistake }) {
   const [view, setView] = useState(null);
   const [open, setOpen] = useState(false);
@@ -322,31 +476,72 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
   const request = useRef(null);
   const unavailable = Boolean(unavailableReason || !accountId || !problem || !execution?.run
     || String(problem.problemId) !== execution.run.problemId);
+  const archive = useMemo(() => sharedCaseAdapter(accountId), [accountId]);
+  const canRecheck = useSyncExternalStore(archive.subscribeView, () => {
+    if (!accountId || !problem || !recheckTarget || running) return false;
+    try { return Boolean(archive.read()?.some(e => e.problemId === String(problem.problemId))); }
+    catch { return false; }
+  }, () => false);
   useEffect(() => () => request.current?.abort(), []);
 
-  async function evaluate() {
-    if (unavailable || request.current) return;
-    const run = execution.run;
-    const context = { filename: run.filename, problem };
+  async function evaluate(searchOnly = false) {
+    const recheckOnly = searchOnly && canRecheck;
+    if ((unavailable && !recheckOnly) || request.current) return;
+    const run = recheckOnly ? recheckTarget : execution.run;
+    const context = { filename: run.filename, problem, accountId, recheckOnly, searchOnly };
     const controller = new AbortController();
     request.current = controller;
     setOpen(true);
     setPending(true);
-    setView(context);
+    setView({ ...context, execution });
     let contactedServer = false;
     try {
-      const input = evaluationInput(run, problem, execution, batchResults, caseCount);
+      let shared = [];
+      try {
+        context.codeKey = await caseCodeKey(run);
+        shared = problemCases(archive.read() ?? [], problem.problemId, context.codeKey);
+      } catch { context.storageError = true; }
+      if (controller.signal.aborted) return;
+      const references = [...cases, ...evaluationRows(batchResults)];
+      const extra = searchOnly || execution.status === 'unavailable' ? []
+        : sharedEvidence(shared, context.codeKey, problem, references, batchResults);
+      const input = recheckOnly ? { language: run.language, code: run.code, execution: { status: 'not_run' } }
+        : evaluationInput(run, problem, execution, [...batchResults, ...extra], (caseCount ?? 0) + extra.length);
+      const rows = recheckOnly ? [] : evidenceRows(input);
+      const allRows = batchResults.length ? evaluationRows(batchResults) : rows;
+      const known = [...(problem.sampleInputs ?? []), ...cases.map(item => item.input), ...allRows.map(row => row.input)];
+      const evidence = { ...context, execution, input, rows, known, allRows, references, shared };
+      if (searchOnly) {
+        setView({ ...evidence, searchOnly: true });
+        return;
+      }
+      input.excludeInputs = excludedInputs(known);
       const key = await evaluationKey(input, run, execution).catch(() => null);
       if (controller.signal.aborted) return;
-      const snapshot = { ...context, execution, input, rows: evidenceRows(input), caseId: 'ai:' + (key || Date.now()),
-        history: evaluationHistory(accountId, problem.problemId, key) };
+      // Discovery history steers suggestions but must not invalidate an unchanged score.
+      input.excludeInputs = excludedInputs([...shared.map(e => e.input), ...known]);
+      const snapshot = { ...evidence, caseId: 'ai:' + (key || Date.now()),
+        history: evaluationHistory(accountId, problem.problemId, key).filter(entry =>
+          (entry.result.evidence === 'unavailable') === (input.execution.status === 'unavailable')) };
       const cached = key && loadCodeEvaluation(accountId, key);
+      function showResult(result, fromCache) {
+        const item = result.counterexample;
+        if (item && !shared.some(e => duplicateInput(item.input, [e.input]))) {
+          try {
+            const entry = rememberCase(snapshot, item, 'evaluation');
+            if (entry) snapshot.shared = [entry, ...shared].slice(0, 50);
+          } catch { snapshot.storageError = true; }
+        }
+        const at = fromCache && evaluationHistory(accountId, problem.problemId, null).find(e => e.key === key)?.at;
+        const newCase = at && shared.some(e => e.origin === 'search' && e.codeKey === context.codeKey && e.at > at);
+        setView({ ...snapshot, result, fromCache, newCase });
+      }
       if (cached) {
-        setView({ ...snapshot, result: cached, fromCache: true });
+        showResult(cached, true);
         return;
       }
       if (dailyUsage.usage?.remaining === 0) {
-        setView({ ...context, error: '오늘의 AI 사용 한도를 모두 사용했어요.', quota: true });
+        setView({ ...evidence, error: '오늘의 AI 사용 한도를 모두 사용했어요.', quota: true });
         return;
       }
       contactedServer = true;
@@ -359,15 +554,17 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
       if (!response.ok) {
         const quota = result?.code === 'DAILY_LIMIT';
         if (quota) dailyUsage.markExhausted(result.quota);
-        setView({ ...context, error: result?.error || '평가 서버가 응답하지 않았어요. 다시 시도해 주세요.', quota });
+        setView({ ...evidence, error: result?.error || '평가 서버가 응답하지 않았어요. 다시 시도해 주세요.', quota });
       } else if (isCodeEvaluationResult(result)) {
+        if (result.counterexample && duplicateInput(result.counterexample.input, [...known, ...shared.map(e => e.input)]))
+          result.counterexample = null;
         if (key && !(input.problem.images.length && result.missing.includes('images'))) saveCodeEvaluation(accountId, key, result, problem.problemId);
-        setView({ ...snapshot, result });
+        showResult(result, false);
       } else {
         throw new Error('평가 결과를 읽지 못했습니다. 다시 시도해 주세요.');
       }
     } catch (error) {
-      if (!controller.signal.aborted) setView({ ...context,
+      if (!controller.signal.aborted) setView({ ...context, allRows: evaluationRows(batchResults),
         error: error.name === 'TimeoutError' ? '평가 시간이 초과됐습니다.' : error.message || '평가를 가져오지 못했습니다.' });
     } finally {
       if (!controller.signal.aborted) {
@@ -379,16 +576,20 @@ function EvaluationControl({ accountId, problem, execution, unavailableReason, d
   }
 
   return <>
-    <span className="execution-evaluation-control" title={unavailableReason || undefined}>
-      <button type="button" className="execution-evaluation" disabled={unavailable || pending} onClick={evaluate}>
+    <span className="execution-evaluation-control" title={unavailableReason || (execution?.status === 'unavailable' ? '실행 결과 없이 코드만 평가해요 (75점 만점)' : undefined)}>
+      <button type="button" className="execution-evaluation" disabled={unavailable || pending} onClick={() => evaluate()}>
         옜다평가
+      </button>
+      <button type="button" className="execution-find-case" aria-label="옜다반례" title={canRecheck ? '옜다반례 · 저장된 반례 재검증' : unavailableReason?.replace('옜다평가', '옜다반례') || '옜다반례 · 코드가 놓친 입력 탐색'}
+        disabled={(unavailable && !canRecheck) || pending} onClick={() => evaluate(true)}>
+        옜다반례
       </button>
     </span>
     {/* The terminal is hidden when a narrow viewport switches to the code view. */}
-    {open && view && (!view.input || view.input.code === execution?.run?.code) && createPortal(
-      <EvaluationDialog view={view} close={() => setOpen(false)}
+    {open && view && (!view.input || view.input.code === (view.recheckOnly ? recheckTarget : execution?.run)?.code) && createPortal(
+      <EvaluationDialog view={view} dailyUsage={dailyUsage} close={() => { onStopCounterexample?.(); setOpen(false); }}
         onRecordMistake={onRecordMistake}
-        onStopCounterexample={onStopCounterexample} onAdd={unavailable ? undefined : onAddCounterexample} onRun={unavailable ? undefined : onRunCounterexample}
-        retry={view.error && !view.quota && !pending && !unavailable ? evaluate : undefined} />, document.body)}
+        onStopCounterexample={onStopCounterexample} onAdd={unavailable && !canRecheck ? undefined : onAddCounterexample} onRun={unavailable && !canRecheck ? undefined : onRunCounterexample}
+        retry={view.error && !view.quota && !pending && !unavailable ? () => evaluate() : undefined} />, document.body)}
   </>;
 }

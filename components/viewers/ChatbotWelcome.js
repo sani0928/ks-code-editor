@@ -17,8 +17,8 @@ export default function ChatbotWelcome({ loginAvailable }) {
             <dd>막힌 지점에서 다음에 볼 단서를 알려줘요. 5단계에서 직접 열기 전까지 정답을 가려요.</dd>
           </div>
           <div>
-            <dt>반례 찾기</dt>
-            <dd>내 코드가 놓친 조건을 작은 반례로 확인할 수 있어요.</dd>
+            <dt>반례 질문</dt>
+            <dd>놓친 조건을 대화로 짚어 봐요. 반례를 직접 실행하려면 OUTPUT의 옜다반례를 열어 주세요.</dd>
           </div>
           <div>
             <dt>실행 결과 점검</dt>

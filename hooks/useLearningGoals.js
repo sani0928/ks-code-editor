@@ -82,6 +82,7 @@ export function useLearningGoals(memberId, handleError, tab, data, external, ref
       const next = await requestLearning(memberId, { kind: 'settings', revision: record.revision, value }, '/goals');
       if (request === generation.current) {
         setRecord(next);
+        if (next.settings.enabled && (showing || widget)) void refreshSolves();
         setError('');
       }
     } catch (error) {

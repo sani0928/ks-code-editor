@@ -3,6 +3,7 @@ import { getDb } from '../../../lib/db.js';
 import { getSessionUser, isSameOrigin, privateHeaders } from '../../../lib/memberAuth.js';
 import { readJson } from '../../../lib/requestJson.js';
 import { learningVersion, normalizeLearningWrite } from '../../../lib/learning.js';
+import { syncWeekly } from '../../../lib/petRewards.js';
 import { readSolves } from '../../../lib/learningSolves.js';
 import { isCurriculum, reopenLastWeek } from '../../../lib/curriculum.js';
 
@@ -17,7 +18,14 @@ export async function GET(request) {
     const memberId = member.solved_ac_id;
     const params = new URL(request.url).searchParams;
     if (params.get('source') === 'solved') {
-      return reply({ memberId, ...await readSolves(member, request.signal, Date.now(), params.get('week') === '1') });
+      const weekly = params.get('week') === '1';
+      const now = Date.now();
+      const external = await readSolves(member, request.signal, now, weekly, weekly && member.tier > 0);
+      if (weekly && member.tier > 0) {
+        try { await syncWeekly(getDb(), memberId, external, now); }
+        catch (error) { console.warn('Pet goal sync unavailable', error.name); }
+      }
+      return reply({ memberId, ...external });
     }
     const [documents, events] = await Promise.all([
       getDb().query('SELECT document_key, revision, content FROM learning_documents WHERE solved_ac_id = $1', [memberId]),
