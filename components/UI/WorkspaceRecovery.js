@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
-import { listVersions } from '../../lib/workspaceRecovery';
+import { listVersions, cloudVersion } from '../../lib/workspaceRecovery';
 import { fileChange, solutionChanges } from '../../lib/workspaceDiff';
 import WorkspaceDiff from './WorkspaceDiff';
 import VimToggle from '../Editor/VimToggle';
@@ -80,6 +80,7 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
   const dialog = useRef(null);
   const [panel, setPanel] = useState(null);
   const [versions, setVersions] = useState([]);
+  const [cloud, setCloud] = useState(false);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
   const [exported, setExported] = useState(false);
@@ -97,11 +98,32 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
   }, [panel]);
 
   function open(name) {
+    setCloud(false);
     setError('');
     setExported(false);
     setIndex(0);
     setVersions(name === '저장 이력' ? listVersions(memberId) : []);
     setPanel(name);
+  }
+
+  async function loadHistory(position = 0, upload = false) {
+    setRestoring(true);
+    setError('');
+    try {
+      if (upload) await cloudVersion(memberId, null, { snapshot: selected.snapshot, restoreProof: selected.restoreProof });
+      const entries = cloud ? versions : (await cloudVersion(memberId)).versions;
+      const entry = entries[position];
+      const detail = entry && await cloudVersion(memberId, entry.key);
+      setVersions(entries.map(({ key, time, reason, problem }, i) => ({
+        key, time, reason, problem, ...(i === position ? detail : {}),
+      })));
+      setIndex(position);
+      setCloud(true);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setRestoring(false);
+    }
   }
 
   async function apply(action) {
@@ -179,15 +201,20 @@ export default function WorkspaceRecovery({ tools, archiveSlot, storage, memberI
         </details>)}
       </>}
       {!backup && !archive && !comparing && <>
-        <p>이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.</p>
+        {memberId && <div role="group" aria-label="이력 위치">
+          <button type="button" disabled={restoring || !cloud} onClick={() => open('저장 이력')}>이 브라우저</button>
+          <button type="button" disabled={restoring || cloud} onClick={() => loadHistory()}>클라우드</button>
+        </div>}
+        <p>{restoring ? '처리 중…' : cloud ? '계정에 보관한 최근 20개 버전입니다.' : '이 브라우저에 저장한 최근 버전 최대 20개와 저장 대기 중인 초안입니다. 복원하면 직전 작업도 보관합니다.'}</p>
         {!selected ? <p>아직 보관한 버전이 없어요.</p> : <>
-          <select aria-label="저장 버전" value={index} disabled={restoring} onChange={event => setIndex(Number(event.target.value))}>
+          <select aria-label="저장 버전" value={index} disabled={restoring} onChange={event => cloud ? loadHistory(Number(event.target.value)) : setIndex(Number(event.target.value))}>
             {versions.map((entry, i) => <option key={entry.key} value={i}>
-              {new Date(entry.time).toLocaleString('ko-KR')} · {entry.snapshot.problem?.problemId ? entry.snapshot.problem.problemId + '번 · ' : ''}{entry.reason?.replaceAll('input.txt', '입력')}
+              {new Date(entry.time).toLocaleString('ko-KR')} · {(entry.problem || entry.snapshot?.problem?.problemId) && (entry.problem || entry.snapshot?.problem?.problemId) + '번 · '}{entry.reason?.replaceAll('input.txt', '입력')}
             </option>)}
           </select>
-          <Comparison key={selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />
+          <Comparison key={String(cloud) + selected.key} current={snapshot} other={selected.snapshot} label="선택한 버전" />
           <footer>
+            {memberId && !cloud && !selected.isDraft && <button type="button" disabled={restoring} onClick={() => loadHistory(0, true)}>클라우드에 보관</button>}
             {conflict ? <span>충돌을 먼저 해결해 주세요.</span>
               : <button type="button" disabled={restoring} onClick={() => apply(() =>
                 restore(selected.snapshot, { restoreProof: selected.restoreProof }))}>{restoring ? '복원 중…' : '이 버전 복원'}</button>}

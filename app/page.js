@@ -584,7 +584,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         onOpenProfile={() => learning.open("profile")}
       />
       {isMobile && goalWidget}
-      {account && <MemberSync memberId={String(account.id)} tools={tools} />}
+      {account && <MemberSync key={"sync-" + account.id} memberId={String(account.id)} tools={tools} />}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
         profile={profile} onRecommend={text => askRecommendation(text, activeGroupId)}
         onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}
@@ -603,7 +603,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         </div>
       )}
       {workspaceReady && (
-        <WorkspaceRecovery tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
+        <WorkspaceRecovery key={account?.id ?? 'guest'} tools={tools} archiveSlot={archiveSlot} storage={storage} memberId={account?.id} snapshot={snapshot}
           onDownload={downloadWorkspace} onImportBrowser={onImportBrowser}
           onProblem={id => loadProblem(id, true)} loading={isLoadingProblem} />
       )}
