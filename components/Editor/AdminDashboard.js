@@ -2,7 +2,7 @@
 
 import Skeleton from '../UI/Skeleton.js';
 import { useEffect, useId, useState } from 'react';
-import { GoArrowDown, GoArrowUp, GoCheck, GoChevronLeft, GoChevronRight, GoSearch, GoSync } from 'react-icons/go';
+import { GoArrowDown, GoArrowUp, GoCheck, GoChevronLeft, GoChevronRight, GoSearch, GoSync, GoX } from 'react-icons/go';
 import { convertTierLevel } from '../../lib/utils';
 import { codeEvaluationModel } from '../../lib/codeEvaluation.js';
 import AdminMonitoring from './AdminMonitoring';
@@ -157,19 +157,25 @@ function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax 
             </div>
           </div>
         </th>
-        <td><LastSeen member={member} asOf={asOf} /></td>
-        <td>{date.format(new Date(member.lastLoginAt))}
+        <td><span className="admin-cell-label" aria-hidden="true">최근 접속</span><LastSeen member={member} asOf={asOf} /></td>
+        <td><span className="admin-cell-label" aria-hidden="true">최근 로그인</span>{date.format(new Date(member.lastLoginAt))}
           <small>가입 {date.format(new Date(member.createdAt))}</small></td>
         <td className="admin-numeric">
+          <span className="admin-cell-label" aria-hidden="true">AI 요청</span>
           <strong>{number.format(member.requestTotal)}회</strong>
           <UsageBar value={member.requestTotal} max={requestMax} tone="chatbot" />
         </td>
         <td className="admin-numeric">
+          <span className="admin-cell-label" aria-hidden="true">AI 토큰</span>
           <strong>{number.format(member.tokenTotal)}</strong>
           <UsageBar value={member.tokenTotal} max={tokenMax} tone="evaluation" />
         </td>
-        <td className="admin-numeric">{number.format(member.executionTotal)}회</td>
+        <td className="admin-numeric">
+          <span className="admin-cell-label" aria-hidden="true">코드 실행</span>
+          {number.format(member.executionTotal)}회
+        </td>
         <td className="admin-limit-cell">
+          <span className="admin-cell-label" aria-hidden="true">AI 일일 한도</span>
           <form className="admin-limit-form" onSubmit={save}>
             <input type="number" min="0" max="2147483647" step="1" required value={limit} disabled={saving}
               aria-label={`${member.handle} AI 공용 일일 한도`} onChange={event => { setLimit(event.target.value); setNotice(''); }} />
@@ -205,28 +211,33 @@ function MemberRow({ member, asOf, onSave, onAccessDenied, requestMax, tokenMax 
   );
 }
 
-export default function AdminDashboard({ onAccessDenied, themeMode, active = true }) {
+export default function AdminDashboard({ onAccessDenied, onClose, themeMode, active = true }) {
   const titleId = useId();
   const [view, setView] = useState('members');
 
   return (
     <section className="admin-dashboard" data-theme={themeMode} aria-labelledby={titleId}>
-      <header className="admin-header">
+      <header className="admin-header admin-navigation">
         <h1 id={titleId}>관리자 대시보드</h1>
         <div className={styles.views} role="group" aria-label="관리자 화면">
           <button type="button" aria-pressed={view === 'members'} onClick={() => setView('members')}>회원·사용량</button>
           <button type="button" aria-pressed={view === 'monitoring'} onClick={() => setView('monitoring')}>모니터링</button>
         </div>
+        {onClose && <button type="button" className="admin-icon-button" aria-label="관리자 대시보드 닫기" onClick={onClose}>
+          <GoX aria-hidden="true" />
+        </button>}
       </header>
-      <div hidden={view !== 'members'}>
-        <MemberUsage active={active && view === 'members'} onAccessDenied={onAccessDenied} />
+      <div className="admin-scroll" hidden={view !== 'members'}>
+        <MemberUsage active={active && view === 'members'} mobile={Boolean(onClose)} onAccessDenied={onAccessDenied} />
       </div>
-      {view === 'monitoring' && <AdminMonitoring active={active} onAccessDenied={onAccessDenied} />}
+      {view === 'monitoring' && <div className="admin-scroll">
+        <AdminMonitoring active={active} onAccessDenied={onAccessDenied} />
+      </div>}
     </section>
   );
 }
 
-function MemberUsage({ active, onAccessDenied }) {
+function MemberUsage({ active, mobile, onAccessDenied }) {
   const [query, setQuery] = useState({
     search: '', page: 1, period: 'today', role: 'all', activity: 'all', sort: 'lastSeen', direction: 'desc',
   });
@@ -294,6 +305,10 @@ function MemberUsage({ active, onAccessDenied }) {
   const pageCount = Math.max(1, Math.ceil((data?.matches ?? 0) / (data?.pageSize ?? 25)));
   const periodRange = data && (!data.startDate ? `${data.endDate}까지`
     : data.startDate === data.endDate ? data.endDate : `${data.startDate} ~ ${data.endDate}`);
+  const usage = data && <>
+    <FeatureUsage requests={data.aiRequests} tokens={data.aiTokens} />
+    <ModelUsage models={data.models} chatModel={data.chatModel} />
+  </>;
 
   return (
     <>
@@ -326,10 +341,14 @@ function MemberUsage({ active, onAccessDenied }) {
       )}
       <div className="admin-content">
         {data && (
-          <section className="admin-usage" aria-labelledby="usage-heading" aria-busy={loading}>
-            <h2 id="usage-heading">회원 AI 사용량 · {periods[query.period]}</h2>
-            <FeatureUsage requests={data.aiRequests} tokens={data.aiTokens} />
-            <ModelUsage models={data.models} chatModel={data.chatModel} />
+          <section className="admin-usage" aria-label="회원 AI 사용량" aria-busy={loading}>
+            {mobile ? <details>
+              <summary>기능별·모델별 AI 사용량</summary>
+              {usage}
+            </details> : <>
+              <h2>회원 AI 사용량 · {periods[query.period]}</h2>
+              {usage}
+            </>}
           </section>
         )}
         <section className="admin-members" aria-labelledby="members-heading">

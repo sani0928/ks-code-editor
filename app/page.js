@@ -4,6 +4,7 @@ import Skeleton from '../components/UI/Skeleton.js';
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import EditorPet from "../components/Pet/EditorPet";
 import CopyButton from "../components/UI/CopyButton";
+import { PiCopy } from "react-icons/pi";
 import TitleBar from "../components/UI/TitleBar";
 import useMemberSync from "../hooks/useMemberSync";
 import LearningHub from "../components/learning/LearningHub";
@@ -41,7 +42,7 @@ import { reviewAttempt } from "../lib/reviewNotebook";
 import { canEvaluateRun, maxEvaluationCodeLength } from "../lib/codeEvaluation";
 import { selectChatExecution } from "../lib/chatHints";
 import { captureWorkspace, normalizeWorkspace, workspaceBackup } from "../lib/workspaceSnapshot";
-import { adminTabId, adminTabLabel } from "../lib/editorTabs";
+import { adminTabId } from "../lib/editorTabs";
 import { runnableLanguages } from "../lib/codeRunner";
 import {
   loadFiles,
@@ -500,6 +501,18 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
     setMobileView("code");
   }
 
+  function openMobileFile(filename) {
+    handleOpenFile(filename);
+    if (filename === adminTabId && canAdmin) {
+      requestAnimationFrame(() => workspaceRef.current?.querySelector('.admin-navigation [aria-pressed="true"]')?.focus());
+    }
+  }
+
+  function closeMobileTab(event) {
+    handleCloseTab(activeFile, event, activeGroupId);
+    workspaceRef.current?.querySelector('.workspace-mobile-file select')?.focus();
+  }
+
   const mobileCodeOpen = editorGroups.some(group => group.tabs.includes(lastCodeFile));
   const split = wide && mobileView === "code" && !adminActive && (chatActive || recommendationActive) && mobileCodeOpen;
 
@@ -573,6 +586,8 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
   return (
     <div ref={workspaceRef} className="workspace" data-mobile-view={mobileView} data-admin-active={adminVisible}>
       <TitleBar tools={tools} setTools={setTools} setArchiveSlot={setArchiveSlot} setStatusSlot={setStatusSlot} mobile={isMobile}
+        goalWidget={goalWidget}
+        onOpenAdmin={() => openMobileFile(adminTabId)}
         styleCss={styleCss}
         onOpenLearning={() => learning.open()}
         learningPending={Boolean(learning.failed || learning.pending)}
@@ -593,7 +608,6 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         isLoggingOut={isLoggingOut}
         onOpenProfile={() => learning.open("profile")}
       />
-      {isMobile && goalWidget}
       {account && <LearningHub learning={learning} member={account} dailyUsage={dailyUsage}
         profile={profile} onRecommend={text => askRecommendation(text, activeGroupId)}
         onGoalAction={kind => kind === "recommend" ? openMobileAssistant("옜다추천.ai") : openMobileCode()}
@@ -667,18 +681,32 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
         <div id="editor-container">
           {fileDialog && <FileDialog {...fileDialog} scope={String(account?.id ?? "guest")}
             files={files} onClose={() => setFileDialog(null)} onApply={applyFileChange} />}
-          <div className="workspace-mobile-file" data-assistant={!adminActive && (chatActive || recommendationActive)}>
-            <select aria-label="파일" value={adminActive ? adminTabId : activeFile || ""} onChange={event => handleOpenFile(event.target.value)}>
-              {activeFile && !Object.hasOwn(files, activeFile) && <option value={activeFile}>{activeFile}</option>}
-              {Object.keys(files).filter(file => file !== "input.txt").map(file => <option key={file}>{file}</option>)}
-              {canAdmin && <option value={adminTabId}>{adminTabLabel}</option>}
+          {isMobile && !adminActive && <div className="workspace-mobile-file" data-assistant={chatActive || recommendationActive}>
+            <select aria-label="파일" value={activeFile || ""} onChange={event => openMobileFile(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === "Delete" && !event.repeat) {
+                  event.preventDefault();
+                  closeMobileTab(event);
+                }
+              }}>
+              <optgroup label="열린 탭">
+                {openTabs.map(file => <option key={file}>{file}</option>)}
+                {canAdmin && adminTab && <option value={adminTabId}>관리자 대시보드</option>}
+              </optgroup>
+              <optgroup label="다른 파일">
+                {Object.keys(files).filter(file => file !== "input.txt" && !openTabs.includes(file))
+                  .map(file => <option key={file}>{file}</option>)}
+                {canAdmin && !adminTab && <option value={adminTabId}>관리자 대시보드</option>}
+              </optgroup>
             </select>
-            {!adminActive && !chatActive && !recommendationActive && <CopyButton className="mobile-copy" copied={copyCount}
-              onClick={handleCopyCode} disabled={!runCode.trim()}>코드 복사</CopyButton>}
-            {!adminTab && openTabs.length === 1 && <button type="button" className="mobile-close"
-              aria-label={activeFile + " 탭 닫기"} onClick={event => handleCloseTab(activeFile, event, activeGroupId)}>×</button>}
-            {workspaceReady && <FileActions create filename={adminActive ? undefined : activeFile} onAction={openFileDialog} />}
-          </div>
+            <button type="button" className="mobile-close"
+              aria-label={activeFile + " 탭 닫기"} onClick={closeMobileTab}>×</button>
+            {!chatActive && !recommendationActive && <CopyButton className="mobile-copy" copied={copyCount}
+              aria-label="코드 복사" onClick={handleCopyCode} disabled={!runCode.trim()}>
+              <PiCopy aria-hidden="true" /><span>코드 복사</span>
+            </CopyButton>}
+            {workspaceReady && <FileActions create filename={activeFile} onAction={openFileDialog} />}
+          </div>}
           <div className="workspace-editor-row">
             {/* 새 그룹 생성 영역 */}
             <NewGroupDropZone
@@ -689,7 +717,7 @@ function Workspace({ account, setAccount, loginAvailable, loginError, setLoginEr
             {editorGroups.map((group, groupIndex) => (
               <Fragment key={group.id}>
                 <EditorGroup
-                  singleMobileTab={isMobile && !adminTab && openTabs.length === 1}
+                  hideTabBar={isMobile}
                   onMobileCursorChange={isMobile ? setCursorPosition : undefined}
                   mobileSideFile={split ? lastCodeFile : undefined}
                   account={account}

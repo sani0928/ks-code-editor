@@ -318,21 +318,15 @@ body {
   }
   .workspace-titlebar, .workspace .workspace-cloud { flex: none; }
   .workspace-titlebar > *, .workspace-cloud > * { flex: none; }
-  .workspace-goal-widget { padding-block: .2rem; }
-  .workspace-goal-widget > button { padding-block: .35rem; }
-  /* 모바일 한 줄 위젯은 세 요소를 가운데에 모으고 수치 앞만 조금 더 띄운다. */
-  .workspace-goal-widget > button { justify-content: center; }
-  .workspace-goal-widget > button > span:last-child { margin-inline-start: .25rem; }
-  .workspace[data-compact] .workspace-goal-widget { display: none; }
-  .workspace-titlebar input { font-size: var(--ks-lg); }
-  .workspace-titlebar form, .workspace-titlebar > .workspace-learning { order: -1; }
-  .workspace-titlebar .workspace-learning { min-height: 40px; }
-  .workspace-submit { margin-left: 0; }
+  .workspace-notices { overflow-wrap: anywhere; }
+  .workspace-notices:not(.workspace-cloud) { max-height: 24dvh; overflow: auto; flex: none; }
+  .workspace-notices button { min-height: 36px; margin-block: 0; }
+  .workspace-cloud > :not(dialog) { max-width: 100%; }
   .workspace-mobile-nav {
     display: flex;
     flex: none;
-    gap: .25rem;
-    padding: .3rem .4rem;
+    gap: 2px;
+    padding: 2px 6px;
     overflow-x: auto;
     border-bottom: 1px solid var(--color-border-default);
   }
@@ -342,7 +336,7 @@ body {
     border-radius: var(--ks-radius-md);
     background: transparent;
     color: var(--ks-muted);
-    min-height: 2.25rem;
+    min-height: 40px;
     padding: .25rem;
     white-space: nowrap;
     font-size: .875rem;
@@ -362,11 +356,11 @@ body {
   .workspace-mobile-file {
     display: flex;
     align-items: center;
-    gap: .5rem;
-    padding: .35rem .55rem;
-    font-size: .8rem;
+    gap: 2px;
+    padding: 2px 6px;
+    font-size: var(--ks-md);
   }
-  .workspace-mobile-file select { max-width: 80%; }
+  .workspace-mobile-file select { min-height: 40px; padding-inline: 4px; }
   .workspace-mobile-problem:not([hidden]) { display: flex; flex: 1; min-height: 0; overflow: auto; }
   .workspace-mobile-problem > p { padding: .85rem; }
   .workspace .workspace-sidebar,
@@ -404,12 +398,12 @@ body {
 
   .workspace .chat-compose textarea { font-size: 16px; max-height: 20dvh; }
   .workspace .chat-compose > :last-child button { min-height: 2.5rem; white-space: nowrap; }
-  .workspace[data-compact]:not([data-mobile-view="problem"]) .workspace-titlebar:not(:focus-within, :has([data-state="failed"], [data-state="conflict"])),
+  .workspace[data-keyboard]:not([data-mobile-view="problem"]) .workspace-titlebar:not(:focus-within, :has(.workspace-save-slot button, > .workspace-learning, :popover-open)),
   .workspace[data-compact]:not([data-mobile-view="problem"]) .workspace-cloud:not(:has([role="alert"], [data-state="conflict"], [data-state="failed"], dialog[open])),
   .workspace[data-keyboard] .workspace-status,
   .workspace[data-compact] :is(.tab-bar-container, .chat-prompt-resizer),
   .workspace[data-compact] .workspace-mobile-file[data-assistant="true"],
-  .workspace[data-short] .workspace-mobile-file { display: none; }
+  .workspace[data-short] .workspace-mobile-file:not(:focus-within) { display: none; }
   .workspace[data-compact] .chat-workspace > header { block-size: 2.2rem; padding: .25rem .5rem; }
   .workspace[data-compact] .chat-compose { padding: .25rem .4rem; }
   .workspace[data-compact] .chat-compose-options { flex-wrap: nowrap; overflow-x: auto; }
@@ -444,31 +438,32 @@ body {
 .workspace-more :is(button, a) { min-height: 2.35rem; text-align: left; order: 0; }
 .workspace-more > a { display: flex; align-items: center; text-decoration: none; }
 .workspace-mobile-file button:is(.mobile-copy, .mobile-close) {
-  padding: .4rem; min-height: 2rem; color: inherit; font: inherit; white-space: nowrap;
-  border-radius: 4px; border: 1px solid var(--color-border-default); background: var(--color-bg-sidebar);
+  padding: 4px; min-height: 40px; min-width: 36px; color: inherit; font: inherit; white-space: nowrap;
+  border-radius: var(--ks-radius-md); border: 0; background: transparent;
+}
+.workspace-mobile-file button.mobile-close { font-size: 1.15rem; color: var(--ks-muted); }
+.workspace-mobile-file button:hover { background: var(--ks-hover); }
+.mobile-copy .copy-button-label svg { display: none; }
+@media (max-width: 360px) {
+  .mobile-copy .copy-button-label span { display: none; }
+  .mobile-copy .copy-button-label svg { display: block; font-size: 18px; }
+  .mobile-copy .copy-button-done { font-size: 0; gap: 0; }
+  .mobile-copy .copy-button-done svg { font-size: 18px; }
 }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
   .workspace .workspace-titlebar, .workspace .workspace-cloud {
-    flex-wrap: wrap; gap: .25rem; padding: .3rem .4rem; white-space: normal;
+    flex-wrap: wrap; gap: 4px; padding: 2px 6px; white-space: normal;
     overflow: visible; word-break: keep-all; font-size: .85rem;
   }
-  .workspace-titlebar .workspace-problem-prefix, .workspace-submit:not(:has(a)) { display: none; }
-  .workspace .workspace-titlebar form { flex: 1 1 12.5rem; min-width: 0; gap: .2rem; }
-  .workspace .workspace-titlebar input { flex: 1; min-width: 3.5rem; width: 0; padding-inline: .3rem; }
+  .workspace-titlebar .workspace-problem-prefix { display: none; }
+  .workspace .workspace-titlebar form { flex: 1 1 0; min-width: 0; gap: 4px; }
+  .workspace .workspace-titlebar form button { flex: none; min-width: 44px; }
+  .workspace .workspace-titlebar form input { flex: 1; min-width: 0; width: 0; font-size: var(--ks-lg); }
+  .workspace .workspace-titlebar form [data-skeleton=inline] { width: 2em; }
   .workspace .workspace-titlebar :is(button, a, input) { min-height: 44px; padding-inline: .4rem; }
-  .workspace .workspace-profile button:first-child { max-width: 5.5rem; }
-  .workspace-titlebar > .workspace-learning, .workspace-titlebar > .workspace-submit { order: 2; }
-  .workspace-titlebar > .workspace-learning { max-width: 100%; }
-  .workspace .workspace-mobile-file { gap: .28rem; padding-inline: .35rem; }
-  .workspace .workspace-mobile-file select { padding-inline: .2rem; }
+  .workspace-titlebar > .workspace-learning { order: 3; flex: 1 1 100%; }
   .workspace-mobile-nav button { flex: 1 1 auto; }
-}
-@media (max-width: 420px) {
-  .workspace-ai-usage[data-tone] { display: grid; grid-template-columns: auto auto; row-gap: 0; }
-  .workspace-ai-usage[data-tone] > span:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 350px) {
   .workspace .workspace-titlebar form :is(button, input) { padding-inline: 3px; }
-  .workspace .workspace-profile:has(.workspace-ai-usage) button:first-child { max-width: 4.5rem; }
-  .workspace-ai-usage { gap: .2rem; margin-inline-start: 0; }
 }
