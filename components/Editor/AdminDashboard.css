@@ -219,6 +219,7 @@
 .admin-member-footer { margin-top: .4rem; }
 .admin-member-footer nav { margin-inline-start: auto; }
 .admin-member-footer:empty { display: none; }
+.admin-cell-label { display: none; }
 
 @container admin (min-width: 38rem) and (max-width: 57.99rem) {
   .admin-feature-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--admin-gap); }
@@ -229,16 +230,103 @@
   .admin-usage { padding-inline-end: .85rem; border-inline-end: 1px solid var(--admin-border); }
 }
 
-@container admin (max-width: 26rem) {
+@media (max-width: 768px), (pointer: coarse) and (max-width: 1024px) {
+  .admin-dashboard {
+    container-name: admin mobile-admin;
+    --admin-gap: 12px;
+    --ks-target: 44px;
+    --ks-tool: 44px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .admin-scroll {
+    overflow: auto;
+    padding: var(--admin-gap);
+    overscroll-behavior: contain;
+  }
+  .admin-navigation {
+    flex: none;
+    padding: 4px var(--admin-gap);
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--admin-border);
+  }
+  .admin-dashboard :is(input, select) { font-size: var(--ks-lg); }
+  .admin-dashboard summary { min-height: 44px; padding-block: 12px; }
+  .admin-usage > details > summary { font-weight: 600; }
+  .admin-usage { padding: 0; border-inline-end: 0; border-bottom: 1px solid var(--admin-border); }
+  .admin-content:has(.admin-usage) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .admin-summary { margin-bottom: 4px; }
+  .admin-summary > div { padding: 10px; }
+  .admin-dashboard small { font-size: var(--ks-sm); }
+}
+
+@container mobile-admin (max-width: 37rem) {
+  .admin-navigation h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-view-controls { width: 100%; }
+  .admin-periods { flex: 1; }
+  .admin-periods button { flex: 1 0 auto; padding-inline: 2px; }
+  .admin-title { row-gap: 2px; }
+}
+
+@container admin (max-width: 37rem) {
+  .admin-search { max-width: none; }
   .admin-filters {
     display: grid;
     width: 100%;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--ks-target);
   }
   .admin-filters select:nth-child(2) { grid-column: span 2; }
   .admin-filters select:nth-child(3) { grid-column: span 2; }
-  .admin-search { max-width: none; }
+  .admin-filters select { min-width: 0; }
   .admin-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-summary > div:nth-child(3) { border-inline-start: 0; }
   .admin-summary > div:nth-child(n + 3) { border-top: 1px solid var(--admin-border); }
+}
+
+/* 좁은 화면에서는 기존 표의 행마다 항목 이름을 함께 표시한다. */
+@container mobile-admin (max-width: 57.99rem) {
+  .admin-table-wrap { position: relative; overflow: visible; }
+  .admin-member-table, .admin-member-table tbody, .admin-member-details:not([hidden]),
+  .admin-member-details > td { display: block; }
+  .admin-member-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-member-table tbody tr:not(.admin-member-details) {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px;
+  }
+  .admin-member-table tbody tr + tr:not(.admin-member-details) { border-top: 1px solid var(--admin-border); }
+  .admin-member-table tbody tr:not(.admin-member-details) > * {
+    grid-column: span 3;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .admin-member-table tbody tr:not(.admin-member-details) > :is(th, .admin-limit-cell) { grid-column: 1 / -1; }
+  .admin-member-table tbody tr:not(.admin-member-details) > .admin-numeric { grid-column: span 2; }
+  .admin-cell-label { display: block; color: var(--admin-muted); font-size: var(--ks-sm); margin-bottom: 3px; }
+  .admin-member-identity { align-items: center; }
+  .admin-member-identity strong { max-inline-size: none; font-size: var(--ks-base); }
+  .admin-limit-cell { width: auto; display: grid; align-items: center; grid-template-columns: 1fr auto; }
+  .admin-limit-cell > small { grid-column: 1 / -1; }
+  .admin-limit-form { width: min(11rem, 58cqi); }
+  .admin-member-breakdown { grid-template-columns: 1fr; }
 }

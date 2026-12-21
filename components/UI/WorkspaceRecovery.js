@@ -240,12 +240,14 @@ export default function WorkspaceRecovery({ tools, archiveSlot, statusSlot, stor
   } : undefined;
   // 백업 내려받기는 '작업 선택'·'다시 저장' 옆에 두고, 별도 안내 행은 만들지 않는다.
   // 헤더에서는 아이콘과 짧은 문구로 보여 주고, 접근 가능한 이름과 툴팁에는 전체 동작을 둔다.
-  const download = (label, short, action) => <button type="button" className="workspace-download" aria-label={label} title={label} onClick={action}>
-    <PiDownloadSimple aria-hidden="true" /><span aria-hidden="true">{short}</span>
+  const download = (label, short, action, compact) => <button type="button" className="workspace-download" aria-label={label} title={label} onClick={action}>
+    <PiDownloadSimple aria-hidden="true" />
+    <span aria-hidden="true">{short}</span>
+    {compact && <span className="workspace-download-compact" aria-hidden="true">{compact}</span>}
   </button>;
   const downloads = <>
-    {(!snapshot || state === 'failed' || conflict || warning) && download('현재 작업 JSON 내려받기', '현재 작업 JSON', () => onDownload())}
-    {conflict?.snapshot && download(remote + ' 내려받기', remote, () => onDownload(conflict.snapshot, '충돌-상대본'))}
+    {(!snapshot || state === 'failed' || conflict || warning) && download('현재 작업 JSON 내려받기', '현재 작업 JSON', () => onDownload(), conflict && '현재본')}
+    {conflict?.snapshot && download(remote + ' 내려받기', remote, () => onDownload(conflict.snapshot, '충돌-상대본'), memberId ? '클라우드' : '다른 탭')}
     {storage.emergency && download('이전 미저장본 내려받기', '이전 미저장본', () => onDownload(storage.emergency, '이전-미저장본'))}
   </>;
   const note = [...new Set([message, warning].filter(Boolean))].join(' ');

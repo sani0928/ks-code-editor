@@ -50,7 +50,7 @@ export default function EditorGroup({
   isLoadingProblem,
   chatAvailable,
   groupVisible = true,
-  singleMobileTab, mobileSideFile,
+  hideTabBar, mobileSideFile,
   onMobileCursorChange,
   codeLanguage,
   currentCode,
@@ -181,7 +181,7 @@ export default function EditorGroup({
         className="tab-bar-container"
         role="tablist"
         aria-label={`편집기 그룹 ${group.id + 1} 탭`}
-        hidden={singleMobileTab}
+        hidden={hideTabBar}
       >
         {group.tabs.map((filename, index) => {
           const shouldEnableDoubleClick = filename === 'style.css' || filename === problemInfo?.filename;
@@ -242,13 +242,17 @@ export default function EditorGroup({
             // 모든 탭의 에디터를 렌더링하되, 활성 탭만 표시 (undo/redo 히스토리 유지)
 
             const tabId = editorTabId(group.id, filename);
-            const panelProps = { id: `${tabId}-panel`, role: 'tabpanel', 'aria-labelledby': singleMobileTab ? undefined : tabId,
-              'aria-label': singleMobileTab ? filename : undefined,
+            const panelProps = { id: `${tabId}-panel`, role: hideTabBar ? 'region' : 'tabpanel', 'aria-labelledby': hideTabBar ? undefined : tabId,
+              'aria-label': hideTabBar ? (filename === adminTabId ? '관리자' : filename) : undefined,
               'data-mobile-code': sideCode || undefined, className: 'workspace-editor-panel', hidden: !isActive && !sideCode };
             if (filename === adminTabId) {
               return account?.isAdmin === true ? (
                 <div key={filename} {...panelProps}>
-                  <AdminDashboard active={isActive} onAccessDenied={onAdminAccessDenied} themeMode={currentThemeMode} />
+                  <AdminDashboard active={isActive} onAccessDenied={onAdminAccessDenied} themeMode={currentThemeMode}
+                    onClose={hideTabBar ? event => {
+                      onTabClose(filename, event, group.id);
+                      document.querySelector('[popovertarget="workspace-more"]')?.focus();
+                    } : undefined} />
                 </div>
               ) : null;
             }
