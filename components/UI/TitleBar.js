@@ -25,7 +25,7 @@ const farewells = [
 export default function TitleBar({
   problemNumber, onProblemNumberChange, onLoadProblem, isLoadingProblem, setArchiveSlot, setStatusSlot,
   currentProblemNumber, account, dailyUsage, profileTier, loginAvailable, onOpenProfile, onLogout, isLoggingOut,
-  tools, setTools, mobile, onCopyCode, copyCount, codeAvailable, onOpenLearning, learningPending, styleCss, logoutMessage, setLogoutMessage,
+  tools, setTools, mobile, goalWidget, onOpenAdmin, onCopyCode, copyCount, codeAvailable, onOpenLearning, learningPending, styleCss, logoutMessage, setLogoutMessage,
 }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showUpdates, setShowUpdates] = useState(false);
@@ -71,6 +71,28 @@ export default function TitleBar({
     }
   }
 
+  const profile = (
+    <div className="workspace-profile">
+      {account ? (
+        <button type="button" onClick={onOpenProfile} disabled={isLoggingOut} aria-haspopup="dialog"
+          aria-label={`${account.handle} 프로필 열기`} title={account.handle}>
+          <span style={!mobile && profileTier ? { color: getTierColor(profileTier) } : undefined}>@{account.handle}</span>
+          {mobile && ' 프로필'}
+        </button>
+      ) : (
+        <SolvedAcLogin available={loginAvailable} pending={account === undefined} />
+      )}
+      {account && (mobile
+        ? <div className="workspace-quota"><AiDailyUsage dailyUsage={dailyUsage} /></div>
+        : <AiDailyUsage dailyUsage={dailyUsage} />)}
+    </div>
+  );
+  const submit = currentProblemNumber && (
+    <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
+      onClick={() => trackSubmission(account?.id, currentProblemNumber)}
+      target="_blank" rel="noopener noreferrer">백준 제출{mobile && ` · ${currentProblemNumber}번 ↗`}</a>
+  );
+
   return (
     <header className="workspace-titlebar">
       <button type="button" className="workspace-title" onClick={toggleFullscreen}
@@ -81,37 +103,32 @@ export default function TitleBar({
         <Input aria-label="백준 문제 번호" type="text" inputMode="numeric" placeholder={mobile ? "문제 번호" : "백준 문제 번호"}
           value={problemNumber} onChange={event => onProblemNumberChange(event.target.value)} maxLength={9} />
         <Button type="submit" busy={isLoadingProblem} disabled={!problemNumber.trim()}>
-          {isLoadingProblem ? <Skeleton variant="inline" label="백준 문제 불러오는 중" /> : <><span className="workspace-problem-prefix">백준 문제 </span>가져오기</>}
+          {isLoadingProblem ? <Skeleton variant="inline" label="백준 문제 불러오는 중" /> : mobile ? '열기' : '백준 문제 가져오기'}
         </Button>
         <span ref={setArchiveSlot} className="workspace-archive-slot" />
       </form>
       <MockExam tools={tools?.exam} key={account?.id ?? 'guest'} scope={String(account?.id ?? 'guest')}
         styleCss={styleCss} initialProblem={currentProblemNumber} />
-      <div className="workspace-profile">
-        {account ? (
-          <button type="button" onClick={onOpenProfile} disabled={isLoggingOut} aria-haspopup="dialog"
-            aria-label={`${account.handle} 프로필 열기`} title={account.handle}>
-            <span style={profileTier ? { color: getTierColor(profileTier) } : undefined}>@{account.handle}</span>
-          </button>
-        ) : (
-          <SolvedAcLogin compact={mobile} available={loginAvailable} pending={account === undefined} />
-        )}
-        {account && <AiDailyUsage dailyUsage={dailyUsage} />}
-      </div>
+      {!mobile && profile}
       <span ref={setStatusSlot} className="workspace-save-slot" />
-      <div className="workspace-submit">
-
+      {!mobile && <div className="workspace-submit">
         <CopyButton className="desktop-copy" copied={copyCount} onClick={onCopyCode} disabled={!codeAvailable}><PiCopy aria-hidden="true" /> 코드 복사</CopyButton>
-        {currentProblemNumber && <a href={`https://www.acmicpc.net/submit/${encodeURIComponent(currentProblemNumber)}`}
-          onClick={() => trackSubmission(account?.id, currentProblemNumber)}
-          target="_blank" rel="noopener noreferrer">백준 제출</a>}
-      </div>
+        {submit}
+      </div>}
       <button type="button" ref={moreButton} aria-label="더보기" popoverTarget="workspace-more"><PiDotsThreeBold aria-hidden="true" /><span>더보기</span></button>
       <Dropdown id="workspace-more" className="workspace-more" ref={registerMenu}
         onBeforeToggle={() => setLogoutMessage('')}
         onClick={event => {
-          if (event.target.closest('button')) event.currentTarget.hidePopover();
+          if (event.target.closest(mobile ? 'button, a' : 'button') && !event.target.closest('.workspace-quota')) {
+            event.currentTarget.hidePopover();
+          }
         }}>
+        {mobile && <>
+          {profile}
+          {submit}
+          {goalWidget}
+          {account?.isAdmin === true && <button type="button" onClick={onOpenAdmin}>관리자 대시보드</button>}
+        </>}
         {account &&
           <button type="button" onClick={onOpenLearning}>내 학습{learningPending && ' · 저장 대기'}</button>
         }
